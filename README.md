@@ -16,7 +16,7 @@ Use a POSIX shell and the pinned Rust version. The workspace has no external Rus
 sh scripts/check.sh
 ```
 
-The script checks formatting, builds the workspace, runs the unit and contract tests, and builds the API documentation with warnings treated as errors. Use `cargo test --workspace --locked` for a shorter feedback loop.
+The script checks formatting, builds the workspace, runs the crate and contract tests, and builds the API documentation. Any compiler, Cargo or documentation warning fails the check, including a crate that does not inherit the workspace lints. Use `cargo test --workspace --locked` for a shorter feedback loop.
 
 ## Find your way around
 
