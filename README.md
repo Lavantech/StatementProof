@@ -24,7 +24,7 @@ The script checks formatting, builds the workspace, runs the unit and contract t
 | --- | --- |
 | [Domain](crates/domain/src/lib.rs) | Source formats, routing outcomes and review reasons |
 | [Application](crates/application/src/lib.rs) | Format detection contract and source selection |
-| [Contract tests](tests/contracts/main.rs) | Synthetic adapter and public API checks |
+| [Source selection contract tests](tests/source_selection_contract.rs) | Synthetic adapter and public API checks |
 | [Architecture](docs/architecture/README.md) | Component boundaries, processing flow and roadmap |
 | [Domain and contracts](docs/domain/README.md) | Vocabulary, verification rules and evolution of interfaces |
 | [Decision register](docs/decisions/README.md) | Approved architecture decisions and tradeoffs |

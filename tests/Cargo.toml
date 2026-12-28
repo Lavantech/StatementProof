@@ -11,8 +11,8 @@ syncengine-domain.workspace = true
 syncengine-application.workspace = true
 
 [[test]]
-name = "contracts"
-path = "contracts/main.rs"
+name = "source_selection_contract"
+path = "source_selection_contract.rs"
 
 [lints]
 workspace = true

@@ -25,6 +25,7 @@ fn csv_or_xlsx_wins_over_pdf_in_both_discovery_orders() {
         (b"synthetic-xlsx-v1", SourceFormat::Xlsx),
     ] {
         let detected = SyntheticDetector.detect(document);
+
         for sources in [[detected, pdf], [pdf, detected]] {
             assert_eq!(
                 plan_extraction(&sources),
@@ -41,6 +42,7 @@ fn csv_or_xlsx_wins_over_pdf_in_both_discovery_orders() {
 fn a_layout_change_cannot_silently_switch_the_group_to_pdf() {
     let changed = SyntheticDetector.detect(b"synthetic-csv-v2");
     let pdf = SyntheticDetector.detect(b"synthetic-pdf-v1");
+
     assert_eq!(
         plan_extraction(&[changed, pdf]),
         ExtractionPlan::Review(ReviewReason::UnsupportedFormat)

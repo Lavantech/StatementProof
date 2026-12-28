@@ -1,5 +1,6 @@
-use super::*;
-use SourceFormat::{Csv, Pdf, Unknown, Xlsx};
+use crate::plan_extraction;
+use syncengine_domain::SourceFormat::{Csv, Pdf, Unknown, Xlsx};
+use syncengine_domain::{ExtractionPlan, ReviewReason};
 
 #[test]
 fn missing_and_unknown_inputs_require_review() {
@@ -7,6 +8,7 @@ fn missing_and_unknown_inputs_require_review() {
         plan_extraction(&[]),
         ExtractionPlan::Review(ReviewReason::MissingSource)
     );
+
     for inputs in [
         &[Unknown][..],
         &[Pdf, Unknown],
@@ -41,6 +43,7 @@ fn conflicting_candidates_are_never_silently_dropped() {
 #[test]
 fn a_single_recognized_document_has_a_route() {
     assert_eq!(plan_extraction(&[Pdf]), ExtractionPlan::PdfOnly);
+
     for format in [Csv, Xlsx] {
         assert_eq!(
             plan_extraction(&[format]),

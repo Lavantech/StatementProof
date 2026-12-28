@@ -5,7 +5,7 @@ SyncEngine is a private Rust Cargo workspace. The first supported workflow will 
 ## What runs today
 
 ```text
-tests/contracts (synthetic adapter)
+tests/source_selection_contract.rs (synthetic adapter)
     ├── syncengine-application (FormatDetector, plan_extraction)
     └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason)
           ▲
