@@ -26,5 +26,6 @@ These decisions describe the approved design. Implementation status is tracked s
 | 020 | Defer bank automation | Require enforceable read-only capabilities before considering browser access. |
 | 021 | Develop on macOS and Linux | Use a shared POSIX check script and native CI runners for both systems. Keep deployment decisions separate. |
 | 022 | Explicit source formats | Name each recognized format, such as CSV or XLSX, so a routing plan states which reader it needs. Adding a format is a contract change. |
+| 023 | XLSX goes to review until a reader exists | Narrows 004 and 022. The first release needs CSV only. XLSX stays a recognized format, but routing never plans a read that nothing can perform. |
 
 The repository remains private pending license selection and contributor terms. The first release targets Wealthsimple Canada credit cards only.

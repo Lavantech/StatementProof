@@ -17,25 +17,29 @@ impl FormatDetector for SyntheticDetector {
 }
 
 #[test]
-fn csv_or_xlsx_wins_over_pdf_in_both_discovery_orders() {
+fn csv_wins_over_pdf_in_both_discovery_orders() {
+    let csv = SyntheticDetector.detect(b"synthetic-csv-v1");
     let pdf = SyntheticDetector.detect(b"synthetic-pdf-v1");
 
-    for (document, format) in [
-        (&b"synthetic-csv-v1"[..], SourceFormat::Csv),
-        (b"synthetic-xlsx-v1", SourceFormat::Xlsx),
-    ] {
-        let detected = SyntheticDetector.detect(document);
-
-        for sources in [[detected, pdf], [pdf, detected]] {
-            assert_eq!(
-                plan_extraction(&sources),
-                ExtractionPlan::Structured {
-                    format,
-                    has_pdf_evidence: true
-                }
-            );
-        }
+    for sources in [[csv, pdf], [pdf, csv]] {
+        assert_eq!(
+            plan_extraction(&sources),
+            ExtractionPlan::Csv {
+                has_pdf_evidence: true
+            }
+        );
     }
+}
+
+#[test]
+fn xlsx_cannot_silently_switch_the_group_to_pdf() {
+    let xlsx = SyntheticDetector.detect(b"synthetic-xlsx-v1");
+    let pdf = SyntheticDetector.detect(b"synthetic-pdf-v1");
+
+    assert_eq!(
+        plan_extraction(&[xlsx, pdf]),
+        ExtractionPlan::Review(ReviewReason::UnsupportedFormat)
+    );
 }
 
 #[test]

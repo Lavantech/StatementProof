@@ -4,16 +4,16 @@
 
 A **source** is one document. A **statement** groups evidence for an account and period. A **format** is the result of a trusted content detector. A routing plan only selects the next extraction step.
 
-The application port `FormatDetector::detect` takes bytes and returns a `SourceFormat`. The only adapter so far is synthetic. `SourceFormat` names `Csv`, `Xlsx`, `Pdf` and `Unknown`. Naming a format does not mean a reader exists for it. The roadmap currently plans a reader for Wealthsimple CSV only. The caller of `plan_extraction` is responsible for account and period association and exact file deduplication. The function is pure and independent of discovery order.
+The application port `FormatDetector::detect` takes bytes and returns a `SourceFormat`. The only adapter so far is synthetic. `SourceFormat` names `Csv`, `Xlsx`, `Pdf` and `Unknown`. Naming a format does not mean a reader exists for it. The roadmap currently plans a reader for Wealthsimple CSV only, so any group containing an XLSX file goes to review. The caller of `plan_extraction` is responsible for account and period association and exact file deduplication. The function is pure and independent of discovery order.
 
 | Sources after association | Plan |
 | --- | --- |
 | None | Review missing source |
-| Any unrecognized layout | Review unsupported format |
-| One CSV or one XLSX | Reader for that format |
-| One CSV or one XLSX, plus one PDF | Reader for that format, with PDF evidence |
+| Any unrecognized layout or XLSX file | Review unsupported format |
+| One CSV | CSV reader |
+| One CSV plus one PDF | CSV reader, with PDF evidence |
 | One PDF only | PDF route subject to separate privacy authorization |
-| More than one CSV or XLSX in any mix, or more than one PDF | Review ambiguous sources |
+| More than one CSV, or more than one PDF | Review ambiguous sources |
 
 If an expected CSV changes layout, report the unknown format. Do not silently select PDF or send data to a model. Approval to attempt extraction never establishes verification.
 

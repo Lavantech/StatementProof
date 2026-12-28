@@ -13,8 +13,25 @@ fn missing_and_unknown_inputs_require_review() {
         &[Unknown][..],
         &[Pdf, Unknown],
         &[Unknown, Csv],
-        &[Xlsx, Unknown],
         &[Pdf, Pdf, Unknown],
+    ] {
+        assert_eq!(
+            plan_extraction(inputs),
+            ExtractionPlan::Review(ReviewReason::UnsupportedFormat)
+        );
+    }
+}
+
+#[test]
+fn xlsx_requires_review_until_a_reader_exists() {
+    for inputs in [
+        &[Xlsx][..],
+        &[Xlsx, Pdf],
+        &[Pdf, Xlsx],
+        &[Csv, Xlsx],
+        &[Xlsx, Xlsx],
+        &[Csv, Pdf, Xlsx],
+        &[Xlsx, Unknown],
     ] {
         assert_eq!(
             plan_extraction(inputs),
@@ -27,10 +44,8 @@ fn missing_and_unknown_inputs_require_review() {
 fn conflicting_candidates_are_never_silently_dropped() {
     for inputs in [
         &[Csv, Csv][..],
-        &[Xlsx, Xlsx],
-        &[Csv, Xlsx],
         &[Pdf, Pdf],
-        &[Csv, Pdf, Xlsx],
+        &[Csv, Pdf, Csv],
         &[Csv, Pdf, Pdf],
     ] {
         assert_eq!(
@@ -41,16 +56,12 @@ fn conflicting_candidates_are_never_silently_dropped() {
 }
 
 #[test]
-fn a_single_recognized_document_has_a_route() {
+fn a_single_csv_or_pdf_has_a_route() {
     assert_eq!(plan_extraction(&[Pdf]), ExtractionPlan::PdfOnly);
-
-    for format in [Csv, Xlsx] {
-        assert_eq!(
-            plan_extraction(&[format]),
-            ExtractionPlan::Structured {
-                format,
-                has_pdf_evidence: false
-            }
-        );
-    }
+    assert_eq!(
+        plan_extraction(&[Csv]),
+        ExtractionPlan::Csv {
+            has_pdf_evidence: false
+        }
+    );
 }

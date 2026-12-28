@@ -5,7 +5,7 @@
 pub enum SourceFormat {
     /// A CSV statement with a recognized layout.
     Csv,
-    /// An XLSX workbook with a recognized layout.
+    /// An XLSX workbook. No reader exists yet, so it goes to review.
     Xlsx,
     /// A statement in PDF form.
     Pdf,

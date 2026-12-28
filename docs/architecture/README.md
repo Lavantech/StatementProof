@@ -34,7 +34,7 @@ flowchart TD
 Once implemented, each job follows this sequence.
 
 1. Authorize a workspace and discover local inputs. Fingerprint files, filter exact duplicates and associate complementary sources only when identity and evidence agree.
-2. Select a primary transaction source. Parse trusted CSV or XLSX rows first. Use a paired PDF for missing evidence. Optional AI may propose values within the privacy policy.
+2. Select a primary transaction source. Parse trusted CSV rows first. Send XLSX to review until a reader exists. Use a paired PDF for missing evidence. Optional AI may propose values within the privacy policy.
 3. Normalize with exact arithmetic. Reconcile row evidence, period boundaries, amounts, counts and signed balance changes. A balanced total alone is insufficient.
 4. Resolve identity across statements. Apply only unambiguous corrections as new revisions. Queue ambiguous cases for the owner and revalidate their resolutions. Unaffected accounts can proceed.
 5. Optionally suggest categories from a workspace vocabulary. Preserve Unknown when uncertain.
