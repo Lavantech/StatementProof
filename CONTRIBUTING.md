@@ -14,7 +14,7 @@ Development is private until licensing and contribution terms have been resolved
 
 ## Tests
 
-Place unit tests in a sibling file named after the module they test, such as `source_selection_tests.rs` for `source_selection.rs`. Test public behavior across packages via explicit test targets in `tests/Cargo.toml`, also named after the behavior they cover. Use in-memory synthetic sources for now. Keep real statements out of fixtures, expected outputs, snapshots, CI, issues and logs.
+In each crate, keep code in `src/` and tests in `tests/`. Name each test file after the module it covers, such as `tests/source_selection_tests.rs` for `src/source_selection.rs`. These tests use the crate's public API, so do not put test modules in `src/`. Test behavior across crates via explicit test targets in the root `tests/Cargo.toml`, also named after the behavior they cover. Use in-memory synthetic sources for now. Keep real statements out of fixtures, expected outputs, snapshots, CI, issues and logs.
 
 For each new reader add independently calculated expected rows, an unknown layout, missing data, repeated purchases, sign and date differences and conflicting evidence. Test failures as strictly as successes. Provider tests use fakes without network access. Exercise retries, privacy boundaries, malformed input, reconciliation and independent OFX parsing as the pipeline grows.
 
