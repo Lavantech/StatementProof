@@ -6,10 +6,10 @@ A self-hosted statement processor for people who want to import verified transac
 
 ## Develop on macOS or Linux
 
-Use a POSIX shell and stable Rust. The workspace has no external Rust dependencies yet.
+Use a POSIX shell and the pinned Rust version. The workspace has no external Rust dependencies yet.
 
 1. Install the native build tools. On macOS run `xcode-select --install`. On Ubuntu or Debian install `build-essential`.
-2. Install [rustup](https://rustup.rs/). The repository selects stable Rust and rustfmt through `rust-toolchain.toml`.
+2. Install [rustup](https://rustup.rs/). `rust-toolchain.toml` pins the Rust version and rustfmt for local development and CI. To upgrade Rust, change the version there.
 3. From the repository root, run the same checks as the macOS and Linux CI jobs.
 
 ```sh
