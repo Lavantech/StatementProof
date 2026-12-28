@@ -57,13 +57,21 @@ Stages are listed in planned order.
 | Foundation | Cargo workspace, synthetic routing contract, build, format, tests, Rustdoc and CI configuration |
 | Financial model | Exact money, currency, signed direction, dates and tested invariants |
 | Wealthsimple CSV | Deterministic versioned reader and independently checked expected transactions |
-| PDF evidence | Match, reconcile and flag contradictions without silent changes |
+| PDF evidence | Read balances, period and masked account identity from a paired PDF without AI. Reconcile them with the CSV and flag contradictions without silent changes |
+| File intake | Workspaces, authorized folders, exact duplicate filtering and matching each CSV to its PDF by content |
+| OFX | Validated credit card exports with transaction IDs that stay the same on every export, tested against independent readers and a manual Actual Budget import of synthetic data |
 | Persistence | SQLite migrations, revisions, deduplication, checkpoints and recovery tests |
-| OFX | Validated credit card exports tested against independent readers |
 | MCP | Bulk job, preview, review status and export workflow |
-| AI | Local and optional cloud adapters with privacy and outage tests |
 | Review | Authenticated resolution, revalidation and optional categorization |
-| Homelab | Docker, deployment documentation, recovery and performance measurements |
+| AI | PDF-only statements through local and optional cloud adapters, with privacy and outage tests |
+| Homelab | Docker, authenticated remote access, deployment documentation, recovery and performance measurements |
 | Release | License, contribution terms, security review and acceptance gates approved |
+
+Some limits follow from this order.
+
+- Export needs account identity, a statement period and a verified balance. The Wealthsimple CSV has none of these, so they come from the paired PDF. Once Review exists, a person can also confirm them. A CSV alone cannot be exported before then.
+- PDF-only statements cannot be processed until the AI stage.
+- The OFX stage exports one statement at a time. Incremental exports wait for Persistence.
+- An account blocked by uncertainty stays blocked until Review exists.
 
 Performance targets for later measurement on two cores and 4 GB RAM include under 100 MB idle memory, under 1% idle CPU, startup under five seconds and 100,000 CSV rows in under ten seconds with peak memory below 512 MB. Measure external inference separately. Test installation on a clean host against a ten-minute target.
