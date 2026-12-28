@@ -1,0 +1,30 @@
+# Architecture decision register
+
+These decisions describe the approved design. Implementation status is tracked separately in the [roadmap](../architecture/README.md#roadmap). Record superseding decisions with their reasons and links. Keep the original history.
+
+| ADR | Decision | Reason and consequence |
+| --- | --- | --- |
+| 001 | Modular monolith with application-owned ports | One deployment keeps homelab operation simple. Enforce boundaries in Cargo. |
+| 002 | Rust for production | Prioritize predictable resource use. Measure the actual workload as it develops. |
+| 003 | Independent processing and acquisition | Manual downloads work without a privileged bank session. |
+| 004 | CSV and XLSX input first | Trusted readers determine transaction rows. PDFs supply missing evidence. |
+| 005 | Format-independent financial model | Preserve fields and provenance that a given export cannot represent. |
+| 006 | Exact monetary arithmetic | Use checked decimals or minor units and explicit precision for exchange rates. |
+| 007 | Evidence-based verification | Balance and row-level checks complement one another. Model agreement alone cannot release data. |
+| 008 | Private human review | Block affected accounts on critical uncertainty. Revalidate decisions before export. |
+| 009 | Stable transaction identities | Prefer bank IDs. Preserve legitimate identical purchases and surface unresolved overlaps. |
+| 010 | Immutable revisions | Trace corrections to prior exports. Treat genuine refunds as separate entries. |
+| 011 | SQLite with configurable retention | Default to persistence. Explain reduced recovery in hybrid or stateless operation. |
+| 012 | Contiguous completion cursor | Later successes cannot skip unfinished statements. Persist page progress when allowed. |
+| 013 | Provider abstraction and local privacy defaults | Optional Ollama, OpenAI and Anthropic adapters. Redact by default on cloud opt-in. Require separate full-content consent. |
+| 014 | Separate orchestration from extraction | Minimize MCP data exposure. Document models cannot run tools or approve results. |
+| 015 | OFX credit card export first | Validate against independent readers. Require balance evidence even on CSV-first imports. |
+| 016 | MCP first | Begin with local stdio. Future authenticated remote transport, CLI and scheduler reuse the same application layer. |
+| 017 | One owner, isolated workspaces | Keep business and personal access, settings, evidence and exports separate. |
+| 018 | Self-hosted deployment | Plan for Docker with read-only inbox and separate private state and outbox. |
+| 019 | Synthetic CI and opt-in local acceptance | Keep genuine statements and derived private fixtures out of Git and hosted tests. |
+| 020 | Defer bank automation | Require enforceable read-only capabilities before considering browser access. |
+| 021 | Develop on macOS and Linux | Use a shared POSIX check script and native CI runners for both systems. Keep deployment decisions separate. |
+| 022 | Explicit source formats | Name each recognized format, such as CSV or XLSX, so a routing plan states which reader it needs. Adding a format is a contract change. |
+
+The repository remains private pending license selection and contributor terms. The first release targets Wealthsimple Canada credit cards only.

@@ -1,0 +1,34 @@
+# SyncEngine
+
+A self-hosted statement processor for people who want to import verified transactions into their financial software.
+
+**Current stage: Foundation.** The workspace currently selects an extraction route for an already identified group of documents. It cannot read bank files, run an MCP server, call an AI provider or produce financial exports yet. Use synthetic inputs only.
+
+## Develop on macOS or Linux
+
+Use a POSIX shell and stable Rust. The workspace has no external Rust dependencies yet.
+
+1. Install the native build tools. On macOS run `xcode-select --install`. On Ubuntu or Debian install `build-essential`.
+2. Install [rustup](https://rustup.rs/). The repository selects stable Rust and rustfmt through `rust-toolchain.toml`.
+3. From the repository root, run the same checks as the macOS and Linux CI jobs.
+
+```sh
+sh scripts/check.sh
+```
+
+The script checks formatting, builds the workspace, runs the unit and contract tests, and builds the API documentation with warnings treated as errors. Use `cargo test --workspace --locked` for a shorter feedback loop.
+
+## Find your way around
+
+| Path | Responsibility |
+| --- | --- |
+| [Domain](crates/domain/src/lib.rs) | Source formats, routing outcomes and review reasons |
+| [Application](crates/application/src/lib.rs) | Format detection contract and source selection |
+| [Contract tests](tests/contracts/main.rs) | Synthetic adapter and public API checks |
+| [Architecture](docs/architecture/README.md) | Component boundaries, processing flow and roadmap |
+| [Domain and contracts](docs/domain/README.md) | Vocabulary, verification rules and evolution of interfaces |
+| [Decision register](docs/decisions/README.md) | Approved architecture decisions and tradeoffs |
+| [Contributing](CONTRIBUTING.md) | Development and test conventions |
+| [Security](SECURITY.md) | Data handling and reporting |
+
+Private development. No redistribution license has been selected. Publishing crates is disabled. Keep bank documents, credentials and generated financial data outside this repository.

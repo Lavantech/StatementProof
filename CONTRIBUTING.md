@@ -1,0 +1,20 @@
+# Engineering conventions
+
+Development is private until licensing and contribution terms have been resolved. Do not submit external contributions or publish builds yet.
+
+## Changes
+
+- Work in small changes tied to a roadmap stage. Describe the observable behavior and its failure modes.
+- Use Rust 2024 and inherit package metadata and lints from the Cargo workspace. Include Cargo.lock in changes to dependencies. Keep Rust checks limited to formatting, compilation, tests and documentation. Omit separate Rust linters from setup, CI, documentation and project updates.
+- Keep business rules deterministic and free of I/O. Put external SDKs, formats and storage behind application-owned interfaces. Add modules when an actual use case requires them.
+- Document public APIs. Use typed outcomes for uncertainty and typed errors for failures. Keep sensitive input out of diagnostics. Unsafe code is forbidden.
+- Record changes to architecture or public contracts in the decision register. Version format readers and migrations when introduced.
+- Develop on macOS or Linux. Keep shared scripts portable across both platforms and run `sh scripts/check.sh` before review. Treat a failed check as a failed build.
+
+## Tests
+
+Place unit tests in a sibling `tests.rs` module. Test public behavior across packages via explicit test targets in `tests/Cargo.toml`. Use in-memory synthetic sources for now. Keep real statements out of fixtures, expected outputs, snapshots, CI, issues and logs.
+
+For each new reader add independently calculated expected rows, an unknown layout, missing data, repeated purchases, sign and date differences and conflicting evidence. Test failures as strictly as successes. Provider tests use fakes without network access. Exercise retries, privacy boundaries, malformed input, reconciliation and independent OFX parsing as the pipeline grows.
+
+The future opt-in local acceptance suite must read fixtures from outside this checkout. It must never run in shared CI. Review the staged diff manually for financial information and secrets before any commit.
