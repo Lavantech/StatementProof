@@ -2,7 +2,7 @@
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Run `sh scripts/check.sh` before you say a change is done. CI runs the same script.
 
-The owner has had to repeat these rules. No check enforces them, so go through the list before you finish.
+The owner has had to repeat these rules. Only the comment ban has a check, so go through the list before you finish.
 
 - Use stage names, never milestone numbers, in files and commit messages.
 - "SyncEngine" is one word. Crates are named `syncengine-*`.
@@ -10,5 +10,5 @@ The owner has had to repeat these rules. No check enforces them, so go through t
 - Tests live in `tests/`, never in `src/`.
 - Test file names say what they cover.
 - Never credit an AI assistant in a commit message, even when your tool adds it by default.
-- Comment only what the code can't say. Older files still have comments that repeat the code, so don't copy them.
+- Comments are banned, and `scripts/check_comments.sh` enforces it. An exception is a last resort. Follow the format in CONTRIBUTING.md and tell the owner about it.
 - Commit or push only when the owner says so. Ask each time.
