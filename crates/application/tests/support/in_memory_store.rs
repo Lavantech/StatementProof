@@ -1,0 +1,129 @@
+use std::collections::BTreeSet;
+
+use syncengine_application::{
+    ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, PublishedFile, RecordedDetails,
+    RecordedStatement, SourceSet, StatementHistory, StatementRevision, StoreProblem,
+    VerifiedStatement,
+};
+use syncengine_domain::{Currency, MaskedAccount};
+
+pub(crate) const JOB: &str = "0123456789abcdef0123456789abcdef";
+
+#[derive(Default)]
+pub(crate) struct InMemoryStore {
+    pub(crate) recorded: Vec<RecordedStatement>,
+    pub(crate) exports: Vec<(StatementRevision, BTreeSet<usize>, PublishedFile)>,
+    pub(crate) job: Option<Job>,
+    pub(crate) fails_at: Option<usize>,
+}
+
+impl InMemoryStore {
+    fn insert(&mut self, statement: &VerifiedStatement, revision: u32, changed: BTreeSet<usize>) {
+        let contents = statement.contents();
+        self.recorded
+            .retain(|recorded| recorded.revision.key != contents.key);
+        self.recorded.push(RecordedStatement {
+            revision: StatementRevision {
+                key: contents.key.clone(),
+                revision,
+            },
+            opening_balance: contents.opening_balance,
+            closing_balance: contents.closing_balance,
+            details: Some(RecordedDetails {
+                statement: statement.clone(),
+                not_exported: changed,
+            }),
+        });
+    }
+}
+
+impl StatementHistory for InMemoryStore {
+    fn statements(&self) -> Result<Vec<RecordedStatement>, StoreProblem> {
+        Ok(self.recorded.clone())
+    }
+
+    fn statements_of(
+        &self,
+        account: &MaskedAccount,
+        currency: Currency,
+    ) -> Result<Vec<RecordedStatement>, StoreProblem> {
+        let mut statements = self.recorded.clone();
+        statements.retain(|recorded| {
+            recorded.revision.key.account == *account && recorded.revision.key.currency == currency
+        });
+        Ok(statements)
+    }
+
+    fn record_export(
+        &mut self,
+        exported: &StatementRevision,
+        positions: &BTreeSet<usize>,
+        file: &PublishedFile,
+    ) -> Result<(), StoreProblem> {
+        self.exports
+            .push((exported.clone(), positions.clone(), file.clone()));
+        for recorded in &mut self.recorded {
+            if recorded.revision == *exported
+                && let Some(details) = &mut recorded.details
+            {
+                details
+                    .not_exported
+                    .retain(|position| !positions.contains(position));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl JobStore for InMemoryStore {
+    fn start_job(&mut self, items: &[SourceSet]) -> Result<JobId, StoreProblem> {
+        let id = JobId::parse(JOB).unwrap();
+        let items = items.iter().map(|sources| JobItem {
+            sources: sources.clone(),
+            outcome: None,
+        });
+        self.job = Some(Job {
+            id: id.clone(),
+            items: items.collect(),
+        });
+        Ok(id)
+    }
+
+    fn job(&self, id: &JobId) -> Result<Option<Job>, StoreProblem> {
+        Ok(self.job.clone().filter(|job| job.id == *id))
+    }
+
+    fn latest_job(&self) -> Result<Option<Job>, StoreProblem> {
+        Ok(self.job.clone())
+    }
+
+    fn finish_item(
+        &mut self,
+        _: &JobId,
+        position: usize,
+        result: &ItemResult,
+    ) -> Result<(), StoreProblem> {
+        if self.fails_at == Some(position) {
+            return Err(StoreProblem::Unavailable);
+        }
+        let outcome = match result {
+            ItemResult::New(statement) => {
+                let contents = statement.contents();
+                self.insert(statement, 1, (0..contents.transactions.len()).collect());
+                ItemOutcome::Recorded(contents.key.clone())
+            }
+            ItemResult::Unchanged(key) => ItemOutcome::Unchanged(key.clone()),
+            ItemResult::Corrected(correction) => {
+                self.insert(
+                    &correction.statement,
+                    correction.corrects.revision + 1,
+                    correction.changed.clone(),
+                );
+                ItemOutcome::Corrected(correction.corrects.key.clone())
+            }
+            ItemResult::NeedsReview(causes) => ItemOutcome::NeedsReview(causes.clone()),
+        };
+        self.job.as_mut().unwrap().items[position].outcome = Some(outcome);
+        Ok(())
+    }
+}

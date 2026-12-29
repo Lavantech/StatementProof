@@ -1,19 +1,13 @@
 #[path = "../crates/pdf-statements/tests/support/mod.rs"]
-mod support;
+mod pdf;
+#[path = "support/processor.rs"]
+mod processor;
 
-use std::collections::BTreeMap;
-use std::fs;
+use std::collections::BTreeSet;
 
-use support::statement_pdf;
-use syncengine_application::{
-    ExportBlocker, ExportProblem, ExportTools, Finding, MissingPostingDates, PublishedFile,
-    StatementReaders, export_statement, take_in_statements,
-};
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_ofx_export::{OfxReader, OfxWriter};
-use syncengine_pdf_statements::PdfStatementReader;
-use syncengine_statement_files::{DeclaredFolders, Workspaces};
-use tempfile::TempDir;
+use processor::Processor;
+use syncengine_application::ExportScope::{Everything, NewAndCorrected};
+use syncengine_application::{ItemOutcome, ReviewCause};
 
 const PDF: &str = "\
 Statement period: Nov 15, 2026 – Dec 14, 2026
@@ -40,74 +34,21 @@ A-3,2026-12-01,2026-12-02,SYNTHETIC HOTEL,1000.05,
 A-4,2026-12-03,2026-12-03,Payment - thank you,,100.05
 ";
 
-struct Owner {
-    root: TempDir,
-}
-
-impl Owner {
-    fn with_statement(csv: &str) -> Self {
-        let root = tempfile::tempdir().unwrap();
-        for folder in ["statements", "outbox"] {
-            fs::create_dir(root.path().join(folder)).unwrap();
-        }
-        fs::write(root.path().join("statements/december.csv"), csv).unwrap();
-        fs::write(
-            root.path().join("statements/december.pdf"),
-            statement_pdf(&[PDF]),
-        )
-        .unwrap();
-        Self { root }
-    }
-
-    fn export(&self) -> Result<PublishedFile, ExportProblem> {
-        let folders = DeclaredFolders {
-            statements: vec![self.root.path().join("statements")],
-            outbox: self.root.path().join("outbox"),
-        };
-        let workspaces = Workspaces::open(&BTreeMap::from([("home".to_owned(), folders)])).unwrap();
-        let workspace = workspaces.get("home").unwrap();
-        let readers = StatementReaders {
-            detectors: &[&CsvStatementReader, &PdfStatementReader],
-            csv: &CsvStatementReader,
-            pdf: &PdfStatementReader,
-        };
-        let intake =
-            take_in_statements(workspace.statements(), &readers, &BTreeMap::new()).unwrap();
-        let sources = &intake.groups[0].sources;
-        let statement = sources.iter().find_map(|source| source.content.statement());
-        let evidence = sources.iter().find_map(|source| source.content.evidence());
-        let tools = ExportTools {
-            writer: &OfxWriter,
-            reader: &OfxReader,
-            outbox: workspace.outbox(),
-        };
-        export_statement(
-            statement.unwrap(),
-            evidence.unwrap(),
-            MissingPostingDates::BlockExport,
-            &tools,
-        )
-    }
-
-    fn outbox(&self) -> Vec<String> {
-        fs::read_dir(self.root.path().join("outbox"))
-            .unwrap()
-            .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
-            .collect()
-    }
-}
-
 #[test]
 fn a_csv_that_agrees_with_its_pdf_becomes_one_ofx_file() {
-    let owner = Owner::with_statement(WITHOUT_IDS);
+    let root = tempfile::tempdir().unwrap();
+    let processor = Processor::in_folder(root.path());
+    processor.add("december", WITHOUT_IDS, PDF);
+    processor.process();
 
-    let first = owner.export().unwrap();
-    let again = owner.export().unwrap();
+    let first = processor.export(NewAndCorrected);
+    let again = processor.export(Everything);
 
-    assert!(first == again);
-    assert!(first.name.starts_with("card-1234-2026-12-14-"));
-    assert!(first.name.ends_with(".ofx"));
-    let files = owner.outbox();
+    assert_eq!(first, again);
+    let file = first[0].result.as_ref().unwrap();
+    assert!(file.name.starts_with("card-1234-2026-12-14-"));
+    assert!(file.name.ends_with(".ofx"));
+    let files = processor.outbox();
     assert_eq!(files.len(), 1);
     assert_eq!(files[0].matches("<TRNAMT>-4.75</TRNAMT>").count(), 2);
     assert_eq!(files[0].matches("<TRNAMT>-1000.05</TRNAMT>").count(), 1);
@@ -118,11 +59,14 @@ fn a_csv_that_agrees_with_its_pdf_becomes_one_ofx_file() {
 
 #[test]
 fn the_banks_own_ids_reach_the_ofx_file() {
-    let owner = Owner::with_statement(WITH_IDS);
+    let root = tempfile::tempdir().unwrap();
+    let processor = Processor::in_folder(root.path());
+    processor.add("december", WITH_IDS, PDF);
+    processor.process();
 
-    owner.export().unwrap();
+    processor.export(NewAndCorrected);
 
-    let file = &owner.outbox()[0];
+    let file = &processor.outbox()[0];
     for id in ["A-1", "A-2", "A-3", "A-4"] {
         assert_eq!(file.matches(&format!("<FITID>{id}</FITID>")).count(), 1);
     }
@@ -130,12 +74,18 @@ fn the_banks_own_ids_reach_the_ofx_file() {
 
 #[test]
 fn a_csv_that_disagrees_with_its_pdf_leaves_the_outbox_empty() {
-    let owner = Owner::with_statement(&WITHOUT_IDS.replace("1000.05", "1000.06"));
+    let root = tempfile::tempdir().unwrap();
+    let processor = Processor::in_folder(root.path());
+    processor.add("december", &WITHOUT_IDS.replace("1000.05", "1000.06"), PDF);
 
-    let ExportProblem::Blocked(blockers) = owner.export().unwrap_err() else {
-        panic!("the statement should be blocked");
-    };
+    let outcomes = processor.process();
 
-    assert!(blockers.contains(&ExportBlocker::Disagreement(Finding::BalanceChangeDiffers)));
-    assert_eq!(owner.outbox(), [""; 0]);
+    let causes = BTreeSet::from([
+        ReviewCause::CsvRowNotOnPdf,
+        ReviewCause::PdfEntryNotInCsv,
+        ReviewCause::BalanceChangeDiffers,
+    ]);
+    assert_eq!(outcomes, [Some(ItemOutcome::NeedsReview(causes))]);
+    assert_eq!(processor.export(Everything), []);
+    assert_eq!(processor.outbox(), [""; 0]);
 }

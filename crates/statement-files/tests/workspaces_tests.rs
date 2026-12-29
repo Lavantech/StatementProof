@@ -14,7 +14,7 @@ struct Owner {
 impl Owner {
     fn with_folders(folders: &[&str]) -> Self {
         let root = tempfile::tempdir().unwrap();
-        for folder in folders {
+        for folder in folders.iter().chain(&["state-a", "state-b"]) {
             fs::create_dir_all(root.path().join(folder)).unwrap();
         }
         Self { root }
@@ -25,10 +25,11 @@ impl Owner {
     }
 }
 
-fn folders(statements: &[&Path], outbox: &Path) -> DeclaredFolders {
+fn folders(statements: &[&Path], outbox: &Path, state: &Path) -> DeclaredFolders {
     DeclaredFolders {
         statements: statements.iter().map(|path| path.to_path_buf()).collect(),
         outbox: outbox.to_path_buf(),
+        state: state.to_path_buf(),
     }
 }
 
@@ -47,8 +48,14 @@ fn a_workspace_only_sees_its_own_folders() {
     fs::write(personal.join("mine.csv"), "personal").unwrap();
     fs::write(business.join("work.csv"), "business").unwrap();
     let workspaces = open(&[
-        ("personal", folders(&[&personal], &owner.path("out-p"))),
-        ("business", folders(&[&business], &owner.path("out-b"))),
+        (
+            "personal",
+            folders(&[&personal], &owner.path("out-p"), &owner.path("state-a")),
+        ),
+        (
+            "business",
+            folders(&[&business], &owner.path("out-b"), &owner.path("state-b")),
+        ),
     ])
     .unwrap();
 
@@ -73,7 +80,11 @@ fn a_workspace_only_sees_its_own_folders() {
 #[test]
 fn an_undeclared_workspace_does_not_exist() {
     let owner = Owner::with_folders(&["personal", "out"]);
-    let personal = folders(&[&owner.path("personal")], &owner.path("out"));
+    let personal = folders(
+        &[&owner.path("personal")],
+        &owner.path("out"),
+        &owner.path("state-a"),
+    );
     let workspaces = open(&[("personal", personal)]).unwrap();
 
     assert!(workspaces.get("business").is_none());
@@ -88,6 +99,7 @@ fn statement_folders_that_overlap_are_refused() {
     symlink(&inner, &link).unwrap();
     let detour = outer.join("business/../../statements");
     let (out_a, out_b) = (owner.path("out-a"), owner.path("out-b"));
+    let (state_a, state_b) = (owner.path("state-a"), owner.path("state-b"));
 
     for (first, second) in [
         (&outer, &inner),
@@ -98,58 +110,96 @@ fn statement_folders_that_overlap_are_refused() {
     ] {
         let overlap = WorkspaceProblem::FoldersOverlap(first.clone(), second.clone());
         assert_eq!(
-            open(&[("both", folders(&[first, second], &out_a))]).unwrap_err(),
+            open(&[("both", folders(&[first, second], &out_a, &state_a))]).unwrap_err(),
             overlap
         );
         assert_eq!(
             open(&[
-                ("business", folders(&[first], &out_a)),
-                ("personal", folders(&[second], &out_b)),
+                ("business", folders(&[first], &out_a, &state_a)),
+                ("personal", folders(&[second], &out_b, &state_b)),
             ])
             .unwrap_err(),
             overlap
         );
     }
     let similar_name = owner.path("statements-old");
-    assert!(open(&[("both", folders(&[&outer, &similar_name], &out_a))]).is_ok());
+    assert!(open(&[("both", folders(&[&outer, &similar_name], &out_a, &state_a))]).is_ok());
 }
 
 #[test]
-fn an_outbox_is_never_shared_or_inside_a_statement_folder() {
-    let owner = Owner::with_folders(&["personal/out", "business", "out"]);
+fn an_outbox_or_state_folder_is_never_shared_or_inside_a_statement_folder() {
+    let owner = Owner::with_folders(&["personal/inside", "business", "out", "shared"]);
     let (personal, business) = (owner.path("personal"), owner.path("business"));
-    let (inside, shared) = (personal.join("out"), owner.path("out"));
+    let (inside, shared) = (personal.join("inside"), owner.path("shared"));
+    let (out, state) = (owner.path("out"), owner.path("state-a"));
+
+    for personal_folders in [
+        folders(&[&personal], &inside, &state),
+        folders(&[&personal], &out, &inside),
+    ] {
+        assert_eq!(
+            open(&[("personal", personal_folders)]).unwrap_err(),
+            WorkspaceProblem::FoldersOverlap(personal.clone(), inside.clone())
+        );
+    }
+    for (business_folders, personal_folders) in [
+        (
+            folders(&[&business], &shared, &state),
+            folders(&[&personal], &shared, &owner.path("state-b")),
+        ),
+        (
+            folders(&[&business], &out, &shared),
+            folders(&[&personal], &shared, &state),
+        ),
+    ] {
+        assert_eq!(
+            open(&[
+                ("business", business_folders),
+                ("personal", personal_folders)
+            ])
+            .unwrap_err(),
+            WorkspaceProblem::FoldersOverlap(shared.clone(), shared.clone())
+        );
+    }
+}
+
+#[test]
+fn a_workspace_knows_where_its_state_is_kept() {
+    let owner = Owner::with_folders(&["personal", "out"]);
+    let link = owner.path("link");
+    symlink(owner.path("state-a"), &link).unwrap();
+    let personal = folders(&[&owner.path("personal")], &owner.path("out"), &link);
+
+    let workspaces = open(&[("personal", personal)]).unwrap();
 
     assert_eq!(
-        open(&[("personal", folders(&[&personal], &inside))]).unwrap_err(),
-        WorkspaceProblem::FoldersOverlap(personal.clone(), inside)
-    );
-    assert_eq!(
-        open(&[
-            ("business", folders(&[&business], &shared)),
-            ("personal", folders(&[&personal], &shared)),
-        ])
-        .unwrap_err(),
-        WorkspaceProblem::FoldersOverlap(shared.clone(), shared)
+        workspaces.get("personal").unwrap().state(),
+        fs::canonicalize(owner.path("state-a")).unwrap()
     );
 }
 
 #[test]
 fn a_folder_that_cannot_be_opened_is_named() {
     let owner = Owner::with_folders(&["personal", "out"]);
+    let (personal, out, state) = (
+        owner.path("personal"),
+        owner.path("out"),
+        owner.path("state-a"),
+    );
     let missing = owner.path("missing");
     let file = owner.path("file.csv");
     fs::write(&file, "synthetic").unwrap();
 
-    for folder in [missing, file] {
-        let unavailable = WorkspaceProblem::FolderUnavailable(folder.clone());
-        assert_eq!(
-            open(&[("a", folders(&[&folder], &owner.path("out")))]).unwrap_err(),
-            unavailable
-        );
-        assert_eq!(
-            open(&[("a", folders(&[&owner.path("personal")], &folder))]).unwrap_err(),
-            unavailable
-        );
+    for folder in [&missing, &file] {
+        for declared in [
+            folders(&[folder], &out, &state),
+            folders(&[&personal], folder, &state),
+            folders(&[&personal], &out, folder),
+        ] {
+            assert_eq!(
+                open(&[("a", declared)]).unwrap_err(),
+                WorkspaceProblem::FolderUnavailable(folder.clone())
+            );
+        }
     }
 }

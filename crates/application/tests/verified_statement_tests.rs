@@ -5,8 +5,8 @@ use agreeing_pair::{Entry, agreeing_pair, march};
 use syncengine_application::ExportBlocker::{CurrencyNotStated, Disagreement, PostingDateMissing};
 use syncengine_application::MissingPostingDates::{BlockExport, UseTransactionDates};
 use syncengine_application::{
-    Evidence, Finding, MissingPostingDates, ParsedStatement, PostedTransaction, StatementEvidence,
-    StatementFact, VerifiedStatement,
+    DoesNotAddUp, Evidence, Finding, MissingPostingDates, ParsedStatement, PostedTransaction,
+    StatementEvidence, StatementFact, VerifiedStatement,
 };
 use syncengine_domain::EntryDates::{Both, Posted, Transacted};
 use syncengine_domain::{AmountOwed, Currency, Money, StatementPeriod};
@@ -34,11 +34,14 @@ fn a_statement_that_agrees_with_its_pdf_is_verified() {
         entry(None, 2_000),
     ]));
 
-    assert_eq!(verified.account().last_digits(), "1234");
-    assert_eq!(verified.currency(), Currency::Cad);
-    assert!(verified.period() == StatementPeriod::new(march(1), march(31)).unwrap());
-    assert_eq!(verified.closing_balance().cents(), 10_000 + 450 - 2_000);
-    assert_eq!(verified.balance_date(), march(31));
+    assert_eq!(verified.contents().key.account.last_digits(), "1234");
+    assert_eq!(verified.contents().key.currency, Currency::Cad);
+    assert!(verified.contents().key.period == StatementPeriod::new(march(1), march(31)).unwrap());
+    assert_eq!(
+        verified.contents().closing_balance.cents(),
+        10_000 + 450 - 2_000
+    );
+    assert_eq!(verified.contents().balance_date, march(31));
     let transaction = |bank_id: Option<&str>, cents| PostedTransaction {
         posted: march(5),
         transacted: Some(march(4)),
@@ -47,7 +50,7 @@ fn a_statement_that_agrees_with_its_pdf_is_verified() {
         bank_id: bank_id.map(str::to_owned),
     };
     assert_eq!(
-        verified.transactions(),
+        verified.contents().transactions,
         [transaction(Some("bank-1"), -450), transaction(None, 2_000)]
     );
 }
@@ -57,7 +60,7 @@ fn identical_purchases_stay_separate_with_and_without_ids() {
     for id in [None, Some("same")] {
         let verified = verify(&agreeing_pair(&[entry(id, -450), entry(id, -450)]));
 
-        assert_eq!(verified.transactions().len(), 2);
+        assert_eq!(verified.contents().transactions.len(), 2);
     }
 }
 
@@ -133,7 +136,11 @@ fn the_rows_name_the_currency_when_the_pdf_does_not() {
     };
 
     assert_eq!(
-        without_currency(&[entry(None, -450)]).unwrap().currency(),
+        without_currency(&[entry(None, -450)])
+            .unwrap()
+            .contents()
+            .key
+            .currency,
         Currency::Cad
     );
     assert_eq!(without_currency(&[]).unwrap_err(), [CurrencyNotStated]);
@@ -141,7 +148,7 @@ fn the_rows_name_the_currency_when_the_pdf_does_not() {
 
 #[test]
 fn a_statement_without_transactions_can_be_verified() {
-    assert_eq!(verify(&agreeing_pair(&[])).transactions(), []);
+    assert_eq!(verify(&agreeing_pair(&[])).contents().transactions, []);
 }
 
 #[test]
@@ -167,7 +174,8 @@ fn a_transaction_date_only_becomes_a_posting_date_when_the_owner_agrees() {
     );
     let confirmed = verify(UseTransactionDates).unwrap();
     let dates: Vec<_> = confirmed
-        .transactions()
+        .contents()
+        .transactions
         .iter()
         .map(|transaction| (transaction.posted, transaction.transacted))
         .collect();
@@ -198,7 +206,8 @@ fn rows_the_pdf_does_not_cover_are_left_out() {
     let verified = verify(&(statement, evidence));
 
     let descriptions: Vec<&str> = verified
-        .transactions()
+        .contents()
+        .transactions
         .iter()
         .map(|transaction| transaction.description.as_str())
         .collect();
@@ -213,7 +222,7 @@ fn a_description_is_kept_without_characters_a_file_cannot_hold() {
             ..entry(None, -450)
         };
         let verified = verify(&agreeing_pair(&[described]));
-        verified.transactions()[0].description.clone()
+        verified.contents().transactions[0].description.clone()
     };
     let too_long: &'static str = "é".repeat(300).leak();
 
@@ -223,9 +232,30 @@ fn a_description_is_kept_without_characters_a_file_cannot_hold() {
 }
 
 #[test]
+fn a_record_has_to_add_up_in_one_currency() {
+    let recorded = verify(&agreeing_pair(&[entry(None, -450)]))
+        .contents()
+        .clone();
+    let mut other_balance = recorded.clone();
+    other_balance.closing_balance = AmountOwed::from_cents(1);
+    let mut other_currency = recorded.clone();
+    other_currency.key.currency = Currency::Usd;
+    let mut too_large = recorded.clone();
+    too_large.transactions[0].amount = Money::from_cents(i64::MIN, Currency::Cad);
+
+    assert!(VerifiedStatement::from_record(recorded).is_ok());
+    for changed in [other_balance, other_currency, too_large] {
+        assert_eq!(
+            VerifiedStatement::from_record(changed).unwrap_err(),
+            DoesNotAddUp
+        );
+    }
+}
+
+#[test]
 fn debug_output_hides_statement_data() {
     let verified = verify(&agreeing_pair(&[entry(Some("bank-1"), -450)]));
-    let output = format!("{verified:?} {:?}", verified.transactions());
+    let output = format!("{verified:?} {:?}", verified.contents().transactions);
 
     assert!(output.contains("VerifiedStatement"));
     assert!(output.contains("PostedTransaction"));

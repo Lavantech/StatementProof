@@ -1,0 +1,253 @@
+#[path = "support/recorded.rs"]
+mod recorded;
+
+use std::collections::BTreeSet;
+
+use recorded::{day, key, purchase, recorded, statement};
+use syncengine_application::HistoryComparison::{Conflict, Corrected, New, Unchanged};
+use syncengine_application::HistoryConflict::{
+    DetailsForgotten, DiffersFromRecorded, OverlapsAnotherStatement,
+};
+use syncengine_application::{
+    Correction, HistoryComparison, PostedTransaction, StatementKey, StatementRevision,
+    VerifiedStatement, compare_with_history,
+};
+use syncengine_domain::{AmountOwed, Currency, MaskedAccount};
+
+fn march() -> StatementKey {
+    key(day(3, 1), day(3, 31))
+}
+
+fn compare(before: Vec<PostedTransaction>, after: Vec<PostedTransaction>) -> HistoryComparison {
+    let before = recorded(&statement(march(), before));
+    compare_with_history(&statement(march(), after), &[before])
+}
+
+fn corrected(comparison: HistoryComparison) -> Correction {
+    match comparison {
+        Corrected(correction) => correction,
+        other => panic!("expected a correction and got {other:?}"),
+    }
+}
+
+fn cafe(id: Option<&str>) -> PostedTransaction {
+    purchase(id, day(3, 5), "SYNTHETIC CAFE", 450)
+}
+
+fn hotel(id: Option<&str>) -> PostedTransaction {
+    purchase(id, day(3, 9), "SYNTHETIC HOTEL", 90_000)
+}
+
+#[test]
+fn a_statement_for_other_days_is_new() {
+    let february = recorded(&statement(key(day(2, 1), day(2, 28)), vec![cafe(None)]));
+    let march = statement(march(), vec![cafe(None)]);
+
+    assert_eq!(compare_with_history(&march, &[]), New);
+    assert_eq!(compare_with_history(&march, &[february]), New);
+}
+
+#[test]
+fn another_account_or_currency_never_matters() {
+    let incoming = statement(march(), vec![cafe(None)]);
+    let mut other_account = recorded(&incoming);
+    other_account.revision.key.account = MaskedAccount::from_printed("9876").unwrap();
+    let mut other_currency = recorded(&incoming);
+    other_currency.revision.key.currency = Currency::Usd;
+
+    assert_eq!(
+        compare_with_history(&incoming, &[other_account, other_currency]),
+        New
+    );
+}
+
+#[test]
+fn the_same_statement_again_changes_nothing_in_any_order() {
+    let twice = || vec![cafe(None), cafe(None), hotel(Some("h"))];
+    let reordered = vec![hotel(Some("h")), cafe(None), cafe(None)];
+
+    assert_eq!(compare(twice(), twice()), Unchanged);
+    assert_eq!(compare(twice(), reordered), Unchanged);
+    assert_eq!(compare(Vec::new(), Vec::new()), Unchanged);
+}
+
+#[test]
+fn a_changed_description_is_a_correction_of_that_transaction_only() {
+    let renamed = purchase(None, day(3, 9), "SYNTHETIC HOTEL NORTH", 90_000);
+
+    let correction = corrected(compare(
+        vec![cafe(None), hotel(None)],
+        vec![renamed.clone(), cafe(None)],
+    ));
+
+    assert_eq!(
+        correction.corrects,
+        StatementRevision {
+            key: march(),
+            revision: 1
+        }
+    );
+    assert_eq!(correction.changed, BTreeSet::from([1]));
+    assert_eq!(
+        correction.statement.contents().transactions,
+        [cafe(None), renamed]
+    );
+}
+
+#[test]
+fn a_changed_amount_is_a_correction_when_the_bank_id_is_the_same() {
+    let cheaper = purchase(Some("h"), day(3, 10), "SYNTHETIC HOTEL", 80_000);
+
+    let correction = corrected(compare(
+        vec![cafe(Some("c")), hotel(Some("h"))],
+        vec![cafe(Some("c")), cheaper.clone()],
+    ));
+
+    assert_eq!(correction.changed, BTreeSet::from([1]));
+    assert_eq!(correction.statement.contents().transactions[1], cheaper);
+}
+
+#[test]
+fn a_changed_amount_without_a_bank_id_goes_to_review() {
+    let cheaper = purchase(None, day(3, 9), "SYNTHETIC HOTEL", 80_000);
+
+    assert_eq!(
+        compare(vec![cafe(None), hotel(None)], vec![cafe(None), cheaper]),
+        Conflict(DiffersFromRecorded)
+    );
+}
+
+#[test]
+fn a_bank_id_that_appears_twice_identifies_nothing() {
+    let cheaper = purchase(Some("same"), day(3, 9), "SYNTHETIC HOTEL", 80_000);
+
+    assert_eq!(
+        compare(
+            vec![cafe(Some("same")), hotel(Some("same"))],
+            vec![cafe(Some("same")), cheaper]
+        ),
+        Conflict(DiffersFromRecorded)
+    );
+}
+
+#[test]
+fn a_different_bank_id_is_another_transaction() {
+    assert_eq!(
+        compare(vec![hotel(Some("h-1"))], vec![hotel(Some("h-2"))]),
+        Conflict(DiffersFromRecorded)
+    );
+}
+
+#[test]
+fn a_bank_id_and_a_transaction_date_are_added_and_never_lost() {
+    let complete = PostedTransaction {
+        transacted: Some(day(3, 8)),
+        ..hotel(Some("h"))
+    };
+
+    let added = corrected(compare(vec![hotel(None)], vec![complete.clone()]));
+    assert_eq!(added.statement.contents().transactions, [complete.clone()]);
+    assert_eq!(compare(vec![complete], vec![hotel(None)]), Unchanged);
+}
+
+#[test]
+fn two_purchases_of_one_amount_on_one_day_are_never_guessed_apart() {
+    let shop = |name| purchase(None, day(3, 5), name, 450);
+
+    assert_eq!(
+        compare(
+            vec![shop("NORTH"), shop("SOUTH")],
+            vec![shop("NORTH CAFE"), shop("SOUTH CAFE")]
+        ),
+        Conflict(DiffersFromRecorded)
+    );
+    let one_renamed = corrected(compare(
+        vec![shop("NORTH"), shop("SOUTH")],
+        vec![shop("NORTH"), shop("SOUTH CAFE")],
+    ));
+    assert_eq!(one_renamed.changed, BTreeSet::from([1]));
+}
+
+#[test]
+fn an_added_or_missing_transaction_goes_to_review() {
+    let both = vec![cafe(None), hotel(None)];
+
+    assert_eq!(
+        compare(both.clone(), vec![cafe(None)]),
+        Conflict(DiffersFromRecorded)
+    );
+    assert_eq!(
+        compare(vec![cafe(None)], both),
+        Conflict(DiffersFromRecorded)
+    );
+}
+
+#[test]
+fn a_changed_balance_is_a_correction_without_changed_transactions() {
+    let before = statement(march(), vec![cafe(None)]);
+    let mut contents = before.contents().clone();
+    contents.opening_balance = AmountOwed::from_cents(0);
+    contents.closing_balance = AmountOwed::from_cents(450);
+    let after = VerifiedStatement::from_record(contents).unwrap();
+
+    let correction = corrected(compare_with_history(&after, &[recorded(&before)]));
+
+    assert_eq!(correction.changed, BTreeSet::new());
+    assert_eq!(correction.statement, after);
+}
+
+#[test]
+fn statements_that_share_days_go_to_review() {
+    let earlier = recorded(&statement(key(day(2, 15), day(3, 2)), Vec::new()));
+    let inside = recorded(&statement(key(day(3, 10), day(3, 20)), Vec::new()));
+    let march = statement(march(), Vec::new());
+
+    for overlapping in [earlier, inside] {
+        assert_eq!(
+            compare_with_history(&march, &[overlapping.clone()]),
+            Conflict(OverlapsAnotherStatement)
+        );
+        assert_eq!(
+            compare_with_history(&march, &[overlapping, recorded(&march)]),
+            Conflict(OverlapsAnotherStatement)
+        );
+    }
+}
+
+#[test]
+fn statements_may_meet_on_one_day_when_the_balance_carries_over() {
+    let march = statement(march(), vec![cafe(None)]);
+    let closing = march.contents().closing_balance;
+    let april = |opening: i64| {
+        let contents = statement(key(day(3, 31), day(4, 30)), Vec::new());
+        let mut contents = contents.contents().clone();
+        contents.opening_balance = AmountOwed::from_cents(opening);
+        contents.closing_balance = AmountOwed::from_cents(opening);
+        VerifiedStatement::from_record(contents).unwrap()
+    };
+    let continues = april(closing.cents());
+    let starts_elsewhere = april(1);
+
+    assert_eq!(compare_with_history(&continues, &[recorded(&march)]), New);
+    assert_eq!(compare_with_history(&march, &[recorded(&continues)]), New);
+    assert_eq!(
+        compare_with_history(&starts_elsewhere, &[recorded(&march)]),
+        Conflict(OverlapsAnotherStatement)
+    );
+    assert_eq!(
+        compare_with_history(&march, &[recorded(&starts_elsewhere)]),
+        Conflict(OverlapsAnotherStatement)
+    );
+}
+
+#[test]
+fn a_statement_whose_details_were_forgotten_cannot_be_compared() {
+    let march = statement(march(), vec![cafe(None)]);
+    let mut forgotten = recorded(&march);
+    forgotten.details = None;
+
+    assert_eq!(
+        compare_with_history(&march, &[forgotten]),
+        Conflict(DetailsForgotten)
+    );
+}

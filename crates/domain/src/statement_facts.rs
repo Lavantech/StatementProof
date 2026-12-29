@@ -1,11 +1,11 @@
 use std::fmt;
 
-use crate::Date;
+use crate::{Date, Money};
 
 const VISIBLE_DIGITS: usize = 4;
 const HOURS_IN_A_DAY: i64 = 24;
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct MaskedAccount {
     last_digits: String,
 }
@@ -39,7 +39,7 @@ impl fmt::Debug for MaskedAccount {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct StatementPeriod {
     first: Date,
     last: Date,
@@ -99,6 +99,12 @@ impl AmountOwed {
     #[must_use]
     pub fn cents(self) -> i64 {
         self.cents
+    }
+
+    #[must_use]
+    pub fn after(self, customer_amount: Money) -> Option<Self> {
+        let cents = self.cents.checked_sub(customer_amount.cents())?;
+        Some(Self { cents })
     }
 }
 

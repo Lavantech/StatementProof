@@ -36,6 +36,7 @@ impl Owner {
         let inbox = root.path().join("inbox");
         fs::create_dir(&inbox).unwrap();
         fs::create_dir(root.path().join("outbox")).unwrap();
+        fs::create_dir(root.path().join("state")).unwrap();
         Self { root, inbox }
     }
 
@@ -51,6 +52,7 @@ impl Owner {
             DeclaredFolders {
                 statements: vec![self.inbox.clone()],
                 outbox: self.root.path().join("outbox"),
+                state: self.root.path().join("state"),
             },
         )]))
         .unwrap()

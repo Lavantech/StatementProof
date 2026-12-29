@@ -1,0 +1,97 @@
+use std::fs::{self, File, OpenOptions};
+use std::io;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+use std::time::Duration;
+
+use rusqlite::{Connection, ErrorCode, OpenFlags};
+use rusqlite_migration::{M, MigrationDefinitionError, Migrations};
+use syncengine_application::StoreProblem;
+
+use crate::Retention;
+use crate::retention::forget_old_details;
+
+const OWNER_ONLY: u32 = 0o600;
+const FILE_NAME: &str = "syncengine.sqlite";
+const MIGRATIONS: [&str; 1] = [include_str!("migrations/0001_initial.sql")];
+const LONGEST_WAIT_FOR_ANOTHER_PROCESS: Duration = Duration::from_secs(5);
+
+#[derive(Debug)]
+pub struct WorkspaceStore {
+    pub(crate) connection: Connection,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenProblem {
+    Unavailable,
+    FromANewerVersion,
+    Damaged,
+}
+
+impl WorkspaceStore {
+    pub fn open(state_folder: &Path, retention: Retention) -> Result<Self, OpenProblem> {
+        let mut connection = match retention {
+            Retention::Stateless => {
+                Connection::open_in_memory().map_err(|_| OpenProblem::Unavailable)
+            }
+            Retention::Persistent | Retention::Hybrid { .. } => open_file(state_folder),
+        }?;
+        prepare(&mut connection)?;
+        forget_old_details(&mut connection, retention).map_err(|_| OpenProblem::Unavailable)?;
+        Ok(Self { connection })
+    }
+}
+
+fn open_file(state_folder: &Path) -> Result<Connection, OpenProblem> {
+    let folder = fs::canonicalize(state_folder).map_err(|_| OpenProblem::Unavailable)?;
+    let path = folder.join(FILE_NAME);
+    drop(create_private_file(&path));
+    Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE.union(OpenFlags::SQLITE_OPEN_NOFOLLOW),
+    )
+    .map_err(|_| OpenProblem::Unavailable)
+}
+
+fn create_private_file(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(OWNER_ONLY)
+        .open(path)
+}
+
+fn prepare(connection: &mut Connection) -> Result<(), OpenProblem> {
+    let unavailable = |_: rusqlite::Error| OpenProblem::Unavailable;
+    connection
+        .busy_timeout(LONGEST_WAIT_FOR_ANOTHER_PROCESS)
+        .map_err(unavailable)?;
+    connection
+        .pragma_update(None, "secure_delete", true)
+        .map_err(unavailable)?;
+    Migrations::new(MIGRATIONS.map(M::up).to_vec())
+        .to_latest(connection)
+        .map_err(|error| match error {
+            rusqlite_migration::Error::MigrationDefinition(
+                MigrationDefinitionError::DatabaseTooFarAhead,
+            ) => OpenProblem::FromANewerVersion,
+            _ => OpenProblem::Damaged,
+        })?;
+    connection
+        .pragma_update(None, "foreign_keys", true)
+        .map_err(unavailable)
+}
+
+pub(crate) fn store_problem(error: rusqlite::Error) -> StoreProblem {
+    match error {
+        rusqlite::Error::FromSqlConversionFailure(..)
+        | rusqlite::Error::InvalidColumnType(..)
+        | rusqlite::Error::IntegralValueOutOfRange(..) => StoreProblem::Damaged,
+        rusqlite::Error::SqliteFailure(failure, _)
+            if failure.code == ErrorCode::ConstraintViolation =>
+        {
+            StoreProblem::ChangedMeanwhile
+        }
+        _ => StoreProblem::Unavailable,
+    }
+}

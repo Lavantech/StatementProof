@@ -135,9 +135,7 @@ fn compare_balances(rows: &[Row<'_>], evidence: &StatementEvidence) -> Option<Fi
 }
 
 fn closing_balance_after(opening: AmountOwed, rows: &[Row<'_>]) -> Option<AmountOwed> {
-    rows.iter()
-        .try_fold(opening.cents(), |owed, row| {
-            owed.checked_sub(row.transaction.customer_amount().cents())
-        })
-        .map(AmountOwed::from_cents)
+    rows.iter().try_fold(opening, |owed, row| {
+        owed.after(row.transaction.customer_amount())
+    })
 }

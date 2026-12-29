@@ -1,6 +1,6 @@
 # Security and privacy
 
-**Development only.** The current code is a set of Rust libraries that read statement files from folders the owner names, then parse and compare them in memory. The only files they write are OFX exports in the outbox the owner names. Sensitive storage, provider integrations and review authentication are planned. Do not use this checkout as a financial data store.
+**Development only.** The current code is a set of Rust libraries that read statement files from folders the owner names, then parse and compare them in memory. The only files they write are OFX exports in the outbox and a database in the state folder, both named by the owner. Provider integrations and review authentication are planned. Do not use this checkout as a financial data store.
 
 Report concerns privately to a project owner. Include a minimal synthetic reproducer and the affected revision. Never attach real statements, tokens, account identifiers or raw logs. Public disclosure and release procedures must be established before publication.
 
@@ -12,9 +12,17 @@ Statement files are opened for reading only. Nothing in their folders is written
 
 ## Writing an export
 
-Each workspace has one outbox, and it may not overlap any statement folder or another outbox. Only a statement whose CSV and PDF agree is exported. The OFX file is read back by separate code and compared with the verified statement before it is published. A file that differs in any way is never published.
+Each workspace has one outbox, and it may not overlap any other folder of any workspace. Only a statement whose CSV and PDF agree is exported. The OFX file is read back by separate code and compared with the verified statement before it is published. A file that differs in any way is never published.
 
 A file appears in the outbox complete or not at all. An existing file is never overwritten. Publishing the same content again changes nothing. Only the owner's user account can read or write the file. It is not encrypted. It holds dates, amounts, descriptions, any transaction IDs from the bank and the last four digits of the account number, never the full number. Its name holds those four digits and the balance date.
+
+## Keeping state
+
+Each workspace has one state folder with its own SQLite file, so no query can reach another workspace. It may not overlap any other declared folder. Only the owner's user account can read or write the file, and a link in its place is refused.
+
+The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs and balances of recorded statements, the last four digits of account numbers, fingerprints of source files and the names of exported files. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
+
+[Retention](docs/architecture/README.md#storage-and-trust) can forget the transactions of a statement some days after its export. SQLite then overwrites them in the file. Copies in backups, file system snapshots or unused disk blocks are out of its reach.
 
 ## Reading a PDF
 

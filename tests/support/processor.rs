@@ -1,0 +1,118 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
+
+use syncengine_application::{
+    ExportScope, ExportTools, ItemOutcome, Job, JobProgress, JobStore, MissingPostingDates,
+    StatementExport, StatementIntake, StatementReaders, export_statements, run_job, start_job,
+    take_in_statements,
+};
+use syncengine_csv_statements::CsvStatementReader;
+use syncengine_ofx_export::{OfxReader, OfxWriter};
+use syncengine_pdf_statements::PdfStatementReader;
+use syncengine_statement_files::{DeclaredFolders, Workspace, Workspaces};
+use syncengine_workspace_store::{Retention, WorkspaceStore};
+
+use crate::pdf::statement_pdf;
+
+const WORKSPACE: &str = "home";
+
+pub(crate) struct Processor {
+    root: PathBuf,
+    workspaces: Workspaces,
+}
+
+impl Processor {
+    pub(crate) fn in_folder(root: &Path) -> Self {
+        let folder = |name| {
+            let folder = root.join(name);
+            fs::create_dir_all(&folder).unwrap();
+            folder
+        };
+        let folders = DeclaredFolders {
+            statements: vec![folder("statements")],
+            outbox: folder("outbox"),
+            state: folder("state"),
+        };
+        let declared = BTreeMap::from([(WORKSPACE.to_owned(), folders)]);
+        Self {
+            root: root.to_path_buf(),
+            workspaces: Workspaces::open(&declared).unwrap(),
+        }
+    }
+
+    pub(crate) fn add(&self, name: &str, csv: &str, pdf: &str) {
+        let folder = self.root.join("statements");
+        fs::write(folder.join(format!("{name}.csv")), csv).unwrap();
+        fs::write(folder.join(format!("{name}.pdf")), statement_pdf(&[pdf])).unwrap();
+    }
+
+    fn workspace(&self) -> &Workspace {
+        self.workspaces.get(WORKSPACE).unwrap()
+    }
+
+    pub(crate) fn store(&self) -> WorkspaceStore {
+        WorkspaceStore::open(self.workspace().state(), Retention::Persistent).unwrap()
+    }
+
+    pub(crate) fn take_in(&self) -> StatementIntake {
+        let readers = StatementReaders {
+            detectors: &[&CsvStatementReader, &PdfStatementReader],
+            csv: &CsvStatementReader,
+            pdf: &PdfStatementReader,
+        };
+        take_in_statements(self.workspace().statements(), &readers, &BTreeMap::new()).unwrap()
+    }
+
+    pub(crate) fn run(
+        &self,
+        job: &Job,
+        on_progress: &mut dyn FnMut(JobProgress) -> ControlFlow<()>,
+    ) {
+        run_job(
+            &job.id,
+            &self.take_in(),
+            MissingPostingDates::BlockExport,
+            &mut self.store(),
+            on_progress,
+        )
+        .unwrap()
+        .continue_value()
+        .unwrap();
+    }
+
+    pub(crate) fn process(&self) -> Vec<Option<ItemOutcome>> {
+        start_job(&self.take_in(), &mut self.store()).unwrap();
+        let job = self.latest_job();
+        self.run(&job, &mut |_| ControlFlow::Continue(()));
+        self.outcomes()
+    }
+
+    pub(crate) fn latest_job(&self) -> Job {
+        self.store().latest_job().unwrap().unwrap()
+    }
+
+    pub(crate) fn outcomes(&self) -> Vec<Option<ItemOutcome>> {
+        let items = self.latest_job().items.into_iter();
+        items.map(|item| item.outcome).collect()
+    }
+
+    pub(crate) fn export(&self, scope: ExportScope) -> Vec<StatementExport> {
+        let tools = ExportTools {
+            writer: &OfxWriter,
+            reader: &OfxReader,
+            outbox: self.workspace().outbox(),
+        };
+        export_statements(scope, &mut self.store(), &tools).unwrap()
+    }
+
+    pub(crate) fn outbox(&self) -> Vec<String> {
+        let folder = fs::read_dir(self.root.join("outbox")).unwrap();
+        let mut files: Vec<String> = folder
+            .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect();
+        files.sort();
+        files
+    }
+}

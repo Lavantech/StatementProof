@@ -1,4 +1,4 @@
-use syncengine_domain::{AmountOwed, Date, MaskedAccount, StatementPeriod};
+use syncengine_domain::{AmountOwed, Currency, Date, MaskedAccount, Money, StatementPeriod};
 
 fn date(month: i8, day: i8) -> Date {
     Date::new(2026, month, day).unwrap()
@@ -70,6 +70,22 @@ fn periods_overlap_when_they_share_a_day() {
 fn a_period_cannot_end_before_it_starts() {
     assert_eq!(StatementPeriod::new(date(4, 1), date(3, 2)), None);
     assert!(StatementPeriod::new(date(4, 1), date(4, 1)).is_some());
+}
+
+#[test]
+fn a_purchase_adds_to_what_is_owed_and_a_payment_reduces_it() {
+    let owed = AmountOwed::from_cents(8_420);
+    let amount = |cents| Money::from_cents(cents, Currency::Cad);
+
+    assert_eq!(
+        owed.after(amount(-450)),
+        Some(AmountOwed::from_cents(8_870))
+    );
+    assert_eq!(
+        owed.after(amount(10_000)),
+        Some(AmountOwed::from_cents(-1_580))
+    );
+    assert_eq!(owed.after(amount(i64::MIN)), None);
 }
 
 #[test]

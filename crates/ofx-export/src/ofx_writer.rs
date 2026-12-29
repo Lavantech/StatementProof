@@ -1,5 +1,5 @@
 use quick_xml::escape::escape;
-use syncengine_application::{ExportWriter, PostedTransaction, VerifiedStatement};
+use syncengine_application::{ExportWriter, PostedTransaction, VerifiedExport};
 use syncengine_domain::Date;
 
 const HEADER: &str = concat!(
@@ -14,12 +14,12 @@ const LONGEST_NAME: usize = 32;
 pub struct OfxWriter;
 
 impl ExportWriter for OfxWriter {
-    fn write(&self, statement: &VerifiedStatement) -> Vec<u8> {
+    fn write(&self, export: &VerifiedExport<'_>) -> Vec<u8> {
         let signon = aggregate(
             "SONRS",
             &[
                 success(),
-                element("DTSERVER", &noon(statement.balance_date())),
+                element("DTSERVER", &noon(export.statement().balance_date)),
                 element("LANGUAGE", "ENG"),
             ],
         );
@@ -28,7 +28,7 @@ impl ExportWriter for OfxWriter {
             &[
                 element("TRNUID", NO_REQUEST),
                 success(),
-                credit_card_statement(statement),
+                credit_card_statement(export),
             ],
         );
         let document = aggregate(
@@ -46,25 +46,32 @@ impl ExportWriter for OfxWriter {
     }
 }
 
-fn credit_card_statement(statement: &VerifiedStatement) -> String {
-    let account = format!("XXXX{}", statement.account().last_digits());
+fn credit_card_statement(export: &VerifiedExport<'_>) -> String {
+    let statement = export.statement();
+    let period = statement.key.period;
+    let account = format!("XXXX{}", statement.key.account.last_digits());
     let mut transactions = vec![
-        element("DTSTART", &noon(statement.period().first())),
-        element("DTEND", &noon(statement.period().last())),
+        element("DTSTART", &noon(period.first())),
+        element("DTEND", &noon(period.last())),
     ];
-    transactions.extend(statement.transactions().iter().map(transaction));
-    let owed = statement.closing_balance().cents();
+    transactions.extend(
+        export
+            .transactions()
+            .iter()
+            .map(|posted| transaction(posted)),
+    );
+    let owed = statement.closing_balance.cents();
     aggregate(
         "CCSTMTRS",
         &[
-            element("CURDEF", statement.currency().code()),
+            element("CURDEF", statement.key.currency.code()),
             aggregate("CCACCTFROM", &[element("ACCTID", &account)]),
             aggregate("BANKTRANLIST", &transactions),
             aggregate(
                 "LEDGERBAL",
                 &[
                     element("BALAMT", &amount(owed.saturating_neg())),
-                    element("DTASOF", &noon(statement.balance_date())),
+                    element("DTASOF", &noon(statement.balance_date)),
                 ],
             ),
         ],

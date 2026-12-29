@@ -1,0 +1,114 @@
+mod support;
+
+use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
+
+use support::{State, cafe, key, record, refund, statement};
+use syncengine_application::StatementHistory;
+use syncengine_workspace_store::Retention::Persistent;
+use syncengine_workspace_store::{OpenProblem, WorkspaceStore};
+
+fn open(state: &State) -> Result<WorkspaceStore, OpenProblem> {
+    WorkspaceStore::open(state.file().parent().unwrap(), Persistent)
+}
+
+#[test]
+fn a_new_database_is_only_readable_by_its_owner() {
+    let state = State::new();
+    record(
+        &mut state.open(),
+        &statement(key("1234", 3), vec![cafe(), refund()]),
+    );
+
+    let mode = fs::metadata(state.file()).unwrap().permissions().mode();
+
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[test]
+fn opening_again_keeps_the_version_and_the_data() {
+    let state = State::new();
+    record(&mut state.open(), &statement(key("1234", 3), vec![cafe()]));
+    let version = || -> i64 {
+        state
+            .raw()
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap()
+    };
+    let before = version();
+
+    assert_eq!(state.open().statements().unwrap().len(), 1);
+
+    assert_eq!(before, 1);
+    assert_eq!(version(), before);
+}
+
+#[test]
+fn a_database_from_a_newer_version_is_left_alone() {
+    let state = State::new();
+    drop(state.open());
+    state
+        .raw()
+        .pragma_update(None, "user_version", 1_000)
+        .unwrap();
+    let before = fs::read(state.file()).unwrap();
+
+    assert_eq!(open(&state).unwrap_err(), OpenProblem::FromANewerVersion);
+
+    assert_eq!(fs::read(state.file()).unwrap(), before);
+}
+
+#[test]
+fn a_migration_that_fails_leaves_the_database_as_it_was() {
+    let state = State::new();
+    state
+        .raw()
+        .execute("CREATE TABLE job_items (unexpected TEXT)", [])
+        .unwrap();
+
+    assert_eq!(open(&state).unwrap_err(), OpenProblem::Damaged);
+
+    assert_eq!(state.count("sqlite_schema"), 1);
+}
+
+#[test]
+fn a_file_that_is_not_a_database_is_refused_and_kept() {
+    let state = State::new();
+    let text = "not a database ".repeat(100);
+    fs::write(state.file(), &text).unwrap();
+
+    assert!(open(&state).is_err());
+
+    assert_eq!(fs::read_to_string(state.file()).unwrap(), text);
+}
+
+#[test]
+fn a_link_in_place_of_the_database_is_refused() {
+    let (state, other) = (State::new(), State::new());
+    drop(other.open());
+    symlink(other.file(), state.file()).unwrap();
+
+    assert_eq!(open(&state).unwrap_err(), OpenProblem::Unavailable);
+}
+
+#[test]
+fn a_missing_folder_is_reported() {
+    let folder = State::new().file();
+
+    assert_eq!(
+        WorkspaceStore::open(&folder, Persistent).unwrap_err(),
+        OpenProblem::Unavailable
+    );
+}
+
+#[test]
+fn two_workspaces_never_see_each_other() {
+    let (personal, business) = (State::new(), State::new());
+    record(
+        &mut personal.open(),
+        &statement(key("1234", 3), vec![cafe()]),
+    );
+
+    assert_eq!(business.open().statements().unwrap(), []);
+    assert_eq!(personal.open().statements().unwrap().len(), 1);
+}

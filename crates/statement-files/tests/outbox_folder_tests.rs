@@ -24,9 +24,11 @@ impl Owner {
         let root = tempfile::tempdir().unwrap();
         let outbox = root.path().join("outbox");
         fs::create_dir(&outbox).unwrap();
+        fs::create_dir(root.path().join("state")).unwrap();
         let declared = DeclaredFolders {
             statements: Vec::new(),
             outbox: outbox.clone(),
+            state: root.path().join("state"),
         };
         let workspaces =
             Workspaces::open(&BTreeMap::from([("personal".to_owned(), declared)])).unwrap();
