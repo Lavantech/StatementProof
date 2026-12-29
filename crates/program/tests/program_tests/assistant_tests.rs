@@ -15,7 +15,7 @@ async fn an_assistant_processes_and_exports_statements_through_the_program() {
     files.add_month("home", 1);
     files.write("home", "alone.pdf", pdf_of(2));
     let configured = Configured::new(files);
-    let assistant = connect(&configured).await;
+    let assistant = connect(&configured.path).await;
 
     let status = process(&assistant).await;
     let review = ask(&assistant, "list_review_items").await;
@@ -38,12 +38,12 @@ async fn a_restart_remembers_what_was_recorded_and_exported() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
     let configured = Configured::new(files);
-    let first = connect(&configured).await;
+    let first = connect(&configured.path).await;
     let before = process(&first).await;
     ask(&first, "export_ofx").await;
     first.cancel().await.unwrap();
 
-    let second = connect(&configured).await;
+    let second = connect(&configured.path).await;
 
     assert_eq!(ask(&second, "get_status").await, before);
     assert_eq!(process(&second).await["unchanged"], 1);
@@ -58,11 +58,11 @@ async fn a_job_cut_off_by_a_lost_assistant_continues_later() {
         files.add_month("home", month);
     }
     let configured = Configured::new(files);
-    let first = connect(&configured).await;
+    let first = connect(&configured.path).await;
     let started = ask(&first, "process_statements").await;
     first.cancel().await.unwrap();
 
-    let second = connect(&configured).await;
+    let second = connect(&configured.path).await;
 
     assert_eq!(ask(&second, "get_status").await["state"], "interrupted");
     let continued = ask(&second, "process_statements").await;

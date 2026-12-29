@@ -1,4 +1,5 @@
 mod ai_reading_tests;
+#[path = "../support/assistant.rs"]
 mod assistant;
 mod assistant_tests;
 #[path = "../../../local-processor/tests/support/bank_files.rs"]

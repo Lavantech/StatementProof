@@ -1,10 +1,13 @@
+use std::path::Path;
+use std::time::{Duration, Instant};
+
 use rmcp::model::CallToolRequestParams;
 use rmcp::service::RunningService;
 use rmcp::transport::TokioChildProcess;
 use rmcp::{RoleClient, ServiceExt};
 use serde_json::Value;
 
-use crate::program::{Configured, PROGRAM};
+const LONGEST_JOB: Duration = Duration::from_secs(60);
 
 pub(crate) async fn ask(assistant: &RunningService<RoleClient, ()>, tool: &'static str) -> Value {
     let answer = assistant.call_tool(CallToolRequestParams::new(tool)).await;
@@ -13,17 +16,20 @@ pub(crate) async fn ask(assistant: &RunningService<RoleClient, ()>, tool: &'stat
 
 pub(crate) async fn process(assistant: &RunningService<RoleClient, ()>) -> Value {
     ask(assistant, "process_statements").await;
-    loop {
+    let started = Instant::now();
+    while started.elapsed() < LONGEST_JOB {
         let status = ask(assistant, "get_status").await;
         if status["state"] != "running" {
             return status;
         }
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
+    panic!("the job never finished");
 }
 
-pub(crate) async fn connect(configured: &Configured) -> RunningService<RoleClient, ()> {
-    let mut command = tokio::process::Command::new(PROGRAM);
-    command.arg("mcp").arg("--config").arg(&configured.path);
+pub(crate) async fn connect(configuration: &Path) -> RunningService<RoleClient, ()> {
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_syncengine"));
+    command.arg("mcp").arg("--config").arg(configuration);
     ().serve(TokioChildProcess::new(command).unwrap())
         .await
         .unwrap()

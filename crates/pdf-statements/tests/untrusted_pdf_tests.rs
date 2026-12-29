@@ -1,5 +1,8 @@
 mod support;
 
+use std::iter::repeat_n;
+use std::time::{Duration, Instant};
+
 use pdf_oxide::editor::{
     DocumentEditor, EncryptionAlgorithm, EncryptionConfig, Permissions, SaveOptions,
 };
@@ -36,6 +39,15 @@ fn closing_cents(pdf: &[u8]) -> Option<i64> {
 }
 
 fn drawing_pdf(content: &[u8], filter: Option<Filter>, forms: &[Vec<u8>]) -> Vec<u8> {
+    repeated_drawing_pdf(1, content, filter, forms)
+}
+
+fn repeated_drawing_pdf(
+    times: usize,
+    content: &[u8],
+    filter: Option<Filter>,
+    forms: &[Vec<u8>],
+) -> Vec<u8> {
     let (catalog, tree, font, page_id, content_id) = (
         Ref::new(1),
         Ref::new(2),
@@ -50,7 +62,12 @@ fn drawing_pdf(content: &[u8], filter: Option<Filter>, forms: &[Vec<u8>]) -> Vec
     pdf.pages(tree).kids([page_id]).count(1);
     pdf.type1_font(font).base_font(Name(b"Helvetica"));
     let mut page = pdf.page(page_id);
-    page.media_box(area).parent(tree).contents(content_id);
+    page.media_box(area).parent(tree);
+    if times == 1 {
+        page.contents(content_id);
+    } else {
+        page.contents_array(repeat_n(content_id, times));
+    }
     let mut resources = page.resources();
     resources.fonts().pair(FONT, font);
     resources
@@ -143,6 +160,30 @@ fn a_small_file_that_unpacks_to_a_huge_page_is_refused() {
         problem(&drawing_pdf(&packed, Some(Filter::RunLengthDecode), &[])),
         Some(EvidenceProblem::TooMuchText)
     );
+}
+
+#[test]
+fn a_page_that_repeats_its_text_is_read_until_it_is_huge() {
+    let mut content = Content::new();
+    show(&mut content, 40.0, 700.0, "Credit limit $5,000.00");
+    show(&mut content, 40.0, 680.0, "New balance $184.75");
+    let mut content = content.finish().to_vec();
+    let page = |content: &[u8]| repeated_drawing_pdf(2, content, None, &[]);
+
+    assert_eq!(closing_cents(&page(&content)), Some(184_75));
+    content.resize(17 * 1024 * 1024, b' ');
+    assert_eq!(problem(&page(&content)), Some(EvidenceProblem::TooMuchText));
+}
+
+#[test]
+fn a_page_that_repeats_a_broken_part_is_refused_right_away() {
+    let mut broken = vec![b' '; 1024 * 1024];
+    broken.extend(b"z>");
+    let pdf = repeated_drawing_pdf(3_000, &broken, Some(Filter::AsciiHexDecode), &[]);
+    let started = Instant::now();
+
+    assert_eq!(problem(&pdf), Some(EvidenceProblem::Damaged));
+    assert!(started.elapsed() < Duration::from_secs(5));
 }
 
 #[test]

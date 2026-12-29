@@ -154,7 +154,8 @@ fn only_words_of_every_statement_and_dates_stay_readable() {
     for readable in [
         "Trans date  Post date  Description  Amount (CAD)",
         "PURCHASES: Total interest charges",
-        "Opening/closing dates, 2026",
+        "Opening/closing dates",
+        "Dec 2026 15 Dec, 2026 Dec 15 2026 2026 December",
         "Mar. 4, 2026 2026-03-04 03/04/26 3/4 03-04 4.3.2026",
         "$ – * | CR DR USD AUD",
     ] {
@@ -171,6 +172,11 @@ fn only_words_of_every_statement_and_dates_stay_readable() {
         ("555-123-4567", "W1"),
         ("12-3456 1/2/3/4 1.5", "W1 W2 W3"),
         ("3012 1812 123 012345", "W1 W2 W3 W4"),
+        (
+            "2011 1987 number 2034 15 2034 15, 1999",
+            "W1 W2 number W3 15 W4 15, W5",
+        ),
+        ("2034", "W1"),
         ("sample@example.com", "W1"),
         ("Ref/JANE", "W1"),
         ("MARKET", "W1"),

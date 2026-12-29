@@ -1,13 +1,16 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::http::{StatusCode, header};
 use syncengine_review_server::ReviewOptions;
+use tokio::runtime::Runtime;
 
 use crate::bank_files::BankFiles;
 use crate::browser::{Browser, PASSWORD};
 use crate::synthetic_statement::csv_of;
 
 const A_MOMENT: Duration = Duration::from_millis(100);
+const A_FEW_SECONDS: Duration = Duration::from_secs(2);
+const BEFORE_THE_ANSWER: Duration = Duration::from_millis(5);
 const PAUSE: Duration = Duration::from_secs(1);
 
 fn one_month() -> BankFiles {
@@ -83,6 +86,25 @@ async fn a_sign_in_expires() {
 }
 
 #[tokio::test]
+async fn a_session_in_use_goes_on() {
+    let files = one_month();
+    let mut browser = with_options(
+        &files,
+        ReviewOptions {
+            signed_in_for: A_FEW_SECONDS,
+            ..ReviewOptions::default()
+        },
+    );
+    browser.sign_in(PASSWORD).await;
+    let started = Instant::now();
+
+    while started.elapsed() < A_FEW_SECONDS * 2 {
+        assert_eq!(browser.get("/").await.status, StatusCode::OK);
+        tokio::time::sleep(A_MOMENT).await;
+    }
+}
+
+#[tokio::test]
 async fn signing_out_ends_the_session_on_the_server() {
     let files = one_month();
     let mut browser = Browser::signed_in(&files, "").await;
@@ -144,6 +166,27 @@ async fn guessing_is_paused_after_five_wrong_passwords() {
     let refused = browser.sign_in("wrong").await;
     assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
     assert_eq!(browser.sign_in(PASSWORD).await.goes_to(), "/");
+}
+
+#[test]
+fn a_guess_counts_when_the_browser_hangs_up() {
+    let files = one_month();
+    let mut browser = with_options(&files, ReviewOptions::default());
+
+    for _ in 0..5 {
+        let until_the_check_is_done = Runtime::new().unwrap();
+        until_the_check_is_done.block_on(async {
+            let hang_up = tokio::time::sleep(BEFORE_THE_ANSWER);
+            tokio::select! {
+                biased;
+                _ = browser.sign_in("wrong") => {}
+                () = hang_up => {}
+            }
+        });
+    }
+
+    let paused = Runtime::new().unwrap().block_on(browser.sign_in(PASSWORD));
+    assert_eq!(paused.status, StatusCode::TOO_MANY_REQUESTS);
 }
 
 #[tokio::test]

@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::Form;
@@ -22,7 +23,7 @@ const TRIES_BEFORE_A_PAUSE: u32 = 5;
 pub(crate) struct Gate {
     password: OwnerPassword,
     pause: Duration,
-    tries: Mutex<Tries>,
+    tries: Arc<Mutex<Tries>>,
 }
 
 #[derive(Debug, Default)]
@@ -47,35 +48,41 @@ impl Gate {
         Self {
             password,
             pause,
-            tries: Mutex::default(),
+            tries: Arc::default(),
         }
     }
 
-    async fn check(&self, password: String) -> Result<Verdict, Failure> {
-        let mut tries = self.tries.lock().await;
-        if tries
-            .paused_at
-            .is_some_and(|start| start.elapsed().checked_sub(self.pause).is_none())
-        {
-            return Ok(Verdict::Paused);
-        }
-        tries.paused_at = None;
-        let owner = self.password.clone();
-        let is_right = spawn_blocking(move || owner.is(&password))
+    async fn check(&self, typed: String) -> Result<Verdict, Failure> {
+        let mut tries = Arc::clone(&self.tries).lock_owned().await;
+        let password = self.password.clone();
+        let pause = self.pause;
+        spawn_blocking(move || tries.judge(&password, &typed, pause))
             .await
-            .map_err(|_| Failure::Internal)?;
-        if is_right {
-            *tries = Tries::default();
-            return Ok(Verdict::Welcome);
+            .map_err(|_| Failure::Internal)
+    }
+}
+
+impl Tries {
+    fn judge(&mut self, password: &OwnerPassword, typed: &str, pause: Duration) -> Verdict {
+        if self
+            .paused_at
+            .is_some_and(|start| start.elapsed().checked_sub(pause).is_none())
+        {
+            return Verdict::Paused;
         }
-        tries.failed = tries.failed.saturating_add(1);
-        if tries.failed >= TRIES_BEFORE_A_PAUSE {
-            *tries = Tries {
+        self.paused_at = None;
+        if password.is(typed) {
+            *self = Self::default();
+            return Verdict::Welcome;
+        }
+        self.failed = self.failed.saturating_add(1);
+        if self.failed >= TRIES_BEFORE_A_PAUSE {
+            *self = Self {
                 failed: 0,
                 paused_at: Some(Instant::now()),
             };
         }
-        Ok(Verdict::Wrong)
+        Verdict::Wrong
     }
 }
 

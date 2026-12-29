@@ -54,6 +54,50 @@ fn details_are_forgotten_some_days_after_their_export() {
 }
 
 #[test]
+fn exporting_again_does_not_postpone_forgetting() {
+    let state = exported();
+    let a_week_ago = "UPDATE exports SET exported_at = unixepoch() - 7 * 86400";
+    state.raw().execute(a_week_ago, []).unwrap();
+
+    export(&mut state.open(), 1, &[0, 1]).unwrap();
+
+    assert!(!has_details(&state, A_WEEK_AFTER_EXPORT));
+}
+
+#[test]
+fn a_transaction_exported_later_keeps_the_details_longer() {
+    let state = State::new();
+    let mut store = state.open();
+    record(
+        &mut store,
+        &statement(key("1234", 3), vec![cafe(), refund()]),
+    );
+    export(&mut store, 1, &[0]).unwrap();
+    let a_week_ago = "UPDATE exports SET exported_at = unixepoch() - 7 * 86400";
+    state.raw().execute(a_week_ago, []).unwrap();
+
+    export(&mut store, 1, &[1]).unwrap();
+
+    assert!(has_details(&state, A_WEEK_AFTER_EXPORT));
+}
+
+#[test]
+fn a_new_job_forgets_without_opening_the_database_again() {
+    let state = State::new();
+    let mut store = state.open_with(RIGHT_AFTER_EXPORT);
+    record(
+        &mut store,
+        &statement(key("1234", 3), vec![cafe(), refund()]),
+    );
+    export(&mut store, 1, &[0, 1]).unwrap();
+    assert!(store.statements().unwrap()[0].details.is_some());
+
+    store.start_job(&[sources(2)]).unwrap();
+
+    assert_eq!(store.statements().unwrap()[0].details, None);
+}
+
+#[test]
 fn forgetting_keeps_what_recognizes_the_statement() {
     let state = exported();
 

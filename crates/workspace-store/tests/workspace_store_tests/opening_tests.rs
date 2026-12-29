@@ -1,4 +1,4 @@
-use std::fs;
+use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 use crate::state::{State, cafe, key, record, refund, statement};
@@ -20,6 +20,18 @@ fn a_new_database_is_only_readable_by_its_owner() {
 
     let mode = fs::metadata(state.file()).unwrap().permissions().mode();
 
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[test]
+fn a_restored_database_becomes_private_again() {
+    let state = State::new();
+    drop(state.open());
+    fs::set_permissions(state.file(), Permissions::from_mode(0o644)).unwrap();
+
+    drop(state.open());
+
+    let mode = fs::metadata(state.file()).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
 }
 

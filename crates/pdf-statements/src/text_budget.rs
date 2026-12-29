@@ -39,15 +39,33 @@ impl TextBudget {
         pdf: &PdfDocument,
         page: usize,
     ) -> Result<(), EvidenceProblem> {
+        let owner = pdf.get_page(page).map_err(problem)?;
+        self.check_parts(pdf, &owner)?;
         let content = pdf.get_page_content_data(page).map_err(problem)?;
-        let page = pdf.get_page(page).map_err(problem)?;
-        let drawing = read_drawing(pdf, &content, &page)?;
+        let drawing = read_drawing(pdf, &content, &owner)?;
         self.spend(&drawing)?;
         let mut waiting = drawing.forms;
         while let Some(form) = waiting.pop() {
             let drawing = self.read_form(pdf, form)?;
             self.spend(&drawing)?;
             waiting.extend(&drawing.forms);
+        }
+        Ok(())
+    }
+
+    fn check_parts(&self, pdf: &PdfDocument, page: &Object) -> Result<(), EvidenceProblem> {
+        let contents = entry(pdf, page, "Contents")?;
+        let parts = contents.as_ref().and_then(Object::as_array);
+        let mut bytes_left = MAX_DRAWING_BYTES;
+        for part in parts.into_iter().flatten().filter_map(Object::as_reference) {
+            self.check_time()?;
+            let stream = pdf.load_object(part).map_err(problem)?;
+            let content = pdf
+                .decode_stream_with_encryption(&stream, part)
+                .map_err(problem)?;
+            bytes_left = bytes_left
+                .checked_sub(content.len())
+                .ok_or(EvidenceProblem::TooMuchText)?;
         }
         Ok(())
     }

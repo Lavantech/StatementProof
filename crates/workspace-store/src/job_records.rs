@@ -20,6 +20,7 @@ const NEEDS_REVIEW: &str = "needs_review";
 
 impl JobStore for WorkspaceStore {
     fn start_job(&mut self, items: &[SourceSet]) -> Result<JobId, StoreProblem> {
+        self.forget_old_details().map_err(store_problem)?;
         let transaction = self.connection.transaction().map_err(store_problem)?;
         let (number, id): (i64, String) = transaction
             .query_row(

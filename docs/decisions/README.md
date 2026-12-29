@@ -77,5 +77,8 @@ These decisions describe the approved design. Implementation status is tracked s
 | 071 | Leave encryption to a private network or a reverse proxy | Most home servers already have one, with a certificate that browsers trust. The program answers only to `localhost` and one configured HTTPS name, so a setup without encryption fails before a password is sent. |
 | 072 | A random key for assistants over HTTP, no OAuth | Extends 016. There is one owner and no other user to tell apart. An assistant in the cloud needs OAuth and a public address, which a home server should not have. |
 | 073 | Build the image from source, publish none | Refines 018. The repository is private and has no license yet. A published image belongs to the release stage. |
+| 074 | Check dependencies with cargo-deny and the history with gitleaks in CI | Extends 019. Both are maintained tools with a clear answer. A new dependency needs a license from a short list, and a known flaw in any of them fails the check. |
+| 075 | Release source code first, no ready-made program or image | Refines 018 and 073. A build for others has to carry the license texts of more than 250 libraries and needs a signature. Users build the image from a tag. |
+| 076 | Count retention from the first export, and forget at the start of each job | Refines 049. A home server runs for months without opening its database again, and a repeated export should not keep data longer. |
 
 The repository remains private pending license selection and contributor terms. The first release targets credit card statements from any bank.
