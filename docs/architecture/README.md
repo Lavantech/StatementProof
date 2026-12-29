@@ -116,4 +116,4 @@ Some limits follow from this order.
 - A PDF without a CSV needs an [AI model](../ai/README.md) that the owner chose.
 - A transaction that differs between a CSV and its PDF stays blocked. The owner downloads the files again.
 
-Performance targets on two cores and 4 GB RAM are under 100 MB idle memory, under 1% idle CPU, startup under five seconds and 100,000 CSV rows in under ten seconds with peak memory below 512 MB. The [home server guide](../homelab/README.md#what-it-needs) lists the measured values, and a test in CI fails when one of them is missed. Measure external inference separately. Installation on a clean host has a ten-minute target.
+Performance targets on two cores and 2 GB RAM are under 100 MB idle memory, under 1% idle CPU, startup under five seconds and 100,000 CSV rows in under ten seconds with peak memory below 512 MB. The [home server guide](../homelab/README.md#what-it-needs) lists the measured values, and a test in CI fails when one of them is missed. Measure external inference separately. Installation on a clean host has a ten-minute target.

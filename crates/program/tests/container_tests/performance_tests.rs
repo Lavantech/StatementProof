@@ -39,7 +39,7 @@ fn processor_ticks(server: &HomeServer) -> u32 {
 
 #[test]
 #[ignore = "needs Docker and the image from docker compose build"]
-fn the_server_meets_its_targets_on_two_processors_and_four_gigabytes() {
+fn the_server_meets_its_targets_on_two_processors_and_two_gigabytes() {
     let server = HomeServer::new();
     server.write("large.csv", large_csv());
     let key = server.make_key();

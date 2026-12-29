@@ -83,7 +83,7 @@ A reviewer who had not written the code read all of it, looking for ways that a 
 | Finding | Resolution |
 | --- | --- |
 | A wrong password was not counted when the browser closed the connection before the answer. An attacker could guess without a pause and use up the memory. | One password is checked at a time, and it counts whether or not anyone waits for the answer. |
-| A small PDF could keep the reader busy for hours or use gigabytes of memory. It named the same large part or drawing again and again, or spread the work over many pages. | The reader adds up everything that all pages draw before it reads any text. It stops at 4 MB on a page and 16 MB in the document. |
+| A small PDF could keep the reader busy for hours or use gigabytes of memory. It named the same large part, drawing, note or font again and again, or spread the work over many pages. | The reader adds up everything that all pages draw, their notes and form fields, and their fonts, before it reads any text. It stops at the limits listed under [reading a PDF](../../SECURITY.md#reading-a-pdf). |
 | A CSV of 20 MB with millions of tiny rows used 3 GB of memory, and one with a very wide header took many minutes. | A CSV with more than 200,000 lines or 200 columns is refused before it is read. |
 | On a home server that runs for months, old transactions were never forgotten. Exporting everything again postponed it. | SyncEngine also forgets at the start of each job, and counts the days from the first export of each transaction. |
 | Parts of an account number that look like a year, a date or single digits were sent to a cloud model. | A year is sent only next to the name of a month, a date only when it is possible, and a small number only when it stands alone. |
@@ -95,4 +95,4 @@ These limits remain. [Security](../../SECURITY.md) explains them.
 
 - The program has no limit on slow or many connections. The private network or reverse proxy in front of it has to provide one.
 - A local model whose name looks like one of a home network is trusted without looking up its address.
-- The images and tools that build SyncEngine are pinned by version, not by content.
+- The images that build and run SyncEngine follow a major version, so a later build can use newer ones. The tools are pinned by version. Neither is pinned by content.
