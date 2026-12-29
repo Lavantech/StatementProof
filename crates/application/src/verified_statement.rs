@@ -9,14 +9,25 @@ use crate::{Finding, ParsedStatement, StatementEvidence, reconcile};
 
 const LONGEST_DESCRIPTION: usize = 255;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct VerifiedStatement {
-    account: MaskedAccount,
-    currency: Currency,
-    period: StatementPeriod,
-    closing_balance: AmountOwed,
-    balance_date: Date,
-    transactions: Vec<PostedTransaction>,
+    contents: StatementContents,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct StatementContents {
+    pub key: StatementKey,
+    pub opening_balance: AmountOwed,
+    pub closing_balance: AmountOwed,
+    pub balance_date: Date,
+    pub transactions: Vec<PostedTransaction>,
+}
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct StatementKey {
+    pub account: MaskedAccount,
+    pub currency: Currency,
+    pub period: StatementPeriod,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -41,6 +52,9 @@ pub enum ExportBlocker {
     CurrencyNotStated,
     PostingDateMissing { line: u64 },
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DoesNotAddUp;
 
 impl VerifiedStatement {
     pub fn verify(
@@ -77,62 +91,50 @@ impl VerifiedStatement {
                 None => blockers.push(ExportBlocker::PostingDateMissing { line: row.line }),
             }
         }
+        currency
+            .and_then(|currency| contents(evidence, currency, transactions))
+            .filter(|_| blockers.is_empty())
+            .map(|contents| Self { contents })
+            .ok_or(blockers)
+    }
 
-        let facts = (
-            evidence.account.found(),
+    pub fn from_record(contents: StatementContents) -> Result<Self, DoesNotAddUp> {
+        let is_one_currency = contents
+            .transactions
+            .iter()
+            .all(|transaction| transaction.amount.currency() == contents.key.currency);
+        let closing_balance = contents
+            .transactions
+            .iter()
+            .try_fold(contents.opening_balance, |owed, transaction| {
+                owed.after(transaction.amount)
+            });
+        let adds_up = is_one_currency && closing_balance == Some(contents.closing_balance);
+        adds_up.then_some(Self { contents }).ok_or(DoesNotAddUp)
+    }
+
+    #[must_use]
+    pub fn contents(&self) -> &StatementContents {
+        &self.contents
+    }
+}
+
+fn contents(
+    evidence: &StatementEvidence,
+    currency: Currency,
+    transactions: Vec<PostedTransaction>,
+) -> Option<StatementContents> {
+    Some(StatementContents {
+        key: StatementKey {
+            account: evidence.account.found()?.clone(),
             currency,
-            evidence.period.found(),
-            evidence.closing_balance.found(),
-            evidence.balance_date.found(),
-        );
-        match facts {
-            (
-                Some(account),
-                Some(currency),
-                Some(period),
-                Some(closing_balance),
-                Some(balance_date),
-            ) if blockers.is_empty() => Ok(Self {
-                account: account.clone(),
-                currency,
-                period: *period,
-                closing_balance: *closing_balance,
-                balance_date: *balance_date,
-                transactions,
-            }),
-            _ => Err(blockers),
-        }
-    }
-
-    #[must_use]
-    pub fn account(&self) -> &MaskedAccount {
-        &self.account
-    }
-
-    #[must_use]
-    pub fn currency(&self) -> Currency {
-        self.currency
-    }
-
-    #[must_use]
-    pub fn period(&self) -> StatementPeriod {
-        self.period
-    }
-
-    #[must_use]
-    pub fn closing_balance(&self) -> AmountOwed {
-        self.closing_balance
-    }
-
-    #[must_use]
-    pub fn balance_date(&self) -> Date {
-        self.balance_date
-    }
-
-    #[must_use]
-    pub fn transactions(&self) -> &[PostedTransaction] {
-        &self.transactions
-    }
+            period: *evidence.period.found()?,
+        },
+        opening_balance: *evidence.opening_balance.found()?,
+        closing_balance: *evidence.closing_balance.found()?,
+        balance_date: *evidence.balance_date.found()?,
+        transactions,
+    })
 }
 
 impl PostedTransaction {
@@ -171,6 +173,22 @@ impl fmt::Debug for VerifiedStatement {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("VerifiedStatement")
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for StatementContents {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("StatementContents")
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for StatementKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("StatementKey")
             .finish_non_exhaustive()
     }
 }

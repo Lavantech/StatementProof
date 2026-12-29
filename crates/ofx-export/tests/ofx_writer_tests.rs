@@ -65,7 +65,7 @@ fn write(entries: &[Entry]) -> String {
     let (statement, evidence) = agreeing_pair(entries);
     let verified =
         VerifiedStatement::verify(&statement, &evidence, MissingPostingDates::BlockExport);
-    String::from_utf8(OfxWriter.write(&verified.unwrap())).unwrap()
+    String::from_utf8(OfxWriter.write(&verified.unwrap().export_everything())).unwrap()
 }
 
 fn purchase(id: Option<&'static str>) -> Entry {

@@ -4,18 +4,20 @@ CDPATH= cd -P "$(dirname "$0")/.."
 
 rust_comment='(^|[^:])//|//([[:space:]/!]|$)|/\*([^.]|$)|\[doc[[:space:]]*='
 hash_comment='(^|[[:space:]])#'
+sql_comment='--|/\*'
 shebang='^[^:]*:1:#!/'
-exception='^[^:]*:[0-9]*:[[:space:]]*(//|#) !!! COMMENT EXCEPTION: [^[:space:]]'
+exception='^[^:]*:[0-9]*:[[:space:]]*(//|#|--) !!! COMMENT EXCEPTION: [^[:space:]]'
 
 search() {
     status=0
-    git grep --untracked -nIE "$@" || status=$?
+    git grep --untracked -nIE -e "$@" || status=$?
     [ "$status" -le 1 ]
 }
 
 comments=$(
     search "$rust_comment" -- '*.rs' &&
-        search "$hash_comment" -- '*.sh' '*.toml' '*.yml' '*.yaml' '*.gitignore' '*.gitattributes'
+        search "$hash_comment" -- '*.sh' '*.toml' '*.yml' '*.yaml' '*.gitignore' '*.gitattributes' &&
+        search "$sql_comment" -- '*.sql'
 )
 banned=$(printf '%s\n' "$comments" | sed -E -e "\,$shebang,d" -e "\,$exception,d")
 exceptions=$(printf '%s\n' "$comments" | sed -nE "\,$exception,p")
@@ -33,6 +35,6 @@ if [ -n "$banned" ]; then
     printf 'error: comments are banned\n%s\n\n' "$banned" >&2
     echo 'Say it with a name, a type or a test, or move it to docs/.' >&2
     echo 'If the code is unsafe to change without the comment, put it on its own line as:' >&2
-    echo '"// !!! COMMENT EXCEPTION: <reason>" in Rust, or the same after "#" elsewhere.' >&2
+    echo '"// !!! COMMENT EXCEPTION: <reason>" in Rust, or the same after "#" or "--" elsewhere.' >&2
     exit 1
 fi

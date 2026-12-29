@@ -14,19 +14,22 @@ tests/ (contract tests across crates)
     │     └── depends on application and domain
     ├── syncengine-ofx-export (OfxWriter, OfxReader)
     │     └── depends on application and domain
+    ├── syncengine-workspace-store (WorkspaceStore, Retention)
+    │     └── depends on application and domain
     ├── syncengine-statement-text (parse_cents, parse_date, establish_date_order)
     │     └── depends on application and domain
     ├── syncengine-application (StatementSource, FormatDetector, StatementParser,
-    │   EvidenceReader, ExportWriter, ExportReader, Outbox, take_in_statements,
-    │   match_statements, plan_extraction, reconcile, VerifiedStatement,
-    │   export_statement)
+    │   EvidenceReader, ExportWriter, ExportReader, Outbox, StatementHistory,
+    │   JobStore, take_in_statements, match_statements, plan_extraction, reconcile,
+    │   VerifiedStatement, compare_with_history, start_job, run_job,
+    │   export_statements)
     │     └── depends on domain
     └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason, Money,
         Currency, Date, EntryDates, Transaction, StatementPeriod, MaskedAccount,
         AmountOwed, Fingerprint)
 ```
 
-Production behavior today is file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, and the export of a verified statement as OFX. The readers and the OFX writer work on bytes, and only `syncengine-statement-files` opens or writes files. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, and the export of recorded statements as OFX. The readers and the OFX writer work on bytes. `syncengine-statement-files` opens and writes files, and `syncengine-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 
@@ -56,9 +59,17 @@ Once implemented, each job follows this sequence.
 
 ## Storage and trust
 
-One owner can keep separate personal and business workspaces. Persistent mode keeps minimal provenance, normalized revisions, export history and checkpoints. Hybrid capabilities depend on retained metadata. Stateless mode loses recovery across restarts and needs a supplied baseline for incremental work. A mode switch requires a retention decision.
+One owner can keep separate personal and business workspaces. Each has its own database file in its own state folder. The owner chooses how long details are kept.
 
-A durable job uses a fixed manifest and per-item completion state. Commit output and checkpoints together where possible. Advance the cursor only through the contiguous completed prefix. A provider outage pauses affected work. Resume at page or chunk boundaries with context and verify the whole statement. Never switch to cloud processing without explicit policy.
+| Retention | What is kept | What is lost |
+| --- | --- | --- |
+| Persistent, the default | Every revision, job and export | Nothing. A restart loses at most the statement that was being processed, and that one is processed again. |
+| Hybrid | Everything until each current transaction of a statement was exported and the chosen number of days has passed. After that only the account digits, currency, period and balances of the statement, its export history and its jobs | The transactions of an old statement. Processing it again goes to review as `details_forgotten`, because a correction can no longer be compared. A full export leaves it out and says so. |
+| Stateless | Nothing on disk | Jobs, corrections and export history end with the process. After a restart every statement counts as new, so an incremental export repeats everything. |
+
+Old details are forgotten when the store is opened. Switching from Persistent to Hybrid forgets right away what is already old enough, and that cannot be undone. Switching back keeps new details from then on.
+
+A job lists its statements when it starts and processes them in that order. Each result is saved in the same database transaction as the mark that the statement is finished, so an interruption leaves both or neither. The job continues at its first unfinished statement and skips none. A statement whose files changed in the meantime goes to review as `sources_changed`, and the next job picks up the new files. A provider outage pauses affected work. Resume at page or chunk boundaries with context and verify the whole statement. Never switch to cloud processing without explicit policy.
 
 The MCP server will return opaque job references, progress and minimized summaries. Private review must bind an authenticated user's decision to the account, workspace and revision. The assistant cannot approve an extraction. See [security requirements](../../SECURITY.md).
 
@@ -74,7 +85,7 @@ Stages are listed in planned order.
 | PDF evidence | Read balances, period and masked account identity from a paired PDF without AI. Reconcile them with the CSV and flag contradictions without silent changes |
 | File intake | Workspaces, authorized folders, exact duplicate filtering and matching each CSV to its PDF by content |
 | OFX | Validated credit card exports that keep the bank's own transaction IDs and never invent one, tested against independent readers and a manual Actual Budget import of synthetic data |
-| Persistence | SQLite migrations, revisions, deduplication, checkpoints and recovery tests |
+| Persistence | SQLite migrations, revisions, duplicate handling, incremental exports, checkpoints and recovery tests |
 | MCP | Bulk job, preview, review status and export workflow |
 | Review | Authenticated resolution, revalidation and optional categorization |
 | AI | PDF-only statements through local and optional cloud adapters, with privacy and outage tests |
@@ -85,7 +96,6 @@ Some limits follow from this order.
 
 - Export needs account identity, a statement period and a verified balance. A CSV statement rarely has all of these, so they come from the paired PDF. Once Review exists, a person can also confirm them. A CSV alone cannot be exported before then.
 - PDF-only statements cannot be processed until the AI stage.
-- The OFX stage exports one statement at a time. Incremental exports wait for Persistence.
 - An account blocked by uncertainty stays blocked until Review exists.
 
 Performance targets for later measurement on two cores and 4 GB RAM include under 100 MB idle memory, under 1% idle CPU, startup under five seconds and 100,000 CSV rows in under ten seconds with peak memory below 512 MB. Measure external inference separately. Test installation on a clean host against a ten-minute target.

@@ -1,0 +1,116 @@
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use rusqlite::Connection;
+use syncengine_application::{
+    ItemResult, JobId, JobStore, PostedTransaction, SourceSet, StatementContents, StatementKey,
+    StoreProblem, VerifiedStatement,
+};
+use syncengine_domain::{
+    AmountOwed, Currency, Date, Fingerprint, MaskedAccount, Money, StatementPeriod,
+};
+use syncengine_workspace_store::{Retention, WorkspaceStore};
+use tempfile::TempDir;
+
+pub(crate) struct State {
+    folder: TempDir,
+}
+
+impl State {
+    pub(crate) fn new() -> Self {
+        Self {
+            folder: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    pub(crate) fn open(&self) -> WorkspaceStore {
+        self.open_with(Retention::Persistent)
+    }
+
+    pub(crate) fn open_with(&self, retention: Retention) -> WorkspaceStore {
+        WorkspaceStore::open(self.folder.path(), retention).unwrap()
+    }
+
+    pub(crate) fn file(&self) -> PathBuf {
+        self.folder.path().join("syncengine.sqlite")
+    }
+
+    pub(crate) fn raw(&self) -> Connection {
+        Connection::open(self.file()).unwrap()
+    }
+
+    pub(crate) fn count(&self, table: &str) -> i64 {
+        self.raw()
+            .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+                row.get(0)
+            })
+            .unwrap()
+    }
+}
+
+pub(crate) fn day(month: i8, day: i8) -> Date {
+    Date::new(2026, month, day).unwrap()
+}
+
+pub(crate) fn key(digits: &str, month: i8) -> StatementKey {
+    StatementKey {
+        account: MaskedAccount::from_printed(digits).unwrap(),
+        currency: Currency::Cad,
+        period: StatementPeriod::new(day(month, 1), day(month, 28)).unwrap(),
+    }
+}
+
+pub(crate) fn cafe() -> PostedTransaction {
+    PostedTransaction {
+        posted: day(3, 5),
+        transacted: Some(day(3, 4)),
+        amount: Money::from_cents(-450, Currency::Cad),
+        description: "SYNTHETIC CAFÉ 'NORTH'".to_owned(),
+        bank_id: Some("bank-1".to_owned()),
+    }
+}
+
+pub(crate) fn refund() -> PostedTransaction {
+    PostedTransaction {
+        posted: day(3, 9),
+        transacted: None,
+        amount: Money::from_cents(7, Currency::Cad),
+        description: "SYNTHETIC REFUND".to_owned(),
+        bank_id: None,
+    }
+}
+
+pub(crate) fn statement(
+    key: StatementKey,
+    transactions: Vec<PostedTransaction>,
+) -> VerifiedStatement {
+    let change: i64 = transactions
+        .iter()
+        .map(|transaction| transaction.amount.cents())
+        .sum();
+    let contents = StatementContents {
+        balance_date: key.period.last(),
+        key,
+        opening_balance: AmountOwed::from_cents(10_000),
+        closing_balance: AmountOwed::from_cents(10_000 - change),
+        transactions,
+    };
+    VerifiedStatement::from_record(contents).unwrap()
+}
+
+pub(crate) fn sources(number: u8) -> SourceSet {
+    BTreeSet::from([number, number + 100].map(|byte| Fingerprint::from_sha256([byte; 32])))
+}
+
+pub(crate) fn finish(
+    store: &mut WorkspaceStore,
+    result: &ItemResult,
+) -> Result<JobId, StoreProblem> {
+    let job = store.start_job(&[sources(1)])?;
+    store.finish_item(&job, 0, result)?;
+    Ok(job)
+}
+
+pub(crate) fn record(store: &mut WorkspaceStore, statement: &VerifiedStatement) {
+    finish(store, &ItemResult::New(statement.clone())).unwrap();
+}

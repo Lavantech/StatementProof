@@ -28,7 +28,7 @@ fn file() -> String {
     let (statement, evidence) = agreeing_pair(&[long_name, short_name]);
     let verified =
         VerifiedStatement::verify(&statement, &evidence, MissingPostingDates::BlockExport);
-    String::from_utf8(OfxWriter.write(&verified.unwrap())).unwrap()
+    String::from_utf8(OfxWriter.write(&verified.unwrap().export_everything())).unwrap()
 }
 
 fn contents() -> ExportedStatement {

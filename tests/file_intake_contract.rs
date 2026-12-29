@@ -59,8 +59,14 @@ struct Owner {
 impl Owner {
     fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
-        for folder in ["personal", "business", "personal-outbox", "business-outbox"] {
-            fs::create_dir(root.path().join(folder)).unwrap();
+        for name in ["personal", "business"] {
+            for folder in [
+                name.to_owned(),
+                format!("{name}-outbox"),
+                format!("{name}-state"),
+            ] {
+                fs::create_dir(root.path().join(folder)).unwrap();
+            }
         }
         Self { root }
     }
@@ -74,6 +80,7 @@ impl Owner {
             let declared = DeclaredFolders {
                 statements: vec![self.root.path().join(name)],
                 outbox: self.root.path().join(format!("{name}-outbox")),
+                state: self.root.path().join(format!("{name}-state")),
             };
             (name.to_owned(), declared)
         };

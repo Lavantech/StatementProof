@@ -1,0 +1,289 @@
+#[path = "support/correction.rs"]
+mod correction;
+#[path = "support/exports.rs"]
+mod exports;
+mod support;
+
+use std::collections::BTreeSet;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
+
+use correction::correction;
+use exports::{export, not_exported};
+use support::{State, cafe, day, finish, key, record, refund, sources, statement};
+use syncengine_application::{
+    ItemResult, JobStore, PostedTransaction, RecordedDetails, RecordedStatement, StatementHistory,
+    StatementRevision, StoreProblem, VerifiedStatement,
+};
+use syncengine_domain::{Currency, MaskedAccount, Money};
+
+fn march() -> VerifiedStatement {
+    statement(key("1234", 3), vec![cafe(), refund()])
+}
+
+fn renamed_refund() -> VerifiedStatement {
+    let renamed = PostedTransaction {
+        description: "SYNTHETIC REFUND NORTH".to_owned(),
+        ..refund()
+    };
+    statement(key("1234", 3), vec![cafe(), renamed])
+}
+
+fn recorded(
+    statement: &VerifiedStatement,
+    revision: u32,
+    not_exported: &[usize],
+) -> RecordedStatement {
+    let contents = statement.contents();
+    RecordedStatement {
+        revision: StatementRevision {
+            key: contents.key.clone(),
+            revision,
+        },
+        opening_balance: contents.opening_balance,
+        closing_balance: contents.closing_balance,
+        details: Some(RecordedDetails {
+            statement: statement.clone(),
+            not_exported: not_exported.iter().copied().collect(),
+        }),
+    }
+}
+
+#[test]
+fn a_statement_reads_back_the_same_after_a_restart() {
+    let state = State::new();
+    record(&mut state.open(), &march());
+
+    assert_eq!(
+        state.open().statements().unwrap(),
+        [recorded(&march(), 1, &[0, 1])]
+    );
+}
+
+#[test]
+fn statements_are_found_by_account_and_currency() {
+    let state = State::new();
+    let mut store = state.open();
+    let other_card = statement(key("9876", 3), vec![cafe()]);
+    record(&mut store, &other_card);
+    record(&mut store, &statement(key("1234", 4), Vec::new()));
+    record(&mut store, &march());
+    let find = |digits, currency| {
+        let account = MaskedAccount::from_printed(digits).unwrap();
+        store.statements_of(&account, currency).unwrap()
+    };
+
+    let periods: Vec<_> = find("1234", Currency::Cad)
+        .into_iter()
+        .map(|found| found.revision.key.period.first())
+        .collect();
+    assert_eq!(periods, [day(3, 1), day(4, 1)]);
+    assert_eq!(
+        find("9876", Currency::Cad),
+        [recorded(&other_card, 1, &[0])]
+    );
+    assert_eq!(find("9876", Currency::Usd), []);
+    assert_eq!(store.statements().unwrap().len(), 3);
+}
+
+#[test]
+fn a_correction_is_a_new_revision_and_keeps_the_first_one() {
+    let state = State::new();
+    let mut store = state.open();
+    record(&mut store, &march());
+
+    finish(&mut store, &correction(renamed_refund(), &[1])).unwrap();
+
+    assert_eq!(
+        store.statements().unwrap(),
+        [recorded(&renamed_refund(), 2, &[0, 1])]
+    );
+    assert_eq!(state.count("statement_revisions"), 2);
+    assert_eq!(state.count("transaction_revisions"), 3);
+    let first: String = state
+        .raw()
+        .query_row(
+            "SELECT description FROM transaction_revisions WHERE position = 1 AND revision = 1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(first, "SYNTHETIC REFUND");
+}
+
+#[test]
+fn a_recorded_revision_cannot_be_changed_or_deleted() {
+    let state = State::new();
+    record(&mut state.open(), &march());
+
+    for change in [
+        "UPDATE statement_revisions SET closing_cents = 0",
+        "DELETE FROM statement_revisions",
+        "UPDATE transaction_revisions SET cents = 0",
+        "DELETE FROM transaction_revisions",
+    ] {
+        assert!(state.raw().execute(change, []).is_err(), "{change}");
+    }
+}
+
+#[test]
+fn only_exported_transactions_count_as_exported() {
+    let state = State::new();
+    let mut store = state.open();
+    record(&mut store, &march());
+
+    export(&mut store, 1, &[0]).unwrap();
+    assert_eq!(not_exported(&store), [1]);
+    export(&mut store, 1, &[0, 1]).unwrap();
+
+    assert_eq!(not_exported(&state.open()), [0; 0]);
+}
+
+#[test]
+fn an_export_only_counts_for_its_own_statement() {
+    let state = State::new();
+    let mut store = state.open();
+    record(&mut store, &statement(key("1234", 4), vec![cafe()]));
+    record(&mut store, &march());
+
+    export(&mut store, 1, &[0, 1]).unwrap();
+
+    let open: Vec<usize> = store
+        .statements()
+        .unwrap()
+        .iter()
+        .map(|recorded| recorded.details.as_ref().unwrap().not_exported.len())
+        .collect();
+    assert_eq!(open, [0, 1]);
+}
+
+#[test]
+fn a_database_that_cannot_be_used_is_not_mistaken_for_a_conflict() {
+    let state = State::new();
+    let mut store = state.open();
+    record(&mut store, &march());
+    let file = state.file();
+    let folder = file.parent().unwrap();
+
+    fs::set_permissions(folder, Permissions::from_mode(0o500)).unwrap();
+    let refused = export(&mut store, 1, &[0]);
+    fs::set_permissions(folder, Permissions::from_mode(0o700)).unwrap();
+
+    assert_eq!(refused.unwrap_err(), StoreProblem::Unavailable);
+    assert_eq!(not_exported(&store), [0, 1]);
+}
+
+#[test]
+fn a_corrected_transaction_has_to_be_exported_again() {
+    let state = State::new();
+    let mut store = state.open();
+    record(&mut store, &march());
+    export(&mut store, 1, &[0, 1]).unwrap();
+
+    finish(&mut store, &correction(renamed_refund(), &[1])).unwrap();
+
+    assert_eq!(not_exported(&store), [1]);
+}
+
+#[test]
+fn an_export_of_an_earlier_revision_does_not_cover_a_correction() {
+    let state = State::new();
+    let mut store = state.open();
+    record(&mut store, &march());
+    finish(&mut store, &correction(renamed_refund(), &[1])).unwrap();
+
+    export(&mut store, 1, &[0, 1]).unwrap();
+    assert_eq!(not_exported(&store), [1]);
+    export(&mut store, 2, &[1]).unwrap();
+
+    assert_eq!(not_exported(&store), [0; 0]);
+}
+
+#[test]
+fn an_export_of_something_unknown_is_not_recorded() {
+    let state = State::new();
+    let mut store = state.open();
+    assert_eq!(
+        export(&mut store, 1, &[0]).unwrap_err(),
+        StoreProblem::ChangedMeanwhile
+    );
+    record(&mut store, &march());
+
+    assert_eq!(
+        export(&mut store, 1, &[0, 2]).unwrap_err(),
+        StoreProblem::ChangedMeanwhile
+    );
+
+    assert_eq!(state.count("exports"), 0);
+    assert_eq!(not_exported(&store), [0, 1]);
+}
+
+#[test]
+fn two_processes_cannot_record_the_same_statement_twice() {
+    let state = State::new();
+    let (mut one, mut other) = (state.open(), state.open());
+    let job = other.start_job(&[sources(1)]).unwrap();
+    record(&mut one, &march());
+
+    let refused = other.finish_item(&job, 0, &ItemResult::New(march()));
+
+    assert_eq!(refused.unwrap_err(), StoreProblem::ChangedMeanwhile);
+    assert_eq!(other.job(&job).unwrap().unwrap().items[0].outcome, None);
+    assert_eq!(other.statements().unwrap().len(), 1);
+}
+
+#[test]
+fn two_processes_cannot_correct_the_same_revision_twice() {
+    let state = State::new();
+    let mut store = state.open();
+    record(&mut store, &march());
+    finish(&mut store, &correction(renamed_refund(), &[1])).unwrap();
+
+    assert_eq!(
+        finish(&mut store, &correction(renamed_refund(), &[1])).unwrap_err(),
+        StoreProblem::ChangedMeanwhile
+    );
+}
+
+#[test]
+fn a_changed_database_is_reported_as_damaged() {
+    for change in [
+        "UPDATE transaction_revisions SET cents = -451 WHERE position = 0",
+        "UPDATE transaction_revisions SET posted = '2026-02-30' WHERE position = 0",
+        "UPDATE statements SET currency = 'XYZ'",
+        "UPDATE statements SET account_digits = 'abcd'",
+    ] {
+        let state = State::new();
+        record(&mut state.open(), &march());
+        let raw = state.raw();
+        raw.execute("DROP TRIGGER transaction_revisions_never_change", [])
+            .unwrap();
+        raw.execute(change, []).unwrap();
+
+        assert_eq!(
+            state.open().statements().unwrap_err(),
+            StoreProblem::Damaged,
+            "{change}"
+        );
+    }
+}
+
+#[test]
+fn an_amount_at_the_limit_is_kept_exactly() {
+    let huge = PostedTransaction {
+        amount: Money::from_cents(-(i64::MAX - 10_000), Currency::Cad),
+        ..cafe()
+    };
+    let state = State::new();
+    let largest = statement(key("1234", 3), vec![huge]);
+    record(&mut state.open(), &largest);
+
+    assert_eq!(
+        state.open().statements().unwrap(),
+        [recorded(&largest, 1, &[0])]
+    );
+    assert_eq!(
+        BTreeSet::from([0]),
+        recorded(&largest, 1, &[0]).details.unwrap().not_exported
+    );
+}

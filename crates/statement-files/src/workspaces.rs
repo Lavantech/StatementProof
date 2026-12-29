@@ -9,6 +9,7 @@ use crate::workspace_folders::WorkspaceFolders;
 pub struct DeclaredFolders {
     pub statements: Vec<PathBuf>,
     pub outbox: PathBuf,
+    pub state: PathBuf,
 }
 
 #[derive(Debug)]
@@ -20,6 +21,7 @@ pub struct Workspaces {
 pub struct Workspace {
     statements: WorkspaceFolders,
     outbox: OutboxFolder,
+    state: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,7 +65,12 @@ impl Workspace {
         }
         let outbox = OutboxFolder::open(&folders.claim(&declared.outbox)?)
             .map_err(|_| WorkspaceProblem::FolderUnavailable(declared.outbox.clone()))?;
-        Ok(Self { statements, outbox })
+        let state = folders.claim(&declared.state)?;
+        Ok(Self {
+            statements,
+            outbox,
+            state,
+        })
     }
 
     #[must_use]
@@ -75,12 +82,19 @@ impl Workspace {
     pub fn outbox(&self) -> &OutboxFolder {
         &self.outbox
     }
+
+    #[must_use]
+    pub fn state(&self) -> &Path {
+        &self.state
+    }
 }
 
 impl<'a> ClaimedFolders<'a> {
     fn claim(&mut self, folder: &'a Path) -> Result<PathBuf, WorkspaceProblem> {
         let real_path = fs::canonicalize(folder)
-            .map_err(|_| WorkspaceProblem::FolderUnavailable(folder.to_path_buf()))?;
+            .ok()
+            .filter(|path| path.is_dir())
+            .ok_or_else(|| WorkspaceProblem::FolderUnavailable(folder.to_path_buf()))?;
         let overlapping = self
             .claimed
             .iter()

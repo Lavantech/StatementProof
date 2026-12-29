@@ -1,0 +1,33 @@
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
+use syncengine_domain::{Currency, Date, Fingerprint, MaskedAccount};
+
+pub(crate) struct Stored<T>(pub(crate) T);
+
+impl FromSql for Stored<Date> {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        read(value.as_str()?.parse().ok())
+    }
+}
+
+impl FromSql for Stored<Currency> {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        read(Currency::from_code(value.as_str()?).ok())
+    }
+}
+
+impl FromSql for Stored<MaskedAccount> {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        read(MaskedAccount::from_printed(value.as_str()?))
+    }
+}
+
+impl FromSql for Stored<Fingerprint> {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        let sha256 = value.as_blob()?.try_into().ok();
+        read(sha256.map(Fingerprint::from_sha256))
+    }
+}
+
+fn read<T>(value: Option<T>) -> FromSqlResult<Stored<T>> {
+    value.map(Stored).ok_or(FromSqlError::InvalidType)
+}

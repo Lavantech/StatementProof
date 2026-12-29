@@ -144,7 +144,39 @@ No findings only means the two documents agree. An export needs a little more, a
 - **A missing posting date** blocks the export until the owner agrees to use transaction dates as posting dates. The choice applies to the whole statement and is off by default.
 - **Descriptions** keep their first 255 characters. A control character becomes a space, because XML cannot hold it.
 
-`export_statement` writes the file, reads it back through `ExportReader`, compares every field with the verified statement and then hands the file to the `Outbox`. The first problem stops it, and nothing is published.
+### Remembering statements
+
+A statement is identified by its account digits, currency and period. `compare_with_history` decides what a verified statement means next to the recorded ones.
+
+| Result | When |
+| --- | --- |
+| `New` | No recorded statement of this account and currency shares a day with it. Two statements may meet on one day when the closing balance of one is the opening balance of the other. |
+| `Unchanged` | The same statement with the same transactions, in any order. Nothing is written. |
+| `Corrected` | The same statement, every transaction has one recorded partner, and something differs. This becomes the next revision. |
+| `Conflict` | It shares other days with a recorded statement, its transactions cannot all be paired, or its details were forgotten. It goes to review. |
+
+A CSV that overlaps another CSV never creates a duplicate, because rows only count through the PDF whose period covers them.
+
+Transactions are paired by a bank ID that is unique on both sides, then by equal content, then by a posting date and amount that is unique on both sides. Two purchases of one amount on one day with changed names are not guessed apart. Two different bank IDs are never paired. A correction can add a bank ID or a transaction date, and never loses one that was recorded.
+
+The application ports `StatementHistory` and `JobStore` describe the storage, and `WorkspaceStore` implements both with SQLite. The database itself refuses to change a recorded revision. A stored statement is read back through `VerifiedStatement::from_record`, which checks that it still adds up.
+
+### Running a job
+
+`start_job` saves the list of statement groups as a job with a random ID. `run_job` processes every unfinished one and reports progress after each. A blocked statement goes to review and the next one continues. Each outcome is `Recorded`, `Unchanged`, `Corrected` or `NeedsReview` with a set of `ReviewCause`s. A cause has a stable code, such as `closing_balance_not_found`, and never contains statement data.
+
+### Exporting recorded statements
+
+`export_statements` exports each recorded statement as one file.
+
+| Scope | Contents |
+| --- | --- |
+| `NewAndCorrected` | Only transactions whose current revision was never exported. A statement without any is skipped. |
+| `Everything` | Every transaction of every statement. |
+
+For each statement it writes the file, reads it back through `ExportReader`, compares every field with the verified statement, hands the file to the `Outbox` and records the export. The first problem stops that statement, and the next one continues. An interruption between publishing and recording is harmless, because the same export gives the same file.
+
+An incremental file still states the full statement's period and closing balance. A corrected transaction with a bank ID keeps the same FITID. Actual Budget then updates its text and keeps the old amount, so the owner has to change a corrected amount there.
 
 `OfxWriter` writes OFX 2.1.1 for one credit card statement.
 
@@ -158,7 +190,7 @@ No findings only means the two documents agree. An export needs a little more, a
 | `LEDGERBAL` | The closing balance, negative when the customer owes money, with its date. |
 | `DTSERVER` | The balance date, not the current time, so the same statement always gives the same file. |
 
-The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `card-1234-2026-12-14-139eeb3b.ofx`. The same statement exported twice is one file, and a corrected statement gets a new one. A foreign amount and its exchange rate are not exported.
+The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `card-1234-2026-12-14-139eeb3b.ofx`. The same export repeated is one file, and a different one gets a new name. A foreign amount and its exchange rate are not exported.
 
 ## Planned financial vocabulary
 
@@ -168,7 +200,6 @@ The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `
 - **Evidence** identifies a document, page or row, the extraction method and the fields it supports. Inferences retain their origin.
 - **Economic event** may link a transfer across accounts. The source entries remain independent. Never manufacture a counterpart.
 - **Review item** records the unresolved field, competing evidence and its effect on eligibility. Revalidate after human resolution.
-- **Export** is a successful selection of eligible transaction revisions. A full, incremental or date-range request refers to an explicit scope and, for incremental exports, a successful baseline.
 
 ## Planned interfaces
 
@@ -177,7 +208,6 @@ The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `
 | DocumentReader, AiProvider | XLSX inputs or permitted document chunks yield candidates with provenance. Unsupported or failed reads cannot yield verified records. |
 | TransactionNormalizer, VerificationRule | Source fields yield exact normalized values and per-field checks. Preserve unknowns and contradictions. |
 | IdentityResolver, CategoryProvider | Evidence yields identities or review items. Optional categories use an approved vocabulary and may remain Unknown. |
-| TransactionRepository, CheckpointStore | Workspace-scoped revisions and job progress must be retry-safe. Report durability limits for each mode. |
 
 ## Statement reference
 
