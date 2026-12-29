@@ -1,5 +1,6 @@
 use crate::assistant::Assistant;
-use crate::bank_files::{BankFiles, csv_of, pdf_of};
+use crate::bank_files::BankFiles;
+use crate::synthetic_statement::{csv_of, pdf_of};
 use serde_json::json;
 
 #[tokio::test]

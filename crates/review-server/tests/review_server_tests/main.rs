@@ -12,5 +12,8 @@ mod fake_server;
 mod owner_password_tests;
 #[path = "../../../pdf-statements/tests/support/mod.rs"]
 mod pdf;
+mod remote_access_tests;
 mod sign_in_tests;
 mod statement_overview_tests;
+#[path = "../../../local-processor/tests/support/synthetic_statement.rs"]
+mod synthetic_statement;

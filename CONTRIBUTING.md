@@ -22,4 +22,11 @@ For each new reader add independently calculated expected rows, an unknown layou
 
 A passing test can still miss a mistake. `sh scripts/check_tests_notice_broken_code.sh <base branch>` breaks each changed function in small ways and runs that crate's own tests. A break that no test notices is printed as `MISSED`. Add a test that fails for it, or delete the code if it does nothing. Install the tool once with `cargo install --locked cargo-mutants@27.1.0`. CI runs the script on every pull request, against the branch it targets, in four parts at the same time. `PART=0/4` runs the first of them.
 
+The Docker setup has its own tests, which `scripts/check.sh` only compiles. They need Docker and a fresh image. CI runs them on every pull request and prints the measured performance.
+
+```sh
+docker compose build
+cargo test --package syncengine-program --test container_tests -- --ignored --nocapture
+```
+
 The future opt-in local acceptance suite must read fixtures from outside this checkout. It must never run in shared CI. Review the staged diff manually for financial information and secrets before any commit.

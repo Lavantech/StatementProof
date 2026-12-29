@@ -1,9 +1,10 @@
 use serde_json::json;
 
 use crate::assistant::{ask, connect, process};
-use crate::bank_files::{BankFiles, csv_of, pdf_of};
+use crate::bank_files::BankFiles;
 use crate::fake_ollama::{FakeOllama, Mood, with_unknown_names};
 use crate::program::{Configured, start_problem};
+use crate::synthetic_statement::{csv_of, pdf_of};
 
 fn with_pdf_alone(settings: &str) -> Configured {
     let files = BankFiles::new(&["home"]);

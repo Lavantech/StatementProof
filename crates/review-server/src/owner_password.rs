@@ -1,12 +1,12 @@
 use std::fmt;
 use std::fs;
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind};
 use std::path::Path;
 
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
-use tempfile::NamedTempFile;
+use syncengine_local_processor::write_private_file;
 
 const SHORTEST_PASSWORD: usize = 12;
 
@@ -55,15 +55,6 @@ impl OwnerPassword {
             hash: hash.to_string(),
         })
     }
-
-    fn write(&self, file: &Path) -> io::Result<()> {
-        let folder = file.parent().ok_or(ErrorKind::InvalidInput)?;
-        let mut new = NamedTempFile::new_in(folder)?;
-        new.write_all(self.hash.as_bytes())?;
-        new.as_file().sync_all()?;
-        new.persist(file)?;
-        Ok(())
-    }
 }
 
 pub fn choose_password(
@@ -85,9 +76,7 @@ pub fn choose_password(
     if ask("The same password again: ")? != password {
         return Err(PasswordProblem::NotRepeated);
     }
-    chosen
-        .write(file)
-        .map_err(|_| PasswordProblem::FileUnusable)
+    write_private_file(file, &chosen.hash).map_err(|_| PasswordProblem::FileUnusable)
 }
 
 impl fmt::Debug for OwnerPassword {

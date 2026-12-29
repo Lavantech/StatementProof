@@ -1,0 +1,192 @@
+# Home server
+
+Run SyncEngine in Docker on a computer at home, and reach the [review page](../review/README.md) and the [assistant tools](../mcp/README.md) from your other devices.
+
+One program serves both. The review page asks for your password, and an assistant needs a key. Docker publishes the port only to the server itself, so nothing is reachable from your network until you add an encrypted address in front of it.
+
+## Install
+
+You need Docker with Compose on Linux or macOS, about 4 GB of free disk space for the build, and Git access to this repository. The first build takes several minutes.
+
+1. Get the source.
+
+   ```sh
+   git clone https://github.com/Lavantech/SyncEngine.git
+   cd SyncEngine
+   ```
+
+2. Create the folders, outside the source. Only your user account should read them.
+
+   ```sh
+   mkdir -p ~/syncengine/statements/personal ~/syncengine/exports/personal ~/syncengine/state/personal ~/syncengine/settings
+   chmod -R go= ~/syncengine
+   ```
+
+3. Tell Docker where they are and which user owns them. This writes the file `.env` in the source folder, which Git ignores.
+
+   ```sh
+   echo "SYNCENGINE_FOLDER=$HOME/syncengine" > .env
+   echo "SYNCENGINE_USER=$(id -u):$(id -g)" >> .env
+   ```
+
+4. Write `~/syncengine/settings/syncengine.toml`. The paths are the ones inside the container. Leave out `address` until you have [an encrypted address](#reach-it-from-other-devices).
+
+   ```toml
+   [workspaces.personal]
+   statements = ["/statements/personal"]
+   outbox = "/exports/personal"
+   state = "/state/personal"
+
+   [review]
+   password_file = "/settings/review-password"
+
+   [server]
+   listen = "0.0.0.0:8420"
+   assistant_key_file = "/settings/assistant-key"
+   ```
+
+5. Build the program, choose your password, and make a key for the assistant. The key is shown once. Do this yourself in a terminal, never through an assistant.
+
+   ```sh
+   docker compose build
+   docker compose run --rm syncengine password
+   docker compose run --rm syncengine assistant-key
+   ```
+
+6. Start it. It starts again by itself after a restart of the server.
+
+   ```sh
+   docker compose up --detach
+   docker compose logs
+   ```
+
+On the server itself, the review page is now at `http://localhost:8420`. From another computer you can already use it through SSH. Run `ssh -L 8420:localhost:8420 your-server` and open the same address.
+
+### Folders
+
+| Folder | In the container | What the program can do there |
+| --- | --- | --- |
+| `statements` | `/statements` | Read only. Docker refuses every change. |
+| `exports` | `/exports` | Write OFX files |
+| `state` | `/state` | Keep the database of each workspace |
+| `settings` | `/settings` | Read the configuration, and save the password and the key when you choose new ones |
+
+Every other part of the container is read-only. The program runs as your user, without any special rights.
+
+### Settings under `[server]`
+
+| Setting | Meaning |
+| --- | --- |
+| `listen` | Address and port inside the container. `127.0.0.1:8420` by default, which Docker cannot reach. |
+| `address` | The `https://` address your other devices use |
+| `assistant_key_file` | File for a hash of the assistant's key. The key itself is never written. |
+
+The `port` under `[review]` is only for `syncengine review`. To use another port on the server, add `SYNCENGINE_PORT=9000` to `.env`.
+
+## Reach it from other devices
+
+The program speaks plain HTTP, so it needs something in front of it that encrypts. Without `address` it answers only to `localhost`. With `address` it also answers to that name, and your browser sends the sign-in only over HTTPS. It refuses any other name, including the IP address of the server.
+
+**A private network.** With [Tailscale](https://tailscale.com/docs/features/tailscale-serve) on the server and on your devices, this gives the server an HTTPS address that only your devices can reach.
+
+```sh
+tailscale serve --bg --https=443 localhost:8420
+```
+
+**Your own reverse proxy.** Forward an HTTPS name to `127.0.0.1:8420` and pass the name on unchanged in the `Host` header. For [Caddy](https://caddyserver.com/) this is enough.
+
+```text
+nas.example.com {
+    reverse_proxy 127.0.0.1:8420
+}
+```
+
+Then add the address under `[server]` and restart.
+
+```toml
+address = "https://nas.example.com"
+```
+
+```sh
+docker compose restart
+```
+
+Do not make the address reachable from the internet. A password and a key protect it, but nothing at home needs it to be public. Do not publish the port in `compose.yaml` on another address either.
+
+### Connect an assistant
+
+Give the assistant the address with `/mcp` at the end, and the key. Most assistants use this form.
+
+```json
+{
+  "mcpServers": {
+    "syncengine": {
+      "type": "http",
+      "url": "https://nas.example.com/mcp",
+      "headers": { "Authorization": "Bearer the-key-from-step-5" }
+    }
+  }
+}
+```
+
+The assistant gets the same five tools and [sees the same fields](../mcp/README.md#what-the-assistant-sees) as on your own computer. A job continues on the server when the assistant disconnects. An assistant that runs in the cloud cannot reach a home network, and one that insists on signing in with OAuth is not supported.
+
+If the key was seen by someone, make a new one and restart. The old key then stops working.
+
+```sh
+docker compose run --rm syncengine assistant-key
+docker compose restart
+```
+
+### Use a model on the same server
+
+A container cannot reach an Ollama that listens on `127.0.0.1` of the server. Run Ollama as another container in the same Docker network, and set `address = "http://ollama:11434"` under [`[ai.local]`](../ai/README.md#on-your-computer), with the name of that container.
+
+## Back up
+
+The folders `state` and `settings` hold everything SyncEngine cannot create again: the history of your statements, your answers and categories, and what was exported. Stop the program first, so that the copy is complete.
+
+```sh
+docker compose stop
+tar -czf syncengine-backup.tar.gz -C ~/syncengine state settings
+docker compose start
+```
+
+The copy is not encrypted. Treat it like your bank statements, and keep your original statements as well.
+
+## Recover
+
+1. Install SyncEngine on the new server with steps 1 to 3.
+2. Unpack the copy over the new folders.
+
+   ```sh
+   tar -xzf syncengine-backup.tar.gz -C ~/syncengine
+   ```
+
+3. Copy your statements into `statements` again.
+4. Build and start it with `docker compose up --detach --build`.
+
+Your password and the assistant's key still work. Process the statements once. Those in the copy count as unchanged and are not exported again. Ask the assistant to export everything if the files in `exports` are lost.
+
+Without a copy, nothing is lost from your statements, but the history starts again. Every transaction then counts as new, your answers are gone, and the next export repeats everything.
+
+## Update
+
+Back up first. An update can change the database, and an older version cannot open it afterwards.
+
+```sh
+git pull
+docker compose up --detach --build
+```
+
+## What it needs
+
+Measured in Docker, limited to two processors and 4 GB of memory.
+
+| | Target | Measured |
+| --- | --- | --- |
+| Start until the first page | 5 s | 0.3 s |
+| Memory while idle | 100 MB | 11 MB |
+| Processor while idle | 1 % | 0.0 % |
+| 100,000 CSV rows | 10 s | 2.0 s |
+| Most memory during that | 512 MB | 59 MB |

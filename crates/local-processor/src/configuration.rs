@@ -9,8 +9,9 @@ use syncengine_domain::Category;
 use syncengine_statement_files::DeclaredFolders;
 use syncengine_workspace_store::Retention;
 
-use crate::AiSettings;
 use crate::ai_settings::{WrittenAi, WrittenAiChoice};
+use crate::server_settings::WrittenServer;
+use crate::{AiSettings, HomeAddress, ServerSettings};
 
 const LONGEST_NAME: usize = 64;
 const REVIEW_PORT: u16 = 8420;
@@ -19,6 +20,7 @@ const REVIEW_PORT: u16 = 8420;
 pub struct Configuration {
     pub workspaces: BTreeMap<String, WorkspaceSettings>,
     pub review: Option<ReviewSettings>,
+    pub server: Option<ServerSettings>,
 }
 
 #[derive(Debug, Clone)]
@@ -49,6 +51,7 @@ pub enum ConfigurationProblem {
     WorkspaceName(String),
     RelativePath(PathBuf),
     CategoryName(String),
+    ServerAddress(String),
     AiNotSet {
         workspace: String,
         table: &'static str,
@@ -60,6 +63,7 @@ pub enum ConfigurationProblem {
 struct WrittenConfiguration {
     workspaces: BTreeMap<String, WrittenWorkspace>,
     review: Option<WrittenReview>,
+    server: Option<WrittenServer>,
     #[serde(default)]
     ai: WrittenAi,
 }
@@ -141,7 +145,12 @@ impl Configuration {
                 })
             })
             .transpose()?;
-        Ok(Self { workspaces, review })
+        let server = written.server.map(read_server).transpose()?;
+        Ok(Self {
+            workspaces,
+            review,
+            server,
+        })
     }
 }
 
@@ -190,6 +199,17 @@ impl WrittenWorkspace {
     }
 }
 
+fn read_server(written: WrittenServer) -> Result<ServerSettings, ConfigurationProblem> {
+    let address = written.address.map(|address| {
+        HomeAddress::parse(&address).ok_or(ConfigurationProblem::ServerAddress(address))
+    });
+    Ok(ServerSettings {
+        listen: written.listen,
+        address: address.transpose()?,
+        assistant_key_file: full_path(written.assistant_key_file)?,
+    })
+}
+
 fn full_path(path: PathBuf) -> Result<PathBuf, ConfigurationProblem> {
     if path.is_relative() {
         return Err(ConfigurationProblem::RelativePath(path));
@@ -220,6 +240,10 @@ impl fmt::Display for ConfigurationProblem {
             Self::CategoryName(name) => write!(
                 formatter,
                 "the category {name:?} is empty, too long or reserved"
+            ),
+            Self::ServerAddress(address) => write!(
+                formatter,
+                "the address {address:?} under [server] must look like https://nas.example.com"
             ),
             Self::AiNotSet { workspace, table } => write!(
                 formatter,

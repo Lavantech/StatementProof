@@ -3,8 +3,9 @@ use std::time::Duration;
 use axum::http::{StatusCode, header};
 use syncengine_review_server::ReviewOptions;
 
-use crate::bank_files::{BankFiles, csv_of};
+use crate::bank_files::BankFiles;
 use crate::browser::{Browser, PASSWORD};
+use crate::synthetic_statement::csv_of;
 
 const A_MOMENT: Duration = Duration::from_millis(100);
 const PAUSE: Duration = Duration::from_secs(1);

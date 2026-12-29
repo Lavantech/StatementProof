@@ -1,6 +1,6 @@
 # Security and privacy
 
-**Development only.** The program reads statement files from folders the owner names, then parses and compares them in memory. The only files it writes are OFX exports in the outbox and a database in the state folder, both named by the owner. It answers one assistant over standard input and output. It calls no other service unless the owner chooses an AI model for a workspace. The review page is a separate command that listens only on the owner's computer. Do not use this checkout as a financial data store.
+**Development only.** The program reads statement files from folders the owner names, then parses and compares them in memory. The only files it writes are OFX exports in the outbox and a database in the state folder, both named by the owner. It answers one assistant over standard input and output, or several with a key over HTTP on a home server. It calls no other service unless the owner chooses an AI model for a workspace. The review page asks for a password and listens only on the owner's computer, unless the owner sets up a [home server](docs/homelab/README.md). Do not use this checkout as a financial data store.
 
 Report concerns privately to a project owner. Include a minimal synthetic reproducer and the affected revision. Never attach real statements, tokens, account identifiers or raw logs. Public disclosure and release procedures must be established before publication.
 
@@ -34,7 +34,7 @@ An assistant with access to files or a terminal could open the folders directly,
 
 ## Signing in to the review page
 
-`syncengine review` listens on 127.0.0.1 only. Another computer cannot reach it. Do not forward the port, because the page uses plain HTTP.
+`syncengine review` listens on 127.0.0.1 only. Another computer cannot reach it. Do not forward the port, because the page uses plain HTTP. `syncengine serve` is the command for [other devices](#serving-other-devices).
 
 Every page except the sign-in and its style needs a signed-in owner. The password file holds an Argon2id hash and only the owner's user account can read it. A session ends after 15 minutes without use, at sign-out, and when the program stops. Sessions are kept in memory only. The cookie cannot be read by scripts and is never sent from another site. Five wrong passwords in a row pause every sign-in for a minute.
 
@@ -43,6 +43,18 @@ A request that another site starts is refused. The page has no scripts, loads no
 A decision names the exact files and the revision the owner looked at. If either changed, it is refused. The answer goes through the same verification as every other value before it is saved, and once more when the statement is processed. It fills a gap and never replaces a value that the PDF states. A saved decision never changes. It adds answers about a statement to the database, such as balances and the last four digits of an account.
 
 The assistant has no tool for any of this. An assistant that can write files or use a terminal could still replace the password file or change the database. SyncEngine cannot prevent that. Keep both out of its reach, and never type the password in a conversation.
+
+## Serving other devices
+
+`syncengine serve` offers the review page and the assistant tools on one port, and the [home server guide](docs/homelab/README.md) runs it in Docker. It listens on 127.0.0.1 by default. In a container it has to listen on every address of the container, and `compose.yaml` publishes the port only to the server itself.
+
+The program does not encrypt. The owner puts a private network or a reverse proxy with HTTPS in front of it. To make a forgotten step visible, the program answers only to `localhost` and to the one HTTPS name in the configuration. A request to the IP address of the server is refused before a password can be typed. Once a name is configured, the browser sends the sign-in cookie only over HTTPS. The same rule stops a web page that points its own name at this computer. SyncEngine cannot tell whether the proxy really encrypts.
+
+An assistant needs a key of 256 random bits in every request. The key is shown once, and the file holds only its SHA-256 hash. A new key replaces the earlier one after a restart. There is one key for every assistant and every workspace. A request from a web page is refused, even with the key. The key gives access to the five tools and nothing else. It does not open the review page, and the password does not open the tools.
+
+Five wrong passwords pause every sign-in for a minute. So someone who can reach the page can keep the owner out for as long as they keep trying.
+
+In Docker the program runs as the owner's user without any rights of an administrator. The statements and the rest of the container are mounted read-only. Only the exports, the state and the settings can be written. The settings folder holds the configuration too, so a flaw in the program could change it.
 
 ## Reading a PDF
 
@@ -66,7 +78,5 @@ A page made to deceive could still print false transactions that add up. SyncEng
 
 ## Required boundaries for later stages
 
-- Mount the inbox read-only.
 - Keep application state isolated by workspace. Do not log financial values or statement text. Encrypted retention of original documents requires explicit opt-in. Never delete user-owned sources.
-- Remote access to the review page needs an encrypted connection.
 - Use synthetic fixtures in CI. Ignore patterns reduce accidental inclusion but do not detect sensitive data embedded in source, documentation or arbitrary files.

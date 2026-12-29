@@ -4,12 +4,14 @@ mod bank_files;
 mod file_names;
 #[path = "../../pdf-statements/tests/support/mod.rs"]
 mod pdf;
+#[path = "support/synthetic_statement.rs"]
+mod synthetic_statement;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bank_files::{BankFiles, csv_of, pdf_of};
+use bank_files::BankFiles;
 use file_names::file_names;
 use syncengine_application::ExportScope::{Everything, NewAndCorrected};
 use syncengine_application::{
@@ -22,6 +24,7 @@ use syncengine_local_processor::{
     Configuration, JobState, JobStatus, LocalProcessor, LocalWorkspace, ProcessingProblem,
 };
 use syncengine_workspace_store::{Retention, WorkspaceStore};
+use synthetic_statement::{csv_of, pdf_of};
 
 const LONGEST_JOB: Duration = Duration::from_secs(20);
 const MANY_MONTHS: usize = 60;

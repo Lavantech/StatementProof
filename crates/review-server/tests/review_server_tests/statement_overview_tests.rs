@@ -1,7 +1,8 @@
 use axum::http::StatusCode;
 
-use crate::bank_files::{BankFiles, csv_of, pdf_of};
+use crate::bank_files::BankFiles;
 use crate::browser::Browser;
+use crate::synthetic_statement::{csv_of, pdf_of};
 
 #[tokio::test]
 async fn checked_statements_are_recorded_and_the_others_wait() {
