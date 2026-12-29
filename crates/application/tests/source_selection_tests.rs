@@ -1,5 +1,3 @@
-//! Checks which document in a statement group is chosen to supply the transactions.
-
 use syncengine_application::plan_extraction;
 use syncengine_domain::SourceFormat::{Csv, Pdf, Unknown, Xlsx};
 use syncengine_domain::{ExtractionPlan, ReviewReason};

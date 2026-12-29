@@ -1,5 +1,3 @@
-//! Cross-crate tests using synthetic adapter behavior only.
-
 use syncengine_application::{FormatDetector, plan_extraction};
 use syncengine_domain::{ExtractionPlan, ReviewReason, SourceFormat};
 

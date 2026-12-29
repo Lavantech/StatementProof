@@ -1,6 +1,3 @@
-//! Financial vocabulary and rules shared by SyncEngine's adapters.
-//! This crate has no infrastructure dependencies.
-
 mod currency;
 mod extraction_plan;
 mod money;

@@ -1,5 +1,3 @@
-//! Selects the primary transaction source for a group of related statement documents.
-
 mod format_detector;
 mod source_selection;
 

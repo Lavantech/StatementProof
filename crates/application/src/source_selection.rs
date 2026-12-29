@@ -1,13 +1,5 @@
-//! Chooses which document in a statement group supplies the transactions.
-
 use syncengine_domain::{ExtractionPlan, ReviewReason, SourceFormat};
 
-/// Select a transaction source for one already associated statement group.
-///
-/// The caller must establish workspace, account and period identity and remove
-/// exact file duplicates first. Never pick an arbitrary winner among several CSV
-/// sources. Unknown and XLSX documents require explicit review, even beside a
-/// usable source, because no reader can account for their contents.
 #[must_use]
 pub fn plan_extraction(sources: &[SourceFormat]) -> ExtractionPlan {
     use SourceFormat::{Csv, Pdf, Unknown, Xlsx};

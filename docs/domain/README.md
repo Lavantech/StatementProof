@@ -4,7 +4,7 @@
 
 A **source** is one document. A **statement** groups evidence for an account and period. A **format** is the result of a trusted content detector. A routing plan only selects the next extraction step.
 
-The application port `FormatDetector::detect` takes bytes and returns a `SourceFormat`. The only adapter so far is synthetic. `SourceFormat` names `Csv`, `Xlsx`, `Pdf` and `Unknown`. Naming a format does not mean a reader exists for it. The roadmap currently plans a reader for Wealthsimple CSV only, so any group containing an XLSX file goes to review. The caller of `plan_extraction` is responsible for account and period association and exact file deduplication. The function is pure and independent of discovery order.
+The application port `FormatDetector::detect` takes bytes and returns a `SourceFormat`. It must return `Unknown` for a layout it does not recognize, and it must not do I/O or call a model. The only adapter so far is synthetic. `SourceFormat` names `Csv`, `Xlsx`, `Pdf` and `Unknown`. Naming a format does not mean a reader exists for it. The roadmap currently plans a reader for Wealthsimple CSV only, so any group containing an XLSX file goes to review. The caller of `plan_extraction` is responsible for account and period association and exact file deduplication. The function is pure and independent of discovery order.
 
 | Sources after association | Plan |
 | --- | --- |
@@ -26,7 +26,7 @@ If an expected CSV changes layout, report the unknown format. Do not silently se
 | `Date` | A real calendar date without a time or time zone, from the `jiff` library. An impossible date is an error. |
 | `Transaction` | A posting date, an optional transaction date, the source description, the source amount and the customer-perspective amount. |
 
-The reader for each bank layout states whether purchases are positive or negative in the source. `Transaction` keeps the source amount and derives the customer amount from it, where purchases are negative. A missing transaction date stays missing. Transactions cannot be compared with `==`, because two genuine purchases can match in every field.
+The reader for each bank layout states whether purchases are positive or negative in the source. `Transaction` keeps the source amount and derives the customer amount from it, where purchases are negative and payments and refunds are positive. A missing transaction date stays missing. Transactions cannot be compared with `==`, because two genuine purchases can match in every field.
 
 A `Transaction` is not verified. Debug output for `Money` and `Transaction` hides amounts, dates and descriptions, and error messages never contain them. Classification, exchange rates, evidence and identity are not modeled yet.
 
