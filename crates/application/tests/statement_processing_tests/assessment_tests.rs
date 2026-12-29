@@ -1,13 +1,13 @@
 use std::collections::BTreeSet;
 
-use syncengine_application::ExportBlocker::Disagreement;
-use syncengine_application::MissingPostingDates::UseTransactionDates;
-use syncengine_application::{
+use statementproof_application::ExportBlocker::Disagreement;
+use statementproof_application::MissingPostingDates::UseTransactionDates;
+use statementproof_application::{
     Assessment, AssessmentRules, Candidate, ConfirmedStatement, Evidence, ExportBlocker, Finding,
     ItemResult, ReviewCause, SourceContent, StatementContents, StatementFact, StatementGroup,
     StoreProblem, assess_group,
 };
-use syncengine_domain::{
+use statementproof_domain::{
     AmountOwed, Currency, Date, EntryDates, ExtractionPlan, ReviewReason, SourceFormat,
     StatementPeriod,
 };

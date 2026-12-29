@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use syncengine_domain::Category;
+use statementproof_domain::Category;
 
 use crate::{StatementRevision, StoreProblem};
 

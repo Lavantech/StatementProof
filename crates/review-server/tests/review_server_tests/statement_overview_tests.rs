@@ -97,7 +97,7 @@ async fn one_broken_workspace_does_not_hide_the_others() {
     files.add_month("home", 0);
     let mut browser = Browser::signed_in(&files, &files.settings("broken", "")).await;
     let state = files.folder("broken", "state");
-    fs::write(state.join("syncengine.sqlite"), "not a database").unwrap();
+    fs::write(state.join("statementproof.sqlite"), "not a database").unwrap();
 
     let home = browser.get("/").await;
 

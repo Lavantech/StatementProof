@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
-use syncengine_application::{
+use statementproof_application::{
     AiProblem, Direction, PrintedPage, ProposedTransaction, TransactionProposer,
 };
 

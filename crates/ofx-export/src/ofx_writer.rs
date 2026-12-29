@@ -1,6 +1,6 @@
 use quick_xml::escape::escape;
-use syncengine_application::{ExportWriter, PostedTransaction, VerifiedExport};
-use syncengine_domain::Date;
+use statementproof_application::{ExportWriter, PostedTransaction, VerifiedExport};
+use statementproof_domain::Date;
 
 const HEADER: &str = concat!(
     r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>"#,

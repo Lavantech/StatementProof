@@ -1,8 +1,8 @@
-use syncengine_application::{
+use statementproof_application::{
     ConfirmedFacts, FormatDetector, ParsedRow, ParsedStatement, StatementParser,
 };
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_domain::{Date, SourceFormat};
+use statementproof_csv_statements::CsvStatementReader;
+use statementproof_domain::{Date, SourceFormat};
 
 pub(crate) type ExpectedRow = (u64, Option<Date>, Option<Date>, &'static str, i64, i64);
 

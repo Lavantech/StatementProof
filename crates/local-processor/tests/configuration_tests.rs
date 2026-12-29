@@ -1,11 +1,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use syncengine_application::MissingPostingDates;
-use syncengine_local_processor::{
+use statementproof_application::MissingPostingDates;
+use statementproof_local_processor::{
     Configuration, ConfigurationProblem, ReviewSettings, WorkspaceSettings,
 };
-use syncengine_workspace_store::Retention;
+use statementproof_workspace_store::Retention;
 
 const FOLDERS: &str = "statements = [\"/in\", \"/more\"]\noutbox = \"/out\"\nstate = \"/state\"\n";
 
@@ -177,7 +177,7 @@ fn the_review_page_needs_a_password_file() {
 #[test]
 fn a_configuration_is_read_from_a_file() {
     let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("syncengine.toml");
+    let path = folder.path().join("statementproof.toml");
     assert_eq!(
         Configuration::read(&path).unwrap_err(),
         ConfigurationProblem::Unreadable

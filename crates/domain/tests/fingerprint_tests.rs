@@ -1,4 +1,4 @@
-use syncengine_domain::Fingerprint;
+use statementproof_domain::Fingerprint;
 
 #[test]
 fn a_fingerprint_keeps_every_byte() {

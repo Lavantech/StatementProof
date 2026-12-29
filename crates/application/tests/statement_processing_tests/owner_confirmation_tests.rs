@@ -1,13 +1,13 @@
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 
-use syncengine_application::{
+use statementproof_application::{
     Confirmation, ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, Evidence, ItemOutcome,
     ItemResult, OwnerDecision, OwnerDecisions, ReviewCause, SourceContent, SourceSet,
     StatementContents, StatementGroup, StatementHistory, assess_group, run_job, start_job,
     take_back_csv_answers,
 };
-use syncengine_domain::{
+use statementproof_domain::{
     AmountOwed, Currency, Date, EntryDates, Fingerprint, SourceSign, StatementPeriod,
 };
 

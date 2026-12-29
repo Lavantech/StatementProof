@@ -3,9 +3,9 @@ mod agreeing_pair;
 
 use agreeing_pair::{Entry, agreeing_pair, march};
 use ofx_kit::types::TransactionType;
-use syncengine_application::{ExportWriter, MissingPostingDates, VerifiedStatement};
-use syncengine_domain::EntryDates::{Both, Posted};
-use syncengine_ofx_export::OfxWriter;
+use statementproof_application::{ExportWriter, MissingPostingDates, VerifiedStatement};
+use statementproof_domain::EntryDates::{Both, Posted};
+use statementproof_ofx_export::OfxWriter;
 
 const EXPECTED: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <?OFX OFXHEADER="200" VERSION="211" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>

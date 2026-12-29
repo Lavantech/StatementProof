@@ -1,4 +1,6 @@
-use syncengine_domain::{Currency, Date, EntryDates, Money, MoneyError, SourceSign, Transaction};
+use statementproof_domain::{
+    Currency, Date, EntryDates, Money, MoneyError, SourceSign, Transaction,
+};
 
 fn date(day: i8) -> Date {
     Date::new(2026, 1, day).unwrap()

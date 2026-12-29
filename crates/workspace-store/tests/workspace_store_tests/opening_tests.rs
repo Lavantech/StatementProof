@@ -2,9 +2,9 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 
 use crate::state::{State, cafe, key, record, refund, statement};
-use syncengine_application::{DecisionStore, OwnerDecisions, StatementHistory};
-use syncengine_workspace_store::Retention::Persistent;
-use syncengine_workspace_store::{OpenProblem, WorkspaceStore};
+use statementproof_application::{DecisionStore, OwnerDecisions, StatementHistory};
+use statementproof_workspace_store::Retention::Persistent;
+use statementproof_workspace_store::{OpenProblem, WorkspaceStore};
 
 fn open(state: &State) -> Result<WorkspaceStore, OpenProblem> {
     WorkspaceStore::open(state.file().parent().unwrap(), Persistent)

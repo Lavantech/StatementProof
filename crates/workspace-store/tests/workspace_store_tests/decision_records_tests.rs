@@ -1,14 +1,14 @@
 use std::collections::BTreeSet;
 
-use strum::IntoEnumIterator;
-use syncengine_application::{
+use statementproof_application::{
     Confirmation, ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionStore,
     MatchedColumn, OwnerDecision, OwnerDecisions, SourceSet, StatementField, StoreProblem,
 };
-use syncengine_domain::{
+use statementproof_domain::{
     AmountOwed, Currency, Fingerprint, MaskedAccount, SourceSign, StatementPeriod,
 };
-use syncengine_workspace_store::Retention::Stateless;
+use statementproof_workspace_store::Retention::Stateless;
+use strum::IntoEnumIterator;
 
 use crate::state::{State, day, sources};
 

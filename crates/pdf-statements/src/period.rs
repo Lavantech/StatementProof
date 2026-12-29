@@ -1,6 +1,6 @@
-use syncengine_application::{DateOrder, Evidence};
-use syncengine_domain::StatementPeriod;
-use syncengine_statement_text::establish_date_order;
+use statementproof_application::{DateOrder, Evidence};
+use statementproof_domain::StatementPeriod;
+use statementproof_statement_text::establish_date_order;
 
 use crate::labels::{Reading, read_labelled, settle};
 use crate::layout::Page;

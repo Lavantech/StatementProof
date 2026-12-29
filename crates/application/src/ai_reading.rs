@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use syncengine_domain::{ExtractionPlan, Fingerprint};
+use statementproof_domain::{ExtractionPlan, Fingerprint};
 
 use crate::printed_text::Place;
 use crate::{

@@ -1,6 +1,6 @@
 use axum::http::{StatusCode, header};
-use syncengine_local_processor::HomeAddress;
-use syncengine_review_server::ReviewOptions;
+use statementproof_local_processor::HomeAddress;
+use statementproof_review_server::ReviewOptions;
 
 use crate::bank_files::BankFiles;
 use crate::browser::{Browser, PASSWORD};

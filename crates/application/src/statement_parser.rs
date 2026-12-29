@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use syncengine_domain::{Currency, SourceSign, Transaction};
+use statementproof_domain::{Currency, SourceSign, Transaction};
 
 use crate::{StatementField, UnknownColumns};
 

@@ -1,6 +1,6 @@
 use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, OptionalExtension, params};
-use syncengine_application::{ColumnMatch, ColumnMatchStore, StatementField, StoreProblem};
+use statementproof_application::{ColumnMatch, ColumnMatchStore, StatementField, StoreProblem};
 
 use crate::WorkspaceStore;
 use crate::workspace_store::store_problem;

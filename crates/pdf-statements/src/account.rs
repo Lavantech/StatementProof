@@ -1,5 +1,5 @@
-use syncengine_application::Evidence;
-use syncengine_domain::MaskedAccount;
+use statementproof_application::Evidence;
+use statementproof_domain::MaskedAccount;
 
 use crate::labels::{Reading, read_labelled, settle};
 use crate::layout::Page;

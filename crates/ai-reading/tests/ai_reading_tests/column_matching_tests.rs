@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use syncengine_ai_reading::ColumnNameReader;
-use syncengine_application::{AiProblem, ColumnMatch, ColumnMatcher, StatementField as Field};
+use statementproof_ai_reading::ColumnNameReader;
+use statementproof_application::{AiProblem, ColumnMatch, ColumnMatcher, StatementField as Field};
 
 use crate::scripted_model::{Conversation, ScriptedModel};
 

@@ -12,9 +12,9 @@ use std::path::PathBuf;
 
 use bank_files::BankFiles;
 use file_names::file_names;
-use syncengine_local_processor::{AiSetupProblem, Configuration, LocalProcessor, SetupProblem};
-use syncengine_statement_files::WorkspaceProblem;
-use syncengine_workspace_store::OpenProblem;
+use statementproof_local_processor::{AiSetupProblem, Configuration, LocalProcessor, SetupProblem};
+use statementproof_statement_files::WorkspaceProblem;
+use statementproof_workspace_store::OpenProblem;
 
 fn open(text: &str) -> Result<LocalProcessor, SetupProblem> {
     LocalProcessor::open(&Configuration::parse(text).unwrap())
@@ -138,7 +138,7 @@ fn each_problem_names_the_folder_or_the_workspace() {
         ),
         (
             state(OpenProblem::FromANewerVersion),
-            "the database of the workspace home comes from a newer version of SyncEngine",
+            "the database of the workspace home comes from a newer version of StatementProof",
         ),
         (
             state(OpenProblem::Damaged),

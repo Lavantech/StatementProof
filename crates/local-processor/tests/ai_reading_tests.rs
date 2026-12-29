@@ -15,13 +15,13 @@ use std::time::{Duration, Instant};
 
 use bank_files::BankFiles;
 use fake_ollama::{FakeOllama, Mood, with_unknown_names};
-use syncengine_application::StatementField::{
+use statementproof_application::StatementField::{
     Credit, Debit, Description, PostingDate, TransactionDate,
 };
-use syncengine_application::{
+use statementproof_application::{
     ConfirmedColumns, ItemOutcome, MatchedColumn, OwnerDecision, ReviewCause, ReviewItem, SourceSet,
 };
-use syncengine_local_processor::{Configuration, JobState, LocalProcessor, LocalWorkspace};
+use statementproof_local_processor::{Configuration, JobState, LocalProcessor, LocalWorkspace};
 use synthetic_statement::{csv_of, pdf_of};
 
 const LONGEST_JOB: Duration = Duration::from_secs(20);

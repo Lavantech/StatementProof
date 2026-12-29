@@ -1,13 +1,13 @@
 use std::collections::BTreeSet;
 
-use syncengine_application::Finding::{
+use statementproof_application::Finding::{
     BalanceChangeDiffers, CurrencyDiffers, EntryNotInRows, NotFound, RowNotOnStatement, UnreadRow,
 };
-use syncengine_application::{
+use statementproof_application::{
     Evidence, ParsedRow, ParsedStatement, PrintedDates, PrintedText, Reconciliation, RowProblem,
     StatementEntry, StatementEvidence, StatementFact, reconcile,
 };
-use syncengine_domain::{
+use statementproof_domain::{
     AmountOwed, Currency, Date, EntryDates, MaskedAccount, Money, SourceSign, StatementPeriod,
     Transaction,
 };

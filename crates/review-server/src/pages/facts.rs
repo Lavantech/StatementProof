@@ -1,6 +1,6 @@
 use maud::{Html, html};
-use syncengine_application::{ConfirmedStatement, Evidence, StatementEvidence};
-use syncengine_domain::{AmountOwed, Currency};
+use statementproof_application::{ConfirmedStatement, Evidence, StatementEvidence};
+use statementproof_domain::{AmountOwed, Currency};
 
 use super::wording::amount;
 use crate::decision_form::DecisionForm;

@@ -1,6 +1,6 @@
 # Engineering conventions
 
-Development is private until the owner chooses a license. Do not submit external contributions or publish builds yet. [Releasing](docs/release/README.md) lists what is missing.
+The source is public, but the owner has not chosen a license yet. Do not submit external contributions or publish builds yet. [Releasing](docs/release/README.md) lists what is missing.
 
 ## Contribution terms
 
@@ -46,7 +46,7 @@ The Docker setup has its own tests, which `scripts/check.sh` only compiles. They
 
 ```sh
 docker compose build
-cargo test --package syncengine-program --test container_tests -- --ignored --nocapture
+cargo test --package statementproof-program --test container_tests -- --ignored --nocapture
 ```
 
 The [acceptance run](docs/release/README.md#acceptance-run-with-real-statements) reads real statements from a folder outside this checkout. It is opt-in and refuses to run in CI.

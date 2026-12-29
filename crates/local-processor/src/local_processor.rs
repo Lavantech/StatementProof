@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use syncengine_statement_files::{DeclaredFolders, WorkspaceProblem, Workspaces};
-use syncengine_workspace_store::{OpenProblem, WorkspaceStore};
+use statementproof_statement_files::{DeclaredFolders, WorkspaceProblem, Workspaces};
+use statementproof_workspace_store::{OpenProblem, WorkspaceStore};
 
 use crate::shared_store::SharedStore;
 use crate::workspace_ai::WorkspaceAi;
@@ -82,7 +82,9 @@ impl fmt::Display for SetupProblem {
             Self::State { workspace, problem } => {
                 let reason = match problem {
                     OpenProblem::Unavailable => "cannot be opened",
-                    OpenProblem::FromANewerVersion => "comes from a newer version of SyncEngine",
+                    OpenProblem::FromANewerVersion => {
+                        "comes from a newer version of StatementProof"
+                    }
                     OpenProblem::Damaged => "is damaged",
                 };
                 write!(

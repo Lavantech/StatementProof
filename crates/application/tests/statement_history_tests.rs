@@ -4,15 +4,15 @@ mod recorded;
 use std::collections::BTreeSet;
 
 use recorded::{day, key, purchase, recorded, statement};
-use syncengine_application::HistoryComparison::{Conflict, Corrected, New, Unchanged};
-use syncengine_application::HistoryConflict::{
+use statementproof_application::HistoryComparison::{Conflict, Corrected, New, Unchanged};
+use statementproof_application::HistoryConflict::{
     DetailsForgotten, DiffersFromRecorded, OverlapsAnotherStatement,
 };
-use syncengine_application::{
+use statementproof_application::{
     Correction, HistoryComparison, PostedTransaction, StatementKey, StatementRevision,
     VerifiedStatement, compare_with_history,
 };
-use syncengine_domain::{AmountOwed, Currency, MaskedAccount};
+use statementproof_domain::{AmountOwed, Currency, MaskedAccount};
 
 fn march() -> StatementKey {
     key(day(3, 1), day(3, 31))

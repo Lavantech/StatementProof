@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use syncengine_domain::{Currency, Fingerprint};
+use statementproof_domain::{Currency, Fingerprint};
 
 use crate::{ParsedStatement, PrintedPage, StatementEvidence, StoreProblem};
 

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use syncengine_local_processor::{
+use statementproof_local_processor::{
     AiSettings, CloudProvider, Configuration, ConfigurationProblem, ModelSettings,
 };
 

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use syncengine_domain::Fingerprint;
+use statementproof_domain::Fingerprint;
 
 use crate::{Correction, ReviewCause, StatementKey, StoreProblem, VerifiedStatement};
 

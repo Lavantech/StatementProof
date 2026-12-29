@@ -2,8 +2,8 @@ use rmcp::model::{CallToolRequestParams, Tool};
 use rmcp::service::RunningService;
 use rmcp::{RoleClient, ServiceExt};
 use serde_json::{Value, json};
-use syncengine_local_processor::{Configuration, LocalProcessor};
-use syncengine_mcp_server::{ServerStopped, serve_assistant};
+use statementproof_local_processor::{Configuration, LocalProcessor};
+use statementproof_mcp_server::{ServerStopped, serve_assistant};
 use tokio::io::{duplex, split};
 use tokio::task::JoinHandle;
 

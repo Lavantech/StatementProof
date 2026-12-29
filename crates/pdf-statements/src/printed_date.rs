@@ -1,6 +1,6 @@
-use syncengine_application::DateOrder;
-use syncengine_domain::Date;
-use syncengine_statement_text::parse_date;
+use statementproof_application::DateOrder;
+use statementproof_domain::Date;
+use statementproof_statement_text::parse_date;
 
 const MONTHS: [&str; 12] = [
     "january",

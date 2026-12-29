@@ -3,18 +3,18 @@ mod support;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use support::{Purchase, csv_with, march, pdf_between, pdf_with};
-use syncengine_application::{
+use statementproof_application::{
     ConfirmedFacts, Document, DuplicateFile, EvidenceProblem, EvidenceReader, FileListing,
     FileProblem, FormatDetector, MissingFact, ParsedStatement, RefusedFile, RowProblem,
     StatementEvidence, StatementFile, StatementIntake, StatementParser, StatementProblem,
     StatementReaders, StatementSource, TooManyFiles, take_in_statements,
 };
-use syncengine_domain::ExtractionPlan::{self, PdfOnly, Review};
-use syncengine_domain::ReviewReason::{
+use statementproof_domain::ExtractionPlan::{self, PdfOnly, Review};
+use statementproof_domain::ReviewReason::{
     AmbiguousSources, PossibleCsvNotRead, UnreadableSource, UnsupportedFormat,
 };
-use syncengine_domain::{Currency, Fingerprint, SourceFormat};
+use statementproof_domain::{Currency, Fingerprint, SourceFormat};
+use support::{Purchase, csv_with, march, pdf_between, pdf_with};
 
 const CSV_ALONE: ExtractionPlan = ExtractionPlan::Csv {
     has_pdf_evidence: false,
@@ -158,7 +158,7 @@ fn take_in(files: &[(&str, &str)]) -> StatementIntake {
 }
 
 fn plans(intake: &StatementIntake) -> Vec<(Vec<String>, ExtractionPlan)> {
-    let names = |group: &syncengine_application::StatementGroup| {
+    let names = |group: &statementproof_application::StatementGroup| {
         group
             .sources
             .iter()

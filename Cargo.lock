@@ -2534,6 +2534,215 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
+name = "statementproof-ai-reading"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "statementproof-application",
+ "statementproof-domain",
+]
+
+[[package]]
+name = "statementproof-application"
+version = "0.1.0"
+dependencies = [
+ "statementproof-domain",
+ "strum",
+]
+
+[[package]]
+name = "statementproof-csv-statements"
+version = "0.1.0"
+dependencies = [
+ "csv",
+ "statementproof-application",
+ "statementproof-domain",
+ "statementproof-statement-text",
+ "strum",
+]
+
+[[package]]
+name = "statementproof-domain"
+version = "0.1.0"
+dependencies = [
+ "base16ct",
+ "jiff",
+]
+
+[[package]]
+name = "statementproof-language-models"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "statementproof-ai-reading",
+ "statementproof-application",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
+name = "statementproof-local-processor"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "pdf-writer",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "statementproof-ai-reading",
+ "statementproof-application",
+ "statementproof-csv-statements",
+ "statementproof-domain",
+ "statementproof-language-models",
+ "statementproof-ofx-export",
+ "statementproof-pdf-statements",
+ "statementproof-statement-files",
+ "statementproof-workspace-store",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "statementproof-mcp-server"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base16ct",
+ "getrandom 0.4.4",
+ "pdf-writer",
+ "rmcp",
+ "rusqlite",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "statementproof-application",
+ "statementproof-domain",
+ "statementproof-local-processor",
+ "strum",
+ "tempfile",
+ "tokio",
+ "tower",
+]
+
+[[package]]
+name = "statementproof-ofx-export"
+version = "0.1.0"
+dependencies = [
+ "ofx-kit",
+ "quick-xml 0.42.0",
+ "roxmltree",
+ "rust_decimal",
+ "statementproof-application",
+ "statementproof-domain",
+]
+
+[[package]]
+name = "statementproof-pdf-statements"
+version = "0.1.0"
+dependencies = [
+ "jiff",
+ "pdf-writer",
+ "pdf_oxide",
+ "statementproof-application",
+ "statementproof-domain",
+ "statementproof-statement-text",
+]
+
+[[package]]
+name = "statementproof-program"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "clap",
+ "pdf-writer",
+ "rmcp",
+ "rpassword",
+ "serde_json",
+ "statementproof-local-processor",
+ "statementproof-mcp-server",
+ "statementproof-review-server",
+ "tempfile",
+ "tokio",
+ "ureq",
+]
+
+[[package]]
+name = "statementproof-review-server"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "async-trait",
+ "axum",
+ "maud",
+ "pdf-writer",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "statementproof-application",
+ "statementproof-domain",
+ "statementproof-local-processor",
+ "statementproof-statement-text",
+ "strum",
+ "tempfile",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tower-sessions",
+]
+
+[[package]]
+name = "statementproof-statement-files"
+version = "0.1.0"
+dependencies = [
+ "cap-std",
+ "cap-tempfile",
+ "sha2",
+ "statementproof-application",
+ "statementproof-domain",
+ "tempfile",
+]
+
+[[package]]
+name = "statementproof-statement-text"
+version = "0.1.0"
+dependencies = [
+ "rust_decimal",
+ "statementproof-application",
+ "statementproof-domain",
+]
+
+[[package]]
+name = "statementproof-tests"
+version = "0.1.0"
+dependencies = [
+ "pdf-writer",
+ "proptest",
+ "statementproof-application",
+ "statementproof-csv-statements",
+ "statementproof-domain",
+ "statementproof-ofx-export",
+ "statementproof-pdf-statements",
+ "statementproof-statement-files",
+ "statementproof-workspace-store",
+ "tempfile",
+]
+
+[[package]]
+name = "statementproof-workspace-store"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "rusqlite_migration",
+ "statementproof-application",
+ "statementproof-domain",
+ "strum",
+ "tempfile",
+]
+
+[[package]]
 name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2605,215 +2814,6 @@ name = "sync_wrapper"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb"
-
-[[package]]
-name = "syncengine-ai-reading"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "syncengine-application",
- "syncengine-domain",
-]
-
-[[package]]
-name = "syncengine-application"
-version = "0.1.0"
-dependencies = [
- "strum",
- "syncengine-domain",
-]
-
-[[package]]
-name = "syncengine-csv-statements"
-version = "0.1.0"
-dependencies = [
- "csv",
- "strum",
- "syncengine-application",
- "syncengine-domain",
- "syncengine-statement-text",
-]
-
-[[package]]
-name = "syncengine-domain"
-version = "0.1.0"
-dependencies = [
- "base16ct",
- "jiff",
-]
-
-[[package]]
-name = "syncengine-language-models"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "syncengine-ai-reading",
- "syncengine-application",
- "tempfile",
- "ureq",
-]
-
-[[package]]
-name = "syncengine-local-processor"
-version = "0.1.0"
-dependencies = [
- "http",
- "pdf-writer",
- "rusqlite",
- "serde",
- "serde_json",
- "syncengine-ai-reading",
- "syncengine-application",
- "syncengine-csv-statements",
- "syncengine-domain",
- "syncengine-language-models",
- "syncengine-ofx-export",
- "syncengine-pdf-statements",
- "syncengine-statement-files",
- "syncengine-workspace-store",
- "tempfile",
- "toml",
-]
-
-[[package]]
-name = "syncengine-mcp-server"
-version = "0.1.0"
-dependencies = [
- "axum",
- "base16ct",
- "getrandom 0.4.4",
- "pdf-writer",
- "rmcp",
- "rusqlite",
- "schemars",
- "serde",
- "serde_json",
- "sha2",
- "strum",
- "syncengine-application",
- "syncengine-domain",
- "syncengine-local-processor",
- "tempfile",
- "tokio",
- "tower",
-]
-
-[[package]]
-name = "syncengine-ofx-export"
-version = "0.1.0"
-dependencies = [
- "ofx-kit",
- "quick-xml 0.42.0",
- "roxmltree",
- "rust_decimal",
- "syncengine-application",
- "syncengine-domain",
-]
-
-[[package]]
-name = "syncengine-pdf-statements"
-version = "0.1.0"
-dependencies = [
- "jiff",
- "pdf-writer",
- "pdf_oxide",
- "syncengine-application",
- "syncengine-domain",
- "syncengine-statement-text",
-]
-
-[[package]]
-name = "syncengine-program"
-version = "0.1.0"
-dependencies = [
- "axum",
- "clap",
- "pdf-writer",
- "rmcp",
- "rpassword",
- "serde_json",
- "syncengine-local-processor",
- "syncengine-mcp-server",
- "syncengine-review-server",
- "tempfile",
- "tokio",
- "ureq",
-]
-
-[[package]]
-name = "syncengine-review-server"
-version = "0.1.0"
-dependencies = [
- "argon2",
- "async-trait",
- "axum",
- "maud",
- "pdf-writer",
- "rusqlite",
- "serde",
- "serde_json",
- "strum",
- "syncengine-application",
- "syncengine-domain",
- "syncengine-local-processor",
- "syncengine-statement-text",
- "tempfile",
- "tokio",
- "tower",
- "tower-http",
- "tower-sessions",
-]
-
-[[package]]
-name = "syncengine-statement-files"
-version = "0.1.0"
-dependencies = [
- "cap-std",
- "cap-tempfile",
- "sha2",
- "syncengine-application",
- "syncengine-domain",
- "tempfile",
-]
-
-[[package]]
-name = "syncengine-statement-text"
-version = "0.1.0"
-dependencies = [
- "rust_decimal",
- "syncengine-application",
- "syncengine-domain",
-]
-
-[[package]]
-name = "syncengine-tests"
-version = "0.1.0"
-dependencies = [
- "pdf-writer",
- "proptest",
- "syncengine-application",
- "syncengine-csv-statements",
- "syncengine-domain",
- "syncengine-ofx-export",
- "syncengine-pdf-statements",
- "syncengine-statement-files",
- "syncengine-workspace-store",
- "tempfile",
-]
-
-[[package]]
-name = "syncengine-workspace-store"
-version = "0.1.0"
-dependencies = [
- "rusqlite",
- "rusqlite_migration",
- "strum",
- "syncengine-application",
- "syncengine-domain",
- "tempfile",
-]
 
 [[package]]
 name = "synstructure"

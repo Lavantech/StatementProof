@@ -1,4 +1,4 @@
-use syncengine_domain::SourceSign;
+use statementproof_domain::SourceSign;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Direction {

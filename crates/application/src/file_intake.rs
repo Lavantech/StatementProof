@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use syncengine_domain::{ExtractionPlan, Fingerprint, ReviewReason, SourceFormat};
+use statementproof_domain::{ExtractionPlan, Fingerprint, ReviewReason, SourceFormat};
 
 use crate::statement_matching::is_most;
 use crate::{

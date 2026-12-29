@@ -1,6 +1,6 @@
 use std::fmt;
 
-use syncengine_domain::{
+use statementproof_domain::{
     AmountOwed, Currency, Date, MaskedAccount, Money, StatementPeriod, Transaction,
 };
 

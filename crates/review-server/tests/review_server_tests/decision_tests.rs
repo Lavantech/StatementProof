@@ -72,7 +72,7 @@ async fn a_csv_without_a_pdf_is_recorded_after_the_owner_copies_the_values() {
     let mut waiting = Waiting::new(&files).await;
     let page = waiting.open().await;
     assert!(page.has("There is no PDF to check this CSV."));
-    assert!(page.has("SyncEngine records nothing from these files until this is resolved."));
+    assert!(page.has("StatementProof records nothing from these files until this is resolved."));
 
     let saved = waiting.save(&format!("revision=1&{RIGHT_VALUES}")).await;
 
@@ -278,7 +278,7 @@ async fn equal_balances_ask_the_owner_to_confirm_the_direction() {
     let page = waiting.refuse(&format!("revision=2&{values}")).await;
 
     assert!(page.has("The amounts are the right way round"));
-    assert!(page.has("How SyncEngine reads the amounts"));
+    assert!(page.has("How StatementProof reads the amounts"));
     let shop = "<td>SYNTHETIC SHOP</td><td>You owe more</td><td class=\"amount\">-4.25</td>";
     assert!(page.has(shop));
     assert!(page.has("name=\"confirm-direction\"") && !page.has("checked"));

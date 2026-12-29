@@ -1,12 +1,12 @@
 mod support;
 
-use support::statement_pdf;
-use syncengine_application::{
+use statementproof_application::{
     DateOrder, Direction, EvidenceReader, PrintedPage, ProposalReader, ProposedTransaction,
     RowProblem, StatementEvidence,
 };
-use syncengine_domain::{Currency, Date, Transaction};
-use syncengine_pdf_statements::PdfStatementReader;
+use statementproof_domain::{Currency, Date, Transaction};
+use statementproof_pdf_statements::PdfStatementReader;
+use support::statement_pdf;
 
 const TITLE: &str = "Your credit limit is unchanged";
 const SUMMARY: &str = "\

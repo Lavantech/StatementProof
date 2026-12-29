@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::json;
-use syncengine_ai_reading::{LanguageModel, Question};
-use syncengine_application::AiProblem;
+use statementproof_ai_reading::{LanguageModel, Question};
+use statementproof_application::AiProblem;
 
 use crate::connection::Connection;
 use crate::local_address::is_local;

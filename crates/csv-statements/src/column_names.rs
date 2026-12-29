@@ -1,5 +1,5 @@
-use syncengine_application::{MatchedColumn, StatementField};
-use syncengine_domain::Currency;
+use statementproof_application::{MatchedColumn, StatementField};
+use statementproof_domain::Currency;
 
 const TRANSACTION_ID: &[&str] = &[
     "transaction id",

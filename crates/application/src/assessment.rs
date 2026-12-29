@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use syncengine_domain::{ExtractionPlan, Fingerprint};
+use statementproof_domain::{ExtractionPlan, Fingerprint};
 
 use crate::ai_reading::proposals_of_every_page;
 use crate::column_matching::suggest_match;

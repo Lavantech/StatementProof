@@ -4,11 +4,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use axum::Router;
-use syncengine_local_processor::HomeAddress;
-use syncengine_mcp_server::{
+use statementproof_local_processor::HomeAddress;
+use statementproof_mcp_server::{
     ASSISTANT_PATH, AssistantKey, ServerStopped, assistant_router, serve_assistant,
 };
-use syncengine_review_server::{OwnerPassword, ReviewOptions, review_router};
+use statementproof_review_server::{OwnerPassword, ReviewOptions, review_router};
 use tokio::net::TcpListener;
 use tokio::signal::ctrl_c;
 use tokio::signal::unix::{SignalKind, signal};
@@ -32,7 +32,7 @@ pub(crate) async fn serve_review(config: &Path) -> Result<(), String> {
     let router = review_router(processor, password, ReviewOptions::default());
     let listener = listen((Ipv4Addr::LOCALHOST, review.port).into(), "[review]").await?;
     let address = listener.local_addr().map_err(describe)?;
-    eprintln!("syncengine: the review page is open at http://{address}. Press Ctrl+C to stop.");
+    eprintln!("statementproof: the review page is open at http://{address}. Press Ctrl+C to stop.");
     serve(listener, router).await
 }
 
@@ -59,7 +59,7 @@ pub(crate) async fn serve_home(config: &Path) -> Result<(), String> {
         .as_ref()
         .map_or_else(|| format!("http://localhost:{port}"), HomeAddress::url);
     eprintln!(
-        "syncengine: the review page is open at {url} and an assistant can connect to \
+        "statementproof: the review page is open at {url} and an assistant can connect to \
         {url}{ASSISTANT_PATH}."
     );
     serve(listener, router).await

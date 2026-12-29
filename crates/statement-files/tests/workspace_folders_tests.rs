@@ -7,11 +7,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use syncengine_application::{
+use statementproof_application::{
     FileListing, FileProblem, RefusedFile, StatementFile, StatementSource, TooManyFiles,
 };
-use syncengine_domain::Fingerprint;
-use syncengine_statement_files::{DeclaredFolders, WorkspaceFolders, Workspaces};
+use statementproof_domain::Fingerprint;
+use statementproof_statement_files::{DeclaredFolders, WorkspaceFolders, Workspaces};
 use tempfile::TempDir;
 
 const SHA256_OF_ABC: [u8; 32] = [

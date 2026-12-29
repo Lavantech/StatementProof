@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
-use syncengine_application::AiProblem::{self, AnswerUnusable, Refused, Unavailable};
-use syncengine_language_models::{NotALocalModel, OllamaModel};
+use statementproof_application::AiProblem::{self, AnswerUnusable, Refused, Unavailable};
+use statementproof_language_models::{NotALocalModel, OllamaModel};
 
 use crate::fake_server::{FakeServer, Reply};
 use crate::question::{ask, schema};

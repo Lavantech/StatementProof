@@ -4,8 +4,8 @@ use std::path::Path;
 use proptest::prelude::{Strategy, any, prop_assert, prop_assert_eq, prop_assume};
 use proptest::proptest;
 use proptest::sample::{Index, subsequence};
-use syncengine_application::ExportScope::{Everything, NewAndCorrected};
-use syncengine_application::{ItemOutcome, OwnerDecisions, left_out};
+use statementproof_application::ExportScope::{Everything, NewAndCorrected};
+use statementproof_application::{ItemOutcome, OwnerDecisions, left_out};
 
 use crate::made_up_statement::{
     Exported, MadeUpStatement, Row, csv_of, exported_in, same_statements_every_time, statement,

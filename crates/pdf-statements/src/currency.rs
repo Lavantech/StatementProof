@@ -1,4 +1,4 @@
-use syncengine_domain::Currency;
+use statementproof_domain::Currency;
 
 use crate::labels::Reading;
 use crate::layout::Page;

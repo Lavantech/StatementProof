@@ -1,4 +1,4 @@
-use syncengine_domain::{AmountOwed, Currency, Date, MaskedAccount, Money, StatementPeriod};
+use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, Money, StatementPeriod};
 
 fn date(month: i8, day: i8) -> Date {
     Date::new(2026, month, day).unwrap()

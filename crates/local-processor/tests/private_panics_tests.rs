@@ -1,9 +1,9 @@
 use std::env;
 use std::process::{Command, Stdio};
 
-use syncengine_local_processor::hide_panic_messages;
+use statementproof_local_processor::hide_panic_messages;
 
-const INNER_RUN: &str = "SYNCENGINE_TEST_PANIC";
+const INNER_RUN: &str = "STATEMENTPROOF_TEST_PANIC";
 
 fn inner_run() -> Command {
     let mut command = Command::new(env::current_exe().unwrap());

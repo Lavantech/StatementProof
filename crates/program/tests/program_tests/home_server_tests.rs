@@ -3,8 +3,8 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
 
 use serde_json::json;
-use syncengine_mcp_server::make_assistant_key;
-use syncengine_review_server::choose_password;
+use statementproof_mcp_server::make_assistant_key;
+use statementproof_review_server::choose_password;
 
 use crate::bank_files::BankFiles;
 use crate::file_names::file_names;
@@ -31,7 +31,7 @@ fn set_password(configured: &Configured) {
 fn start(configured: &Configured) -> (Child, String) {
     let mut program = Command::new(PROGRAM)
         .arg("serve")
-        .env("SYNCENGINE_CONFIG", &configured.path)
+        .env("STATEMENTPROOF_CONFIG", &configured.path)
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
@@ -117,7 +117,7 @@ fn the_server_answers_to_its_encrypted_address() {
 
     assert_eq!(
         announced,
-        "syncengine: the review page is open at https://nas.example.com \
+        "statementproof: the review page is open at https://nas.example.com \
         and an assistant can connect to https://nas.example.com/mcp.\n"
     );
     for (host, page, tools) in [
@@ -138,18 +138,18 @@ fn the_server_needs_its_settings_a_password_and_a_key() {
     for command in ["serve", "assistant-key"] {
         assert_eq!(
             start_problem(command, &without_settings.path),
-            "syncengine: the configuration has no [server] table with an assistant_key_file\n"
+            "statementproof: the configuration has no [server] table with an assistant_key_file\n"
         );
     }
 
     let configured = home_server("");
     assert_eq!(
         start_problem("serve", &configured.path),
-        "syncengine: choose a password first with: syncengine password\n"
+        "statementproof: choose a password first with: statementproof password\n"
     );
     set_password(&configured);
     assert_eq!(
         start_problem("serve", &configured.path),
-        "syncengine: make a key first with: syncengine assistant-key\n"
+        "statementproof: make a key first with: statementproof assistant-key\n"
     );
 }

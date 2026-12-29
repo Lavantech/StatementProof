@@ -4,7 +4,7 @@ use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
 
-use syncengine_application::{
+use statementproof_application::{
     CategoryStore, ConfirmedFacts, DecisionProblem, DecisionStore, ExportScope, ExportTools, Job,
     JobId, JobProblem, JobStore, LeftOut, OwnerDecision, RecordedStatement, SourceSet,
     StatementExport, StatementHistory, StatementIntake, StatementReaders, StatementReview,
@@ -12,11 +12,11 @@ use syncengine_application::{
     export_statements, left_out, review_statements, run_job, start_job, take_back_csv_answers,
     take_in_statements,
 };
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_domain::{Category, Fingerprint};
-use syncengine_ofx_export::{OfxReader, OfxWriter};
-use syncengine_pdf_statements::PdfStatementReader;
-use syncengine_statement_files::Workspace;
+use statementproof_csv_statements::CsvStatementReader;
+use statementproof_domain::{Category, Fingerprint};
+use statementproof_ofx_export::{OfxReader, OfxWriter};
+use statementproof_pdf_statements::PdfStatementReader;
+use statementproof_statement_files::Workspace;
 
 use crate::WorkspacePolicy;
 use crate::shared_store::SharedStore;
@@ -274,7 +274,7 @@ impl LocalWorkspace {
                 reported.get_or_init(|| JobFailure::from(problem));
                 drop(writeln!(
                     io::stderr(),
-                    "syncengine: a job stopped: {problem:?}"
+                    "statementproof: a job stopped: {problem:?}"
                 ));
             }
         });

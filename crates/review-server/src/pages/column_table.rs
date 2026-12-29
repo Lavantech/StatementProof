@@ -1,6 +1,6 @@
 use maud::{Html, html};
+use statementproof_application::{NeededColumn, ReviewItem, StatementField, UnknownColumns};
 use strum::IntoEnumIterator;
-use syncengine_application::{NeededColumn, ReviewItem, StatementField, UnknownColumns};
 
 use crate::decision_form::{DecisionForm, NOT_USED, column_input};
 
@@ -25,7 +25,7 @@ pub(super) fn column_table(
         });
     html! {
         h2 { "Columns of the CSV" }
-        p { "SyncEngine does not know which column holds " (missing.join(", ")) "." }
+        p { "StatementProof does not know which column holds " (missing.join(", ")) "." }
         p {
             "A choice that is already made is only a suggestion. \
             Compare each one with the example from the first row."
@@ -48,7 +48,7 @@ pub(super) fn column_table(
 fn field_choice(position: usize, name: &str, chosen: &str) -> Html {
     html! {
         select name=(column_input(position)) aria-label={ "What " (name) " holds" } {
-            option value=(NOT_USED) selected[chosen == NOT_USED] { "Nothing SyncEngine needs" }
+            option value=(NOT_USED) selected[chosen == NOT_USED] { "Nothing StatementProof needs" }
             @for field in StatementField::iter() {
                 option value=(field.code()) selected[chosen == field.code()] { (name_field(field)) }
             }

@@ -1,25 +1,25 @@
 # MCP server
 
-SyncEngine runs on your computer and answers an AI assistant through the [Model Context Protocol](https://modelcontextprotocol.io/). The assistant starts it and talks to it over standard input and output. It opens no network port. To reach it from other devices, set up a [home server](../homelab/README.md) instead. It calls no other service unless you choose an [AI model](../ai/README.md) for PDFs without a CSV.
+StatementProof runs on your computer and answers an AI assistant through the [Model Context Protocol](https://modelcontextprotocol.io/). The assistant starts it and talks to it over standard input and output. It opens no network port. To reach it from other devices, set up a [home server](../homelab/README.md) instead. It calls no other service unless you choose an [AI model](../ai/README.md) for PDFs without a CSV.
 
 You can ask your assistant, for example, "process my new statements and export them". The assistant can start the work, follow its progress and write OFX files into your outbox. It cannot see a transaction, and it cannot approve or change one.
 
 ## Set it up
 
-1. Build the program from the repository root. The result is `target/release/syncengine`.
+1. Build the program from the repository root. The result is `target/release/statementproof`.
 
    ```sh
-   cargo build --release --locked --package syncengine-program
+   cargo build --release --locked --package statementproof-program
    ```
 
-2. Create one folder for your statements, one for exports and one for SyncEngine's own state. None of them may contain another. Keep all of them outside any folder your assistant can read.
+2. Create one folder for your statements, one for exports and one for StatementProof's own state. None of them may contain another. Keep all of them outside any folder your assistant can read.
 3. Write a configuration file, also outside those folders. Use full paths.
 
    ```toml
    [workspaces.personal]
    statements = ["/Users/you/Private/statements"]
    outbox = "/Users/you/Private/exports"
-   state = "/Users/you/Private/syncengine-state"
+   state = "/Users/you/Private/statementproof-state"
    ```
 
 4. Add the program to your assistant's MCP settings. Most assistants use this form.
@@ -27,9 +27,9 @@ You can ask your assistant, for example, "process my new statements and export t
    ```json
    {
      "mcpServers": {
-       "syncengine": {
-         "command": "/full/path/to/syncengine",
-         "args": ["mcp", "--config", "/full/path/to/syncengine.toml"]
+       "statementproof": {
+         "command": "/full/path/to/statementproof",
+         "args": ["mcp", "--config", "/full/path/to/statementproof.toml"]
        }
      }
    }
@@ -43,7 +43,7 @@ Each workspace has its own table. A name uses `a` to `z`, `0` to `9`, `-` and `_
 
 | Setting | Meaning |
 | --- | --- |
-| `statements` | Folders with your CSV and PDF files. SyncEngine only reads them. |
+| `statements` | Folders with your CSV and PDF files. StatementProof only reads them. |
 | `outbox` | Folder for OFX files |
 | `state` | Folder for the database |
 | `retention` | `"persistent"`, the default, `"stateless"`, or `{ hybrid = { days_after_export = 30 } }`. See [storage and trust](../architecture/README.md#storage-and-trust). |
@@ -57,7 +57,7 @@ The [review page](../review/README.md#set-it-up) has its own table, `review`. Th
 
 Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number, a file name, a folder or a transaction date.
 
-An assistant that can read files on your computer could open your statements, exports or database directly. SyncEngine cannot prevent that. Keep the folders outside its reach.
+An assistant that can read files on your computer could open your statements, exports or database directly. StatementProof cannot prevent that. Keep the folders outside its reach.
 
 ### `list_statements`
 
@@ -71,7 +71,7 @@ Counts the files of every workspace and lists its recorded statements. It takes 
 | `needs_review` | Groups of files that cannot be paired or read |
 | `exact_copies` | Files left out because another file has the same content |
 | `refused` | Files that could not be opened, for example because they are too large |
-| `other` | Files in formats SyncEngine does not read |
+| `other` | Files in formats StatementProof does not read |
 | `recorded_statements` | One entry per recorded statement, with the fields below |
 | `first_day`, `last_day` | Statement period |
 | `transactions` | Number of transactions, or null once their details were forgotten |
@@ -118,7 +118,7 @@ Input: the same as `get_status`.
 | `item` | Position of the statement in the job, from 1 |
 | `causes` | Reason codes, explained under [review causes](../domain/README.md#review-causes) |
 | `rows_left_out` | Number of CSV rows that no statement covers now. The review page lists the files. |
-| `files_not_opened` | Number of files SyncEngine cannot open. The review page names them. |
+| `files_not_opened` | Number of files StatementProof cannot open. The review page names them. |
 
 ### `export_ofx`
 
@@ -153,9 +153,9 @@ A call that cannot be answered returns one field, `error`.
 | `unknown_job` | This workspace has no job with that ID |
 | `too_many_files` | The statement folders hold more than 10,000 files and folders |
 | `state_unavailable` | The database could not be read or written. The disk may be full. |
-| `state_damaged` | The database holds something SyncEngine cannot understand |
+| `state_damaged` | The database holds something StatementProof cannot understand |
 | `state_changed_meanwhile` | Another program changed the database at the same time. Try again. |
-| `internal` | A fault in SyncEngine |
+| `internal` | A fault in StatementProof |
 
 A call with an unknown input or value is refused with a short text instead.
 

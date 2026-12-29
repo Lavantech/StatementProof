@@ -1,4 +1,4 @@
-use syncengine_application::{Candidate, Evidence};
+use statementproof_application::{Candidate, Evidence};
 
 #[test]
 fn debug_output_names_the_page_and_never_the_value() {

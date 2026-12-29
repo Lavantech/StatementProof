@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use axum::http::{StatusCode, header};
-use syncengine_review_server::ReviewOptions;
+use statementproof_review_server::ReviewOptions;
 use tokio::runtime::Runtime;
 
 use crate::bank_files::BankFiles;
@@ -121,7 +121,7 @@ async fn an_invented_session_is_not_signed_in() {
     let files = one_month();
     let mut browser = Browser::new(&files, "");
 
-    browser.cookie = Some("syncengine_review=AAAAAAAAAAAAAAAAAAAAAA".to_owned());
+    browser.cookie = Some("statementproof_review=AAAAAAAAAAAAAAAAAAAAAA".to_owned());
 
     assert_eq!(browser.get("/").await.goes_to(), "/sign-in");
 }
@@ -132,7 +132,7 @@ async fn an_invented_session_is_never_stored() {
     let mut browser = Browser::new(&files, "");
 
     for path in ["/sign-in", "/style.css", "/nothing"] {
-        browser.cookie = Some("syncengine_review=AAAAAAAAAAAAAAAAAAAAAA".to_owned());
+        browser.cookie = Some("statementproof_review=AAAAAAAAAAAAAAAAAAAAAA".to_owned());
         let page = browser.get(path).await;
         assert!(!page.headers.contains_key(header::SET_COOKIE), "{path}");
     }

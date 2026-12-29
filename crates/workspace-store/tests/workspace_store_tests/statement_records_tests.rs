@@ -5,11 +5,11 @@ use std::os::unix::fs::PermissionsExt;
 use crate::correction::correction;
 use crate::exports::{export, not_exported};
 use crate::state::{State, cafe, day, finish, key, record, refund, sources, statement};
-use syncengine_application::{
+use statementproof_application::{
     ItemResult, JobStore, PostedTransaction, RecordedDetails, RecordedStatement, SourceSet,
     StatementHistory, StatementRevision, StoreProblem, VerifiedStatement,
 };
-use syncengine_domain::{Currency, MaskedAccount, Money};
+use statementproof_domain::{Currency, MaskedAccount, Money};
 
 fn march() -> VerifiedStatement {
     statement(key("1234", 3), vec![cafe(), refund()])

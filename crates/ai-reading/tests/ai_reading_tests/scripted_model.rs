@@ -1,8 +1,8 @@
 use std::sync::Mutex;
 
 use serde_json::Value;
-use syncengine_ai_reading::{LanguageModel, Question};
-use syncengine_application::AiProblem;
+use statementproof_ai_reading::{LanguageModel, Question};
+use statementproof_application::AiProblem;
 
 #[derive(Clone, Default)]
 pub(crate) struct Conversation {

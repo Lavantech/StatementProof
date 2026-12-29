@@ -1,6 +1,6 @@
 use std::mem;
 
-use syncengine_domain::StatementPeriod;
+use statementproof_domain::StatementPeriod;
 
 use crate::entry_matching::{Row, count_shared_entries, readable_rows};
 use crate::statement_coverage::Coverage;

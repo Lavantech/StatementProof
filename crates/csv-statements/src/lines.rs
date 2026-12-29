@@ -1,5 +1,5 @@
 use csv::{ReaderBuilder, StringRecord};
-use syncengine_application::RowProblem;
+use statementproof_application::RowProblem;
 
 pub(crate) const DELIMITERS: [u8; 3] = *b",;\t";
 const MAX_COLUMNS: usize = 200;

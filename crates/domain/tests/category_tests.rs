@@ -1,4 +1,4 @@
-use syncengine_domain::Category;
+use statementproof_domain::Category;
 
 #[test]
 fn a_category_keeps_its_name_without_the_space_around_it() {

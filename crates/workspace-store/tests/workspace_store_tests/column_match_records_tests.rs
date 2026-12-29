@@ -1,6 +1,6 @@
-use syncengine_application::StatementField::{Amount, Description, PostingDate};
-use syncengine_application::{ColumnMatchStore, StoreProblem};
-use syncengine_workspace_store::Retention::Stateless;
+use statementproof_application::StatementField::{Amount, Description, PostingDate};
+use statementproof_application::{ColumnMatchStore, StoreProblem};
+use statementproof_workspace_store::Retention::Stateless;
 
 use crate::state::State;
 

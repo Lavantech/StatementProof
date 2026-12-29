@@ -8,14 +8,14 @@ use std::collections::BTreeSet;
 
 use in_memory_store::InMemoryStore;
 use recorded::{day, key, purchase, recorded, statement};
-use syncengine_application::ExportScope::{Everything, NewAndCorrected};
-use syncengine_application::{
+use statementproof_application::ExportScope::{Everything, NewAndCorrected};
+use statementproof_application::{
     ExportProblem, ExportReader, ExportScope, ExportTools, ExportWriter, ExportedFile,
     ExportedStatement, ExportedTransaction, Outbox, OutboxProblem, PostedTransaction,
     PublishedFile, RecordedStatement, StatementExport, StatementKey, UnreadableExport,
     VerifiedExport, export_statements,
 };
-use syncengine_domain::Fingerprint;
+use statementproof_domain::Fingerprint;
 
 struct CountingWriter;
 

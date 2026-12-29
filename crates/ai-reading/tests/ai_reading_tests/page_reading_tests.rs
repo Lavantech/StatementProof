@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use syncengine_ai_reading::{Disclosure, PageReader};
-use syncengine_application::{
+use statementproof_ai_reading::{Disclosure, PageReader};
+use statementproof_application::{
     AiProblem, Direction, PrintedPage, ProposedTransaction, TransactionProposer,
 };
 

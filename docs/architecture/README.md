@@ -1,37 +1,37 @@
 # Architecture
 
-SyncEngine is a private Rust Cargo workspace. The first supported workflow will convert local credit card statements from any bank to verified OFX through MCP. Browser acquisition is a separate future package. Users will be able to use the processor without it.
+StatementProof is a Rust Cargo workspace. The first supported workflow will convert local credit card statements from any bank to verified OFX through MCP. Getting statements from the website of a bank will be another project with its own repository. It only has to put files into a folder that StatementProof reads, and StatementProof works without it.
 
 ## What runs today
 
 ```text
-syncengine-program (the command syncengine)
-    ├── syncengine-mcp-server (serve_assistant, assistant_router, AssistantKey)
+statementproof-program (the command statementproof)
+    ├── statementproof-mcp-server (serve_assistant, assistant_router, AssistantKey)
     │     └── depends on local-processor
-    └── syncengine-review-server (review_router, OwnerPassword, choose_password)
+    └── statementproof-review-server (review_router, OwnerPassword, choose_password)
           └── depends on local-processor
 
-syncengine-local-processor (Configuration, LocalProcessor, LocalWorkspace)
+statementproof-local-processor (Configuration, LocalProcessor, LocalWorkspace)
     └── puts together every crate below
 
 tests/ (contract tests across crates)
-    ├── syncengine-csv-statements (CsvStatementReader)
+    ├── statementproof-csv-statements (CsvStatementReader)
     │     └── depends on statement-text, application and domain
-    ├── syncengine-pdf-statements (PdfStatementReader)
+    ├── statementproof-pdf-statements (PdfStatementReader)
     │     └── depends on statement-text, application and domain
-    ├── syncengine-statement-files (Workspaces, WorkspaceFolders, OutboxFolder)
+    ├── statementproof-statement-files (Workspaces, WorkspaceFolders, OutboxFolder)
     │     └── depends on application and domain
-    ├── syncengine-ofx-export (OfxWriter, OfxReader)
+    ├── statementproof-ofx-export (OfxWriter, OfxReader)
     │     └── depends on application and domain
-    ├── syncengine-workspace-store (WorkspaceStore, Retention)
+    ├── statementproof-workspace-store (WorkspaceStore, Retention)
     │     └── depends on application and domain
-    ├── syncengine-language-models (OllamaModel, OpenAiModel, AnthropicModel, ApiKey)
+    ├── statementproof-language-models (OllamaModel, OpenAiModel, AnthropicModel, ApiKey)
     │     └── depends on ai-reading and application
-    ├── syncengine-ai-reading (LanguageModel, Question, PageReader, ColumnNameReader, Disclosure)
+    ├── statementproof-ai-reading (LanguageModel, Question, PageReader, ColumnNameReader, Disclosure)
     │     └── depends on application and domain
-    ├── syncengine-statement-text (parse_cents, parse_date, establish_date_order)
+    ├── statementproof-statement-text (parse_cents, parse_date, establish_date_order)
     │     └── depends on application and domain
-    ├── syncengine-application (StatementSource, FormatDetector, StatementParser,
+    ├── statementproof-application (StatementSource, FormatDetector, StatementParser,
     │   EvidenceReader, ExportWriter, ExportReader, Outbox, StatementHistory,
     │   JobStore, DecisionStore, CategoryStore, TransactionProposer, ProposalReader,
     │   ProposalStore, ColumnMatcher, ColumnMatchStore, take_in_statements, match_statements, plan_extraction, reconcile,
@@ -39,16 +39,16 @@ tests/ (contract tests across crates)
     │   review_statements, discard_wrong_reading, decide, take_back_csv_answers,
     │   export_statements)
     │     └── depends on domain
-    └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason, Money,
+    └── statementproof-domain (SourceFormat, ExtractionPlan, ReviewReason, Money,
         Currency, Date, EntryDates, Transaction, StatementPeriod, MaskedAccount,
         AmountOwed, Fingerprint, Category)
 ```
 
-Production behavior today is an MCP server over standard input and output, a local review page behind a password, both of them together on a home server in Docker, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, checked decisions of the owner, unknown CSV columns matched by the owner, PDFs read by an AI model the owner chose, and the export of recorded statements as OFX. `syncengine-language-models` is the only crate that opens a connection to another service. The readers and the OFX writer work on bytes. `syncengine-statement-files` opens and writes files, and `syncengine-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is an MCP server over standard input and output, a local review page behind a password, both of them together on a home server in Docker, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, checked decisions of the owner, unknown CSV columns matched by the owner, PDFs read by an AI model the owner chose, and the export of recorded statements as OFX. `statementproof-language-models` is the only crate that opens a connection to another service. The readers and the OFX writer work on bytes. `statementproof-statement-files` opens and writes files, and `statementproof-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 
-Use a modular monolith with application-owned ports. Dependencies point inward. The domain has no dependencies on adapters, I/O, databases or AI. The application coordinates work and owns narrow interfaces. Infrastructure implements those interfaces. `syncengine-local-processor` is the composition root. It constructs the adapters and takes the policy from the configuration file.
+Use a modular monolith with application-owned ports. Dependencies point inward. The domain has no dependencies on adapters, I/O, databases or AI. The application coordinates work and owns narrow interfaces. Infrastructure implements those interfaces. `statementproof-local-processor` is the composition root. It constructs the adapters and takes the policy from the configuration file.
 
 ```mermaid
 flowchart TD
@@ -85,7 +85,7 @@ One owner can keep separate personal and business workspaces. Each has its own d
 
 Old details are forgotten when the store is opened and when a job starts. The days count from the first export of each transaction, so exporting everything again postpones nothing. Switching from Persistent to Hybrid forgets right away what is already old enough, and that cannot be undone. Switching back keeps new details from then on.
 
-A job lists its statements when it starts and processes them in that order. Each result is saved in the same database transaction as the mark that the statement is finished, so an interruption leaves both or neither. The job continues at its first unfinished statement and skips none. A statement whose files changed in the meantime goes to review as `sources_changed`, and the next job picks up the new files. When an AI model cannot be reached, its PDFs wait and the other statements continue. The next job starts at the first page that was not read. SyncEngine never switches to another model by itself.
+A job lists its statements when it starts and processes them in that order. Each result is saved in the same database transaction as the mark that the statement is finished, so an interruption leaves both or neither. The job continues at its first unfinished statement and skips none. A statement whose files changed in the meantime goes to review as `sources_changed`, and the next job picks up the new files. When an AI model cannot be reached, its PDFs wait and the other statements continue. The next job starts at the first page that was not read. StatementProof never switches to another model by itself.
 
 A job runs on a background thread, and the assistant asks for its status. When the assistant disconnects, the program stops and the job is interrupted. The next `process_statements` continues it. In a stateless workspace the job is lost, and its statements are processed again.
 

@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
 
 use csv::StringRecord;
-use syncengine_application::{
+use statementproof_application::{
     ConfirmedFacts, DateOrder, FormatDetector, MissingFact, ParsedRow, ParsedStatement, RowProblem,
     StatementParser, StatementProblem,
 };
-use syncengine_domain::{Currency, EntryDates, Money, SourceFormat, SourceSign, Transaction};
-use syncengine_statement_text::{establish_date_order, parse_cents, parse_date};
+use statementproof_domain::{Currency, EntryDates, Money, SourceFormat, SourceSign, Transaction};
+use statementproof_statement_text::{establish_date_order, parse_cents, parse_date};
 
 use crate::columns::{AmountColumns, Columns, CurrencySource, DateColumns};
 use crate::layout::{Layout, find_layout, is_recognized};

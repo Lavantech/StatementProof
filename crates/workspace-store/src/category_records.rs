@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use rusqlite::types::FromSqlError;
 use rusqlite::{OptionalExtension, Transaction, params};
-use syncengine_application::{CategoryStore, StatementRevision, StoreProblem};
-use syncengine_domain::Category;
+use statementproof_application::{CategoryStore, StatementRevision, StoreProblem};
+use statementproof_domain::Category;
 
 use crate::WorkspaceStore;
 use crate::statement_records::find_statement;

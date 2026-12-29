@@ -1,14 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use syncengine_application::{
+use statementproof_application::{
     CategoryStore, ColumnMatch, ColumnMatchStore, DecisionStore, ItemResult, Job, JobId, JobStore,
     OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction,
     PublishedFile, RecordedStatement, SourceSet, StatementHistory, StatementKey, StatementRevision,
     StoreProblem,
 };
-use syncengine_domain::{Category, Currency, Fingerprint, MaskedAccount};
-use syncengine_workspace_store::WorkspaceStore;
+use statementproof_domain::{Category, Currency, Fingerprint, MaskedAccount};
+use statementproof_workspace_store::WorkspaceStore;
 
 #[derive(Debug, Clone)]
 pub(crate) struct SharedStore {

@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
-use syncengine_local_processor::{Configuration, LocalProcessor};
-use syncengine_review_server::{OwnerPassword, ReviewOptions, choose_password, review_router};
+use statementproof_local_processor::{Configuration, LocalProcessor};
+use statementproof_review_server::{OwnerPassword, ReviewOptions, choose_password, review_router};
 use tower::ServiceExt;
 
 use crate::bank_files::BankFiles;
@@ -40,7 +40,7 @@ pub(crate) struct Page {
 pub(crate) fn choose(
     file: &Path,
     typed: &[&str],
-) -> Result<(), syncengine_review_server::PasswordProblem> {
+) -> Result<(), statementproof_review_server::PasswordProblem> {
     let mut typed = typed.iter();
     choose_password(file, |_| {
         typed

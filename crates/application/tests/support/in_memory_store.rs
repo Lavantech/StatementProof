@@ -1,12 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use syncengine_application::{
+use statementproof_application::{
     ColumnMatch, ColumnMatchStore, DecisionStore, ItemOutcome, ItemResult, Job, JobId, JobItem,
     JobStore, OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction,
     PublishedFile, RecordedDetails, RecordedStatement, SourceSet, StatementHistory, StatementKey,
     StatementRevision, StoreProblem, VerifiedStatement,
 };
-use syncengine_domain::{Currency, Fingerprint, MaskedAccount};
+use statementproof_domain::{Currency, Fingerprint, MaskedAccount};
 
 pub(crate) const JOB: &str = "0123456789abcdef0123456789abcdef";
 

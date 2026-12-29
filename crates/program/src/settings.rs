@@ -1,7 +1,9 @@
 use std::fmt::Display;
 use std::path::Path;
 
-use syncengine_local_processor::{Configuration, LocalProcessor, ReviewSettings, ServerSettings};
+use statementproof_local_processor::{
+    Configuration, LocalProcessor, ReviewSettings, ServerSettings,
+};
 
 pub(crate) fn read_configuration(config: &Path) -> Result<Configuration, String> {
     Configuration::read(config).map_err(describe)

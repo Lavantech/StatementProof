@@ -2,7 +2,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
 
-use syncengine_review_server::choose_password;
+use statementproof_review_server::choose_password;
 
 use crate::bank_files::BankFiles;
 use crate::program::{Configured, PROGRAM, start_problem};
@@ -67,13 +67,13 @@ fn the_review_page_needs_its_settings_and_a_password() {
     for command in ["review", "password"] {
         assert_eq!(
             start_problem(command, &without_settings.path),
-            "syncengine: the configuration has no [review] table with a password_file\n"
+            "statementproof: the configuration has no [review] table with a password_file\n"
         );
     }
 
     assert_eq!(
         start_problem("review", &configured(0).path),
-        "syncengine: choose a password first with: syncengine password\n"
+        "statementproof: choose a password first with: statementproof password\n"
     );
 }
 
@@ -84,6 +84,6 @@ fn a_port_that_is_in_use_is_named() {
 
     assert_eq!(
         start_problem("review", &with_password(port).path),
-        format!("syncengine: port {port} is in use. Set another one under [review]\n")
+        format!("statementproof: port {port} is in use. Set another one under [review]\n")
     );
 }

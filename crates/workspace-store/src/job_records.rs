@@ -2,11 +2,11 @@ use std::collections::BTreeSet;
 
 use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use syncengine_application::{
+use statementproof_application::{
     ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, ReviewCause, SourceSet, StatementKey,
     StoreProblem,
 };
-use syncengine_domain::{Date, Fingerprint, StatementPeriod};
+use statementproof_domain::{Date, Fingerprint, StatementPeriod};
 
 use crate::WorkspaceStore;
 use crate::statement_records::{find_statement, insert_correction, insert_statement};

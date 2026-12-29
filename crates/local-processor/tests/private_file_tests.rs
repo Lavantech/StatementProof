@@ -2,7 +2,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use syncengine_local_processor::write_private_file;
+use statementproof_local_processor::write_private_file;
 
 #[test]
 fn only_the_owner_can_read_a_private_file() {

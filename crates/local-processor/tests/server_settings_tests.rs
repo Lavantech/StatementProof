@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use syncengine_local_processor::{
+use statementproof_local_processor::{
     Configuration, ConfigurationProblem, HomeAddress, ServerSettings, known_hosts,
 };
 
@@ -42,7 +42,7 @@ fn an_address_must_be_encrypted_and_name_only_a_server() {
         "http://nas.example.com",
         "nas.example.com",
         "https://",
-        "https://nas.example.com/syncengine",
+        "https://nas.example.com/statementproof",
         "https://nas.example.com/?a=1",
         "https://owner:secret@nas.example.com",
         "",

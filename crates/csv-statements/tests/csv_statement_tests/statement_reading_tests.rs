@@ -1,6 +1,6 @@
-use syncengine_application::{ConfirmedFacts, FormatDetector};
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_domain::{Currency, SourceFormat};
+use statementproof_application::{ConfirmedFacts, FormatDetector};
+use statementproof_csv_statements::CsvStatementReader;
+use statementproof_domain::{Currency, SourceFormat};
 
 use crate::reading::{ExpectedRow, assert_rows, date, parse, parse_with};
 

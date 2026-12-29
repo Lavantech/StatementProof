@@ -1,13 +1,13 @@
 [package]
-name = "syncengine-ofx-export"
+name = "statementproof-ofx-export"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-syncengine-domain.workspace = true
-syncengine-application.workspace = true
+statementproof-domain.workspace = true
+statementproof-application.workspace = true
 quick-xml.workspace = true
 roxmltree.workspace = true
 rust_decimal.workspace = true

@@ -6,7 +6,7 @@ pub fn hide_panic_messages() {
         let place = panic.location().map(ToString::to_string);
         drop(writeln!(
             io::stderr(),
-            "syncengine: an internal error happened at {}",
+            "statementproof: an internal error happened at {}",
             place.unwrap_or_default()
         ));
     }));

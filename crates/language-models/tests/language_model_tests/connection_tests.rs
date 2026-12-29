@@ -1,6 +1,6 @@
 use serde_json::json;
-use syncengine_application::AiProblem::{self, AnswerUnusable, Declined, Refused, Unavailable};
-use syncengine_language_models::AnthropicModel;
+use statementproof_application::AiProblem::{self, AnswerUnusable, Declined, Refused, Unavailable};
+use statementproof_language_models::AnthropicModel;
 
 use crate::fake_server::{FakeServer, Reply};
 use crate::question::{ask, synthetic_key};

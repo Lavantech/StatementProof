@@ -16,7 +16,9 @@ pub(crate) fn accept_results(files: &BankFiles, workspace: &str) {
 }
 
 fn change_database(files: &BankFiles, workspace: &str, change: &str) {
-    let database = files.folder(workspace, "state").join("syncengine.sqlite");
+    let database = files
+        .folder(workspace, "state")
+        .join("statementproof.sqlite");
     let connection = Connection::open(database).unwrap();
     connection.execute_batch(change).unwrap();
 }

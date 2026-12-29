@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use maud::{Html, html};
-use syncengine_application::{RecordedDetails, RecordedStatement};
-use syncengine_domain::Category;
+use statementproof_application::{RecordedDetails, RecordedStatement};
+use statementproof_domain::Category;
 
 use super::layout::owner_page;
 use super::wording::{amount, statement_name};

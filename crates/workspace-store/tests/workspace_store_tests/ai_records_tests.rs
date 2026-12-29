@@ -1,10 +1,10 @@
 use std::fs;
 
-use syncengine_application::{
+use statementproof_application::{
     Direction, ProposalStore, ProposedPages, ProposedTransaction, StoreProblem,
 };
-use syncengine_domain::Fingerprint;
-use syncengine_workspace_store::Retention::{Hybrid, Stateless};
+use statementproof_domain::Fingerprint;
+use statementproof_workspace_store::Retention::{Hybrid, Stateless};
 
 use crate::exports::export;
 use crate::state::{State, cafe, key, record, sources, statement};

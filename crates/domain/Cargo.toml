@@ -1,5 +1,5 @@
 [package]
-name = "syncengine-domain"
+name = "statementproof-domain"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

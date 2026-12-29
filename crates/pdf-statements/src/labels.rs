@@ -1,4 +1,4 @@
-use syncengine_application::{Candidate, Evidence};
+use statementproof_application::{Candidate, Evidence};
 
 use crate::layout::Page;
 

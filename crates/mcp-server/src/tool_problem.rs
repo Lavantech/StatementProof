@@ -2,9 +2,9 @@ use rmcp::ErrorData;
 use rmcp::handler::server::tool::IntoCallToolResult;
 use rmcp::model::{CallToolResponse, CallToolResult};
 use serde_json::json;
+use statementproof_application::StoreProblem;
+use statementproof_local_processor::{JobFailure, ProcessingProblem};
 use strum::IntoStaticStr;
-use syncengine_application::StoreProblem;
-use syncengine_local_processor::{JobFailure, ProcessingProblem};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]

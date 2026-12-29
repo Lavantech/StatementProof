@@ -1,5 +1,5 @@
-use syncengine_domain::Currency::{Cad, Usd};
-use syncengine_domain::{Money, MoneyError};
+use statementproof_domain::Currency::{Cad, Usd};
+use statementproof_domain::{Money, MoneyError};
 
 #[test]
 fn an_amount_keeps_its_cents_and_currency() {

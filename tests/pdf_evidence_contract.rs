@@ -3,14 +3,14 @@ mod support;
 
 use std::collections::BTreeSet;
 
-use support::statement_pdf;
-use syncengine_application::{
+use statementproof_application::{
     ConfirmedFacts, EvidenceReader, Finding, FormatDetector, Reconciliation, StatementFact,
     StatementParser, plan_extraction, reconcile,
 };
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_domain::ExtractionPlan;
-use syncengine_pdf_statements::PdfStatementReader;
+use statementproof_csv_statements::CsvStatementReader;
+use statementproof_domain::ExtractionPlan;
+use statementproof_pdf_statements::PdfStatementReader;
+use support::statement_pdf;
 
 const CSV: &str = "\
 Transaction Date,Posting Date,Description,Debit (CAD),Credit (CAD)

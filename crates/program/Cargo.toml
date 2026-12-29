@@ -1,18 +1,18 @@
 [package]
-name = "syncengine-program"
+name = "statementproof-program"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "syncengine"
+name = "statementproof"
 path = "src/main.rs"
 
 [dependencies]
-syncengine-local-processor.workspace = true
-syncengine-mcp-server.workspace = true
-syncengine-review-server.workspace = true
+statementproof-local-processor.workspace = true
+statementproof-mcp-server.workspace = true
+statementproof-review-server.workspace = true
 axum.workspace = true
 clap.workspace = true
 rpassword.workspace = true

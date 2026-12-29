@@ -2,14 +2,16 @@
 mod agreeing_pair;
 
 use agreeing_pair::{Entry, agreeing_pair, march};
-use syncengine_application::ExportBlocker::{CurrencyNotStated, Disagreement, PostingDateMissing};
-use syncengine_application::MissingPostingDates::{BlockExport, UseTransactionDates};
-use syncengine_application::{
+use statementproof_application::ExportBlocker::{
+    CurrencyNotStated, Disagreement, PostingDateMissing,
+};
+use statementproof_application::MissingPostingDates::{BlockExport, UseTransactionDates};
+use statementproof_application::{
     DoesNotAddUp, Evidence, Finding, MissingPostingDates, ParsedStatement, PostedTransaction,
     StatementEvidence, StatementFact, VerifiedStatement,
 };
-use syncengine_domain::EntryDates::{Both, Posted, Transacted};
-use syncengine_domain::{AmountOwed, Currency, Money, StatementPeriod};
+use statementproof_domain::EntryDates::{Both, Posted, Transacted};
+use statementproof_domain::{AmountOwed, Currency, Money, StatementPeriod};
 
 fn entry(id: Option<&'static str>, cents: i64) -> Entry {
     Entry {
@@ -192,7 +194,7 @@ fn a_transaction_date_only_becomes_a_posting_date_when_the_owner_agrees() {
 #[test]
 fn rows_the_pdf_does_not_cover_are_left_out() {
     let (mut statement, evidence) = agreeing_pair(&[entry(None, -450)]);
-    let april = syncengine_domain::Date::new(2026, 4, 2).unwrap();
+    let april = statementproof_domain::Date::new(2026, 4, 2).unwrap();
     let (later, _) = agreeing_pair(&[Entry {
         dates: Posted(april),
         description: "LATER",

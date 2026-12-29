@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, DirEntry};
-use syncengine_application::{
+use statementproof_application::{
     Document, FileListing, FileProblem, RefusedFile, StatementFile, StatementSource, TooManyFiles,
 };
 

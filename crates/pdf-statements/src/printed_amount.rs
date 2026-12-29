@@ -1,4 +1,4 @@
-use syncengine_statement_text::parse_cents;
+use statementproof_statement_text::parse_cents;
 
 pub(crate) fn read_amount(text: &str) -> Option<i64> {
     let text = join_symbols(&text.replace(['–', '−'], "-").to_uppercase());

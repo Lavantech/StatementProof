@@ -1,6 +1,6 @@
-use syncengine_application::plan_extraction;
-use syncengine_domain::SourceFormat::{Csv, Pdf, Unknown, Xlsx};
-use syncengine_domain::{ExtractionPlan, ReviewReason};
+use statementproof_application::plan_extraction;
+use statementproof_domain::SourceFormat::{Csv, Pdf, Unknown, Xlsx};
+use statementproof_domain::{ExtractionPlan, ReviewReason};
 
 #[test]
 fn missing_and_unknown_inputs_require_review() {

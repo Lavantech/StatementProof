@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use syncengine_domain::{Date, Transaction};
+use statementproof_domain::{Date, Transaction};
 
 use crate::{ParsedStatement, PrintedDates, StatementEntry};
 

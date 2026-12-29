@@ -18,7 +18,7 @@ When you fix a mistake of one of these kinds, add the case to its check first an
 The owner has had to repeat the rules below. Only the comment ban has a check, so go through the list before you finish.
 
 - Use stage names, never milestone numbers, in files and commit messages.
-- "SyncEngine" is one word. Crates are named `syncengine-*`.
+- "StatementProof" is one word. Crates are named `statementproof-*`.
 - Name the source format, such as CSV, instead of a general word.
 - Never name a financial institution. Code must work for statements from any bank.
 - Tests live in `tests/`, never in `src/`.

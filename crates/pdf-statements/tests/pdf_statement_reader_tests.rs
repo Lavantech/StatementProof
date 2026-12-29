@@ -1,12 +1,14 @@
 mod support;
 
-use support::statement_pdf;
-use syncengine_application::{
+use statementproof_application::{
     Candidate, Evidence, EvidenceProblem, EvidenceReader, FormatDetector, PrintedDates,
     StatementEvidence,
 };
-use syncengine_domain::{AmountOwed, Currency, Date, MaskedAccount, SourceFormat, StatementPeriod};
-use syncengine_pdf_statements::PdfStatementReader;
+use statementproof_domain::{
+    AmountOwed, Currency, Date, MaskedAccount, SourceFormat, StatementPeriod,
+};
+use statementproof_pdf_statements::PdfStatementReader;
+use support::statement_pdf;
 
 const STATEMENT: &str = "\
 SYNTHETIC credit card statement

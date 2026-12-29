@@ -1,5 +1,5 @@
-use syncengine_application::{FormatDetector, plan_extraction};
-use syncengine_domain::{ExtractionPlan, ReviewReason, SourceFormat};
+use statementproof_application::{FormatDetector, plan_extraction};
+use statementproof_domain::{ExtractionPlan, ReviewReason, SourceFormat};
 
 struct SyntheticDetector;
 

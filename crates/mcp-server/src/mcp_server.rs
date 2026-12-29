@@ -5,8 +5,8 @@ use rmcp::model::{Implementation, ServerCapabilities, ServerConfig};
 use rmcp::{ServerHandler, ServiceExt, tool, tool_handler, tool_router};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use syncengine_application::{ExportScope, JobId};
-use syncengine_local_processor::{JobStatus, LocalProcessor, LocalWorkspace};
+use statementproof_application::{ExportScope, JobId};
+use statementproof_local_processor::{JobStatus, LocalProcessor, LocalWorkspace};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::task::spawn_blocking;
 
@@ -16,14 +16,14 @@ use crate::responses::{
 use crate::tool_problem::ToolProblem;
 
 const INSTRUCTIONS: &str = "\
-SyncEngine turns bank statements on the user's computer into verified OFX files. \
+StatementProof turns bank statements on the user's computer into verified OFX files. \
 To process statements, call process_statements, then get_status until the state is finished, \
 then list_review_items, then export_ofx. \
 Results contain only counts, dates, states and reason codes. \
 You cannot approve, correct or see a transaction. \
 A PDF without a CSV is read by the AI model the user chose in the configuration, never by you. \
 When a statement needs review, tell the user the reason and that only they can resolve it, \
-on the review page of SyncEngine. \
+on the review page of StatementProof. \
 When rows are left out or files cannot be opened, tell the user that the review page lists them. \
 Never open that page, and never open, read or ask for the statement files, the outbox, the database, \
 the configuration or the password yourself.";
@@ -156,7 +156,7 @@ impl McpServer {
     #[tool(
         description = "List the statements of a job that wait for the user, with reason codes. \
             Only the user can resolve them. rows_left_out counts the CSV rows that no statement \
-            covers now, and files_not_opened the files SyncEngine cannot open.",
+            covers now, and files_not_opened the files StatementProof cannot open.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_review_items(
@@ -198,7 +198,10 @@ impl McpServer {
 impl ServerHandler for McpServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("syncengine", env!("CARGO_PKG_VERSION")))
+            .with_server_info(Implementation::new(
+                "statementproof",
+                env!("CARGO_PKG_VERSION"),
+            ))
             .with_instructions(INSTRUCTIONS)
     }
 }

@@ -1,8 +1,8 @@
-use syncengine_application::{
+use statementproof_application::{
     Evidence, ParsedRow, ParsedStatement, PrintedDates, PrintedText, StatementEntry,
     StatementEvidence,
 };
-use syncengine_domain::{
+use statementproof_domain::{
     AmountOwed, Currency, Date, EntryDates, MaskedAccount, Money, SourceSign, StatementPeriod,
     Transaction,
 };

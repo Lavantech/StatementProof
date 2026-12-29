@@ -3,12 +3,12 @@ use std::ops::ControlFlow;
 use proptest::prelude::{any, prop_assert, prop_assert_eq, prop_assume};
 use proptest::proptest;
 use proptest::sample::Index;
-use syncengine_application::ExportScope::Everything;
-use syncengine_application::{
+use statementproof_application::ExportScope::Everything;
+use statementproof_application::{
     AiProblem, AiReaders, AssessmentRules, ColumnMatch, ColumnMatcher, Direction, ItemOutcome,
     MissingPostingDates, PrintedPage, ProposedTransaction, TransactionProposer, run_job, start_job,
 };
-use syncengine_pdf_statements::PdfStatementReader;
+use statementproof_pdf_statements::PdfStatementReader;
 
 use crate::made_up_statement::{
     MadeUpStatement, exported_in, printed, same_statements_every_time, statement,

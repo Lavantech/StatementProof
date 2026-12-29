@@ -4,9 +4,9 @@ use axum::Form;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
-use syncengine_application::{DecisionProblem, RecordedStatement, ReviewItem, SourceSet};
-use syncengine_domain::{Category, Fingerprint};
-use syncengine_local_processor::LocalWorkspace;
+use statementproof_application::{DecisionProblem, RecordedStatement, ReviewItem, SourceSet};
+use statementproof_domain::{Category, Fingerprint};
+use statementproof_local_processor::LocalWorkspace;
 
 use crate::decision_form::DecisionForm;
 use crate::pages::{Notice, item_page, statement_name, statement_page};

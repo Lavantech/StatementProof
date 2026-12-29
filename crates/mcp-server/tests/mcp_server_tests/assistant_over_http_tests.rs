@@ -4,8 +4,10 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Method, Request, Response, StatusCode, header};
 use serde_json::{Value, json};
-use syncengine_local_processor::{Configuration, HomeAddress, LocalProcessor};
-use syncengine_mcp_server::{ASSISTANT_PATH, AssistantKey, assistant_router, make_assistant_key};
+use statementproof_local_processor::{Configuration, HomeAddress, LocalProcessor};
+use statementproof_mcp_server::{
+    ASSISTANT_PATH, AssistantKey, assistant_router, make_assistant_key,
+};
 use tower::ServiceExt;
 
 use crate::bank_files::BankFiles;
@@ -95,7 +97,10 @@ async fn an_assistant_with_the_key_uses_the_same_tools() {
             },
         }))
         .await;
-    assert_eq!(introduction["result"]["serverInfo"]["name"], "syncengine");
+    assert_eq!(
+        introduction["result"]["serverInfo"]["name"],
+        "statementproof"
+    );
 
     let started = server.ask(&call("process_statements")).await;
     assert_eq!(started["result"]["structuredContent"]["total"], 1);

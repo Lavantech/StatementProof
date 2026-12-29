@@ -4,10 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use syncengine_application::MissingPostingDates;
-use syncengine_domain::Category;
-use syncengine_statement_files::DeclaredFolders;
-use syncengine_workspace_store::Retention;
+use statementproof_application::MissingPostingDates;
+use statementproof_domain::Category;
+use statementproof_statement_files::DeclaredFolders;
+use statementproof_workspace_store::Retention;
 
 use crate::ai_settings::{WrittenAi, WrittenAiChoice};
 use crate::server_settings::WrittenServer;

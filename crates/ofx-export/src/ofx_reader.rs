@@ -1,10 +1,10 @@
 use roxmltree::{Document, Node};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
-use syncengine_application::{
+use statementproof_application::{
     ExportReader, ExportedStatement, ExportedTransaction, UnreadableExport,
 };
-use syncengine_domain::Date;
+use statementproof_domain::Date;
 
 const DATE_DIGITS: usize = 8;
 const ACCOUNT_DIGITS: usize = 4;

@@ -1,17 +1,19 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use syncengine_application::DecisionProblem::{
+use statementproof_application::DecisionProblem::{
     NothingDecided, Outdated, StillBlocked, Store, TooManyFiles as TooMany,
 };
-use syncengine_application::ExportBlocker::Disagreement;
-use syncengine_application::MissingFact::{Columns, Currency as CsvCurrency, DateOrder as Order};
-use syncengine_application::{
+use statementproof_application::ExportBlocker::Disagreement;
+use statementproof_application::MissingFact::{
+    Columns, Currency as CsvCurrency, DateOrder as Order,
+};
+use statementproof_application::{
     ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionProblem, Finding,
     ItemResult, MissingFact, OwnerDecision, OwnerDecisions, ReviewCause, SourceContent, SourceSet,
     StatementGroup, StatementProblem, StoreProblem, TooManyFiles, decide, review_statements,
 };
-use syncengine_domain::{AmountOwed, Currency, ExtractionPlan, Fingerprint, ReviewReason};
+use statementproof_domain::{AmountOwed, Currency, ExtractionPlan, Fingerprint, ReviewReason};
 
 use crate::groups::{CLOSING_CENTS, confirmed, csv_alone, intake, pair, source};
 use crate::in_memory_store::InMemoryStore;
@@ -118,7 +120,7 @@ fn a_decision_on_an_outdated_revision_is_refused() {
 #[test]
 fn a_decision_can_be_changed_by_the_next_revision() {
     let group = pair([1, 2], "CAFE", |evidence| {
-        evidence.closing_balance = syncengine_application::Evidence::NotFound;
+        evidence.closing_balance = statementproof_application::Evidence::NotFound;
     });
     let sources = group.source_set();
     let mut store = InMemoryStore {
@@ -220,7 +222,7 @@ fn an_answer_the_csv_contradicts_is_not_kept() {
 
     for content in [
         SourceContent::Csv(Err(StatementProblem::UnrecognizedLayout)),
-        SourceContent::NoReader(syncengine_domain::SourceFormat::Csv),
+        SourceContent::NoReader(statementproof_domain::SourceFormat::Csv),
     ] {
         assert_eq!(refuse(&decision, vec![containing(content)]), unreadable);
     }
