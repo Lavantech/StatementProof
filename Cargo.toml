@@ -37,6 +37,7 @@ maud = { version = "0.28", features = ["axum"] }
 ofx-kit = { version = "0.3", default-features = false }
 pdf_oxide = { version = "0.3.82", default-features = false, features = ["legacy-crypto"] }
 pdf-writer = "0.16"
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 quick-xml = "0.42"
 rmcp = { version = "3.17", default-features = false, features = ["macros", "server", "transport-streamable-http-server"] }
 roxmltree = "0.21"
