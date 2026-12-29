@@ -105,7 +105,7 @@ pub fn take_in_statements(
 
     let is_a_csv_unread = !refused.is_empty() || sources.iter().any(may_be_an_unread_csv);
     Ok(StatementIntake {
-        groups: group_by_content(sources, is_a_csv_unread),
+        groups: group_by_content(&sources, is_a_csv_unread),
         duplicates,
         refused,
         other_files: listing.other_files,
@@ -146,7 +146,7 @@ fn may_be_an_unread_csv(source: &SourceFile) -> bool {
     }
 }
 
-fn group_by_content(sources: Vec<SourceFile>, is_a_csv_unread: bool) -> Vec<StatementGroup> {
+fn group_by_content(sources: &[SourceFile], is_a_csv_unread: bool) -> Vec<StatementGroup> {
     let (csv_positions, statements): (Vec<usize>, Vec<&ParsedStatement>) = sources
         .iter()
         .enumerate()
@@ -159,7 +159,6 @@ fn group_by_content(sources: Vec<SourceFile>, is_a_csv_unread: bool) -> Vec<Stat
         .unzip();
     let matches = match_statements(&statements, &evidence);
 
-    let mut ungrouped: Vec<Option<SourceFile>> = sources.into_iter().map(Some).collect();
     let mut groups: Vec<StatementGroup> = matches
         .iter()
         .map(|matched| {
@@ -173,7 +172,7 @@ fn group_by_content(sources: Vec<SourceFile>, is_a_csv_unread: bool) -> Vec<Stat
                 .filter_map(|pdf| pdf_positions.get(*pdf));
             let mut sources: Vec<SourceFile> = csvs
                 .chain(pdfs)
-                .filter_map(|position| ungrouped.get_mut(*position)?.take())
+                .filter_map(|position| sources.get(*position).cloned())
                 .collect();
             sources.sort_by(|left, right| left.file.cmp(&right.file));
             StatementGroup {
@@ -182,25 +181,26 @@ fn group_by_content(sources: Vec<SourceFile>, is_a_csv_unread: bool) -> Vec<Stat
             }
         })
         .collect();
-    groups.extend(
-        ungrouped
-            .into_iter()
-            .flatten()
-            .map(|source| StatementGroup {
-                plan: plan_unread(&source.content),
-                sources: vec![source],
-            }),
-    );
-    groups.sort_by_key(|group| group.sources.first().map(|source| source.file.clone()));
+    groups.extend(sources.iter().filter_map(|source| {
+        Some(StatementGroup {
+            plan: plan_unread(&source.content)?,
+            sources: vec![source.clone()],
+        })
+    }));
+    groups.sort_by_key(|group| -> Vec<StatementFile> {
+        let files = group.sources.iter().map(|source| source.file.clone());
+        files.collect()
+    });
     groups
 }
 
-fn plan_unread(content: &SourceContent) -> ExtractionPlan {
+fn plan_unread(content: &SourceContent) -> Option<ExtractionPlan> {
     match content {
-        SourceContent::NoReader(format) => plan_extraction(&[*format]),
-        SourceContent::Csv(_) | SourceContent::Pdf(_) => {
-            ExtractionPlan::Review(ReviewReason::UnreadableSource)
+        SourceContent::Csv(Ok(_)) | SourceContent::Pdf(Ok(_)) => None,
+        SourceContent::Csv(Err(_)) | SourceContent::Pdf(Err(_)) => {
+            Some(ExtractionPlan::Review(ReviewReason::UnreadableSource))
         }
+        SourceContent::NoReader(format) => Some(plan_extraction(&[*format])),
     }
 }
 

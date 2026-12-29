@@ -3,8 +3,8 @@ mod support;
 
 use support::statement_pdf;
 use syncengine_application::{
-    ConfirmedFacts, EvidenceReader, Finding, FormatDetector, StatementFact, StatementParser,
-    plan_extraction, reconcile,
+    ConfirmedFacts, EvidenceReader, Finding, FormatDetector, Reconciliation, StatementFact,
+    StatementParser, plan_extraction, reconcile,
 };
 use syncengine_csv_statements::CsvStatementReader;
 use syncengine_domain::ExtractionPlan;
@@ -28,7 +28,7 @@ Dec 1|Dec 2|SYNTHETIC HOTEL|$1,000.05
 Dec 3|Dec 3|Payment – thank you|–$100.05
 Dec 13|Dec 14|SYNTHETIC SHOP|$100.00";
 
-fn findings(csv: &str, pdf: &str) -> Vec<Finding> {
+fn check(csv: &str, pdf: &str) -> Reconciliation {
     let statement = CsvStatementReader
         .parse(csv.as_bytes(), &ConfirmedFacts::default())
         .unwrap();
@@ -36,6 +36,10 @@ fn findings(csv: &str, pdf: &str) -> Vec<Finding> {
         .read_evidence(&statement_pdf(&[pdf]))
         .unwrap();
     reconcile(&statement, &evidence)
+}
+
+fn findings(csv: &str, pdf: &str) -> Vec<Finding> {
+    check(csv, pdf).findings
 }
 
 #[test]
@@ -92,11 +96,23 @@ fn a_balance_missing_from_the_pdf_is_flagged() {
 }
 
 #[test]
-fn the_pdf_of_another_period_is_flagged() {
-    let findings = findings(
-        CSV,
-        &PDF.replace("Nov 15, 2026 – Dec 14, 2026", "Dec 15, 2026 – Jan 14, 2027"),
-    );
+fn the_pdf_of_another_period_covers_no_row() {
+    let other_period = PDF.replace("Nov 15, 2026 – Dec 14, 2026", "Dec 15, 2026 – Jan 14, 2027");
+    let result = check(CSV, &other_period);
 
-    assert!(findings.contains(&Finding::RowOutsidePeriod { line: 2 }));
+    assert_eq!(result.rows_not_covered, [2, 3, 4, 5]);
+    assert!(result.findings.contains(&Finding::BalanceChangeDiffers));
+}
+
+#[test]
+fn a_csv_with_an_extra_month_agrees_with_the_pdf_of_one_month() {
+    let longer = format!("{CSV}2026-12-20,2026-12-21,SYNTHETIC GARAGE,412.30,\n");
+
+    assert_eq!(
+        check(&longer, PDF),
+        Reconciliation {
+            findings: Vec::new(),
+            rows_not_covered: vec![6],
+        }
+    );
 }

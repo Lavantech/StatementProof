@@ -2,7 +2,7 @@
 
 A self-hosted statement processor for people who want to import verified transactions into their financial software.
 
-**Current stage: File intake.** The workspace opens statement files from the folders the owner authorizes for each workspace, sets exact copies aside, and pairs each CSV with its PDF by the transactions both contain. It reads CSV statements from any bank whose columns it can identify and turns them into transactions. It asks the owner for what a file leaves unclear. It reads balances, the statement period and the masked account number from the paired PDF without AI, then lists every point where the CSV and the PDF disagree. It cannot read transactions from a PDF alone, run an MCP server, call an AI provider or produce financial exports yet. Use synthetic inputs only.
+**Current stage: File intake.** The workspace opens statement files from the folders the owner authorizes for each workspace, sets exact copies aside, and pairs each CSV with its PDF by the transactions both contain. It reads CSV statements from any bank whose columns it can identify and turns them into transactions. It asks the owner for what a file leaves unclear. It reads balances, the statement period and the masked account number from the paired PDF without AI, then lists every point where the CSV and the PDF disagree and every row the PDF does not cover. It cannot read transactions from a PDF alone, run an MCP server, call an AI provider or produce financial exports yet. Use synthetic inputs only.
 
 ## Develop on macOS or Linux
 

@@ -1,9 +1,9 @@
 use syncengine_application::Finding::{
     BalanceChangeDiffers, BalanceDateOutsidePeriod, Conflicting, CurrencyDiffers, EntryNotInRows,
-    NotFound, RowNotOnStatement, RowOutsidePeriod, UnreadRow,
+    NotFound, RowNotOnStatement, UnreadRow,
 };
 use syncengine_application::{
-    Evidence, ParsedRow, ParsedStatement, PrintedDates, RowProblem, StatementEntry,
+    Evidence, Finding, ParsedRow, ParsedStatement, PrintedDates, RowProblem, StatementEntry,
     StatementEvidence, StatementFact, reconcile,
 };
 use syncengine_domain::{
@@ -89,9 +89,15 @@ fn evidence() -> StatementEvidence {
     }
 }
 
+fn findings(statement: &ParsedStatement, evidence: &StatementEvidence) -> Vec<Finding> {
+    let reconciliation = reconcile(statement, evidence);
+    assert_eq!(reconciliation.rows_not_covered, []);
+    reconciliation.findings
+}
+
 #[test]
 fn a_matching_pair_has_no_findings() {
-    assert_eq!(reconcile(&statement(rows()), &evidence()), []);
+    assert_eq!(findings(&statement(rows()), &evidence()), []);
 }
 
 #[test]
@@ -102,7 +108,7 @@ fn a_statement_without_transactions_can_match() {
         ..evidence()
     };
 
-    assert_eq!(reconcile(&statement(Vec::new()), &evidence), []);
+    assert_eq!(findings(&statement(Vec::new()), &evidence), []);
 }
 
 #[test]
@@ -111,7 +117,7 @@ fn a_row_the_pdf_lacks_is_flagged_and_breaks_the_balance() {
     rows.push(row(6, both(date(3, 21), date(3, 22)), -100));
 
     assert_eq!(
-        reconcile(&statement(rows), &evidence()),
+        findings(&statement(rows), &evidence()),
         [RowNotOnStatement { line: 6 }, BalanceChangeDiffers]
     );
 }
@@ -122,7 +128,7 @@ fn a_repeated_purchase_missing_from_the_csv_is_flagged() {
     rows.remove(2);
 
     assert_eq!(
-        reconcile(&statement(rows), &evidence()),
+        findings(&statement(rows), &evidence()),
         [EntryNotInRows { page: 1, line: 12 }, BalanceChangeDiffers]
     );
 }
@@ -147,7 +153,7 @@ fn a_different_amount_date_or_sign_is_flagged_on_both_sides() {
         if !balance_still_agrees {
             expected.push(BalanceChangeDiffers);
         }
-        assert_eq!(reconcile(&statement(rows), &evidence()), expected);
+        assert_eq!(findings(&statement(rows), &evidence()), expected);
     }
 }
 
@@ -168,7 +174,7 @@ fn a_reversed_csv_sign_is_caught_by_the_balance() {
         .collect();
 
     assert_eq!(
-        reconcile(&statement(rows), &evidence()),
+        findings(&statement(rows), &evidence()),
         [BalanceChangeDiffers]
     );
 }
@@ -180,7 +186,7 @@ fn a_pdf_may_print_purchases_as_negative() {
         entry.printed_cents = -entry.printed_cents;
     }
 
-    assert_eq!(reconcile(&statement(rows()), &evidence), []);
+    assert_eq!(findings(&statement(rows()), &evidence), []);
 }
 
 #[test]
@@ -189,14 +195,42 @@ fn a_pdf_that_never_prints_a_sign_is_checked_by_the_balance() {
     for entry in &mut evidence.entries {
         entry.printed_cents = entry.printed_cents.abs();
     }
-    assert_eq!(reconcile(&statement(rows()), &evidence), []);
+    assert_eq!(findings(&statement(rows()), &evidence), []);
+
+    let mut with_a_free_item = evidence.clone();
+    let free_item = entry(14, PrintedDates::Two(date(3, 21), date(3, 21)), 0);
+    with_a_free_item.entries.push(free_item);
+    assert_eq!(
+        findings(&statement(rows()), &with_a_free_item),
+        [EntryNotInRows { page: 1, line: 14 }]
+    );
 
     let mut rows = rows();
     rows[3] = row(5, both(date(3, 20), date(3, 20)), -5_000);
     assert_eq!(
-        reconcile(&statement(rows), &evidence),
+        findings(&statement(rows), &evidence),
         [BalanceChangeDiffers]
     );
+}
+
+#[test]
+fn both_printed_dates_must_agree_in_either_order() {
+    let with = |first, second| {
+        let mut evidence = evidence();
+        evidence.entries[0].dates = PrintedDates::Two(first, second);
+        findings(&statement(rows()), &evidence)
+    };
+    let differs = [
+        RowNotOnStatement { line: 2 },
+        EntryNotInRows { page: 1, line: 10 },
+    ];
+
+    assert_eq!(with(date(2, 27), date(3, 2)), []);
+    assert_eq!(with(date(3, 2), date(2, 27)), []);
+    assert_eq!(with(date(2, 27), date(3, 4)), differs);
+    assert_eq!(with(date(3, 4), date(3, 2)), differs);
+    assert_eq!(with(date(3, 4), date(2, 27)), differs);
+    assert_eq!(with(date(3, 2), date(3, 4)), differs);
 }
 
 #[test]
@@ -209,7 +243,7 @@ fn a_pdf_with_one_date_column_may_mean_either_date() {
         for (entry, date) in evidence.entries.iter_mut().zip(dates) {
             entry.dates = PrintedDates::One(date);
         }
-        reconcile(&statement(rows()), &evidence)
+        findings(&statement(rows()), &evidence)
     };
 
     assert_eq!(with(transacted), []);
@@ -232,7 +266,7 @@ fn a_csv_with_one_date_matches_the_same_date_in_the_pdf() {
         row(5, EntryDates::Posted(date(3, 20)), 5_000),
     ];
 
-    assert_eq!(reconcile(&statement(rows), &evidence()), []);
+    assert_eq!(findings(&statement(rows), &evidence()), []);
 }
 
 #[test]
@@ -244,7 +278,7 @@ fn entries_with_unclear_dates_are_compared_by_amount() {
     }
 
     assert_eq!(
-        reconcile(&statement(rows()), &evidence),
+        findings(&statement(rows()), &evidence),
         [NotFound(StatementFact::Period)]
     );
 }
@@ -261,7 +295,7 @@ fn every_missing_or_conflicting_fact_is_flagged() {
         entries: entries(),
     };
     assert_eq!(
-        reconcile(&statement(rows()), &missing),
+        findings(&statement(rows()), &missing),
         [
             NotFound(StatementFact::Account),
             NotFound(StatementFact::Period),
@@ -277,7 +311,7 @@ fn every_missing_or_conflicting_fact_is_flagged() {
         ..evidence()
     };
     assert_eq!(
-        reconcile(&statement(rows()), &conflicting),
+        findings(&statement(rows()), &conflicting),
         [
             Conflicting(StatementFact::ClosingBalance),
             Conflicting(StatementFact::Currency),
@@ -286,37 +320,16 @@ fn every_missing_or_conflicting_fact_is_flagged() {
 }
 
 #[test]
-fn dates_outside_the_period_are_flagged() {
-    let period = StatementPeriod::new(date(3, 3), date(3, 19)).unwrap();
+fn a_balance_date_outside_the_period_is_flagged() {
     let evidence = StatementEvidence {
-        period: found(period),
+        balance_date: found(date(4, 1)),
         ..evidence()
     };
 
     assert_eq!(
-        reconcile(&statement(rows()), &evidence),
-        [
-            RowOutsidePeriod { line: 2 },
-            RowOutsidePeriod { line: 5 },
-            BalanceDateOutsidePeriod,
-        ]
+        findings(&statement(rows()), &evidence),
+        [BalanceDateOutsidePeriod]
     );
-}
-
-#[test]
-fn a_transaction_date_before_the_period_is_allowed_but_not_after_it() {
-    let transacted = |day| {
-        let rows = vec![row(2, EntryDates::Transacted(day), -8_420)];
-        let evidence = StatementEvidence {
-            closing_balance: found(AmountOwed::from_cents(18_420)),
-            entries: vec![entry(10, PrintedDates::One(day), 8_420)],
-            ..evidence()
-        };
-        reconcile(&statement(rows), &evidence)
-    };
-
-    assert_eq!(transacted(date(2, 27)), []);
-    assert_eq!(transacted(date(4, 1)), [RowOutsidePeriod { line: 2 }]);
 }
 
 #[test]
@@ -330,7 +343,7 @@ fn a_row_in_another_currency_is_flagged() {
 
     for evidence in [evidence(), unstated] {
         assert_eq!(
-            reconcile(&statement(rows.clone()), &evidence),
+            findings(&statement(rows.clone()), &evidence),
             [CurrencyDiffers { line: 3 }]
         );
     }
@@ -342,7 +355,7 @@ fn a_row_that_could_not_be_read_is_flagged() {
     rows[0].outcome = Err(RowProblem::InvalidAmount);
 
     assert_eq!(
-        reconcile(&statement(rows), &evidence()),
+        findings(&statement(rows), &evidence()),
         [
             UnreadRow { line: 2 },
             EntryNotInRows { page: 1, line: 10 },
@@ -360,7 +373,7 @@ fn a_balance_too_large_to_add_up_is_flagged() {
     };
 
     assert_eq!(
-        reconcile(&statement(rows()), &evidence),
+        findings(&statement(rows()), &evidence),
         [BalanceChangeDiffers]
     );
 }

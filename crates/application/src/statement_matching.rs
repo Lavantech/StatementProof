@@ -1,6 +1,9 @@
 use std::mem;
 
-use crate::reconciliation::{Row, count_shared_entries, readable_rows};
+use syncengine_domain::StatementPeriod;
+
+use crate::entry_matching::{Row, count_shared_entries, readable_rows};
+use crate::statement_coverage::Coverage;
 use crate::{ParsedStatement, PrintedDates, StatementEntry, StatementEvidence};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,6 +61,40 @@ pub fn match_statements(
         }
     }
     groups
+        .into_iter()
+        .flat_map(|group| split_by_period(group, pdfs))
+        .collect()
+}
+
+fn split_by_period(group: StatementMatch, pdfs: &[&StatementEvidence]) -> Vec<StatementMatch> {
+    let periods: Option<Vec<StatementPeriod>> = group
+        .pdfs
+        .iter()
+        .map(|pdf| pdfs.get(*pdf)?.period.found().copied())
+        .collect();
+    let is_one_csv_over_consecutive_pdfs = group.certainty == MatchCertainty::MostEntriesShared
+        && group.csvs.len() == 1
+        && periods.is_some_and(never_overlap);
+    if !is_one_csv_over_consecutive_pdfs {
+        return vec![group];
+    }
+    group
+        .pdfs
+        .iter()
+        .map(|pdf| StatementMatch {
+            csvs: group.csvs.clone(),
+            pdfs: vec![*pdf],
+            certainty: group.certainty,
+        })
+        .collect()
+}
+
+fn never_overlap(mut periods: Vec<StatementPeriod>) -> bool {
+    periods.sort_by_key(|period| period.first());
+    periods
+        .iter()
+        .zip(periods.iter().skip(1))
+        .all(|(earlier, later)| !earlier.overlaps(*later))
 }
 
 fn alone(csvs: Vec<usize>, pdfs: Vec<usize>) -> StatementMatch {
@@ -102,10 +139,12 @@ fn compare(rows: &[Row<'_>], evidence: &StatementEvidence) -> Likeness {
         .filter(|entry| entry.dates != PrintedDates::Unclear)
         .cloned()
         .collect();
-    let shared = count_shared_entries(rows, &dated);
-    if is_most(shared, rows.len()) && is_most(shared, entries.len()) {
+    let coverage = Coverage::of(rows, evidence);
+    let comparable = coverage.may_be_inside();
+    let shared = count_shared_entries(&comparable, &dated);
+    if is_most(shared, coverage.inside.len()) && is_most(shared, entries.len()) {
         Likeness::MostEntriesShared
-    } else if shared > 0 || count_shared_entries(rows, entries) > 0 {
+    } else if count_shared_entries(&comparable, entries) > 0 {
         Likeness::Possible
     } else {
         Likeness::Unrelated

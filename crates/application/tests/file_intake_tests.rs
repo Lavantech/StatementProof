@@ -3,7 +3,7 @@ mod support;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use support::{Purchase, csv_with, march, pdf_with};
+use support::{Purchase, csv_with, march, pdf_between, pdf_with};
 use syncengine_application::{
     ConfirmedFacts, Document, DuplicateFile, EvidenceProblem, EvidenceReader, FileListing,
     FileProblem, FormatDetector, MissingFact, ParsedStatement, RefusedFile, RowProblem,
@@ -74,6 +74,15 @@ impl StatementSource for InMemoryFiles<'_> {
     }
 }
 
+fn pdf_covering(document: &[u8]) -> StatementEvidence {
+    let purchases = purchases(document);
+    match document {
+        [b'p', b'd', b'f', b'1', ..] => pdf_between(1, 14, &purchases),
+        [b'p', b'd', b'f', b'2', ..] => pdf_between(15, 31, &purchases),
+        _ => pdf_with(&purchases),
+    }
+}
+
 fn purchases(document: &[u8]) -> Vec<Purchase> {
     let text = str::from_utf8(document).unwrap();
     text.split_whitespace()
@@ -121,7 +130,7 @@ impl EvidenceReader for SyntheticReader {
         if document.starts_with(b"pdf damaged") {
             return Err(EvidenceProblem::Damaged);
         }
-        Ok(pdf_with(&purchases(document)))
+        Ok(pdf_covering(document))
     }
 }
 
@@ -210,6 +219,21 @@ fn two_possible_matches_go_to_review_together() {
             &["a.csv", "a.pdf", "b.pdf"],
             Review(AmbiguousSources)
         )]
+    );
+}
+
+#[test]
+fn a_csv_over_two_statements_is_planned_once_for_each_pdf() {
+    assert_eq!(
+        plans(&take_in(&[
+            ("a.pdf", "pdf2 20=700"),
+            ("b.pdf", "pdf1 3=1250"),
+            ("c.csv", "csv 3=1250 20=700"),
+        ])),
+        [
+            group(&["a.pdf", "c.csv"], CSV_WITH_PDF),
+            group(&["b.pdf", "c.csv"], CSV_WITH_PDF),
+        ]
     );
 }
 
