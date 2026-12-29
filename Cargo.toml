@@ -15,3 +15,20 @@ jiff = { version = "1.1", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+unreachable_pub = "deny"
+unused_qualifications = "deny"
+trivial_numeric_casts = "deny"
+let_underscore_drop = "deny"
+
+[workspace.lints.clippy]
+float_arithmetic = "deny"
+arithmetic_side_effects = "deny"
+as_conversions = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+print_stdout = "deny"
+dbg_macro = "deny"
+allow_attributes_without_reason = "deny"

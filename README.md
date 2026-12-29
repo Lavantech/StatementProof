@@ -9,14 +9,14 @@ A self-hosted statement processor for people who want to import verified transac
 Use a POSIX shell and the pinned Rust version. The only external Rust library so far is [jiff](https://crates.io/crates/jiff), for dates.
 
 1. Install the native build tools. On macOS run `xcode-select --install`. On Ubuntu or Debian install `build-essential`.
-2. Install [rustup](https://rustup.rs/). `rust-toolchain.toml` pins the Rust version and rustfmt for local development and CI. To upgrade Rust, change the version there.
+2. Install [rustup](https://rustup.rs/). `rust-toolchain.toml` pins the Rust version, rustfmt and Clippy for local development and CI. To upgrade Rust, change the version there.
 3. From the repository root, run the same checks as the macOS and Linux CI jobs.
 
 ```sh
 sh scripts/check.sh
 ```
 
-The script checks formatting, builds the workspace, runs the crate and contract tests, builds the API documentation, and rejects comments in code, scripts and configuration. Any compiler, Cargo or documentation warning fails the check, including a crate that does not inherit the workspace lints. Use `cargo test --workspace --locked` for a shorter feedback loop.
+The script checks formatting, runs Clippy, builds the workspace, runs the crate and contract tests, builds the API documentation, and rejects comments in code, scripts and configuration. Any compiler, Clippy, Cargo or documentation warning fails the check, including a crate that does not inherit the workspace lints. Use `cargo test --workspace --locked` for a shorter feedback loop.
 
 ## Find your way around
 
