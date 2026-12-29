@@ -28,5 +28,7 @@ These decisions describe the approved design. Implementation status is tracked s
 | 022 | Explicit source formats | Name each recognized format, such as CSV or XLSX, so a routing plan states which reader it needs. Adding a format is a contract change. |
 | 023 | XLSX goes to review until a reader exists | Narrows 004 and 022. The first release needs CSV only. XLSX stays a recognized format, but routing never plans a read that nothing can perform. |
 | 024 | Read paired PDFs without AI | The CSV lacks the balance and account identity that export needs, so the normal case must not depend on a model. PDF-only statements wait for the AI stage. |
+| 025 | Store money as whole cents in CAD, USD or AUD | Refines 006. Integers cannot round, and every operation checks currency and overflow. A currency without exactly 100 cents to the unit needs a new decision. |
+| 026 | Use jiff for dates | Rust's standard library has no calendar dates. The official Rust MCP library also depends on jiff. Statement dates carry no time zone, so none is assumed. |
 
 The repository remains private pending license selection and contributor terms. The first release targets Wealthsimple Canada credit cards only.

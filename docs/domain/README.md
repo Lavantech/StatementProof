@@ -17,6 +17,19 @@ The application port `FormatDetector::detect` takes bytes and returns a `SourceF
 
 If an expected CSV changes layout, report the unknown format. Do not silently select PDF or send data to a model. Approval to attempt extraction never establishes verification.
 
+### Financial types
+
+| Type | Guarantee |
+| --- | --- |
+| `Money` | Whole cents in an integer, tied to a currency. Adding different currencies or overflowing is an error. |
+| `Currency` | CAD, USD or AUD, which all have 100 cents to the unit. Any other code is an error. |
+| `Date` | A real calendar date without a time or time zone, from the `jiff` library. An impossible date is an error. |
+| `Transaction` | A posting date, an optional transaction date, the source description, the source amount and the customer-perspective amount. |
+
+The reader for each bank layout states whether purchases are positive or negative in the source. `Transaction` keeps the source amount and derives the customer amount from it, where purchases are negative. A missing transaction date stays missing. Transactions cannot be compared with `==`, because two genuine purchases can match in every field.
+
+A `Transaction` is not verified. Debug output for `Money` and `Transaction` hides amounts, dates and descriptions, and error messages never contain them. Classification, exchange rates, evidence and identity are not modeled yet.
+
 ## Planned financial vocabulary
 
 - **Account** belongs to one workspace. A masked identifier alone may be ambiguous.

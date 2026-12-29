@@ -2,11 +2,11 @@
 
 A self-hosted statement processor for people who want to import verified transactions into their financial software.
 
-**Current stage: Foundation.** The workspace currently selects an extraction route for an already identified group of documents. It cannot read bank files, run an MCP server, call an AI provider or produce financial exports yet. Use synthetic inputs only.
+**Current stage: Financial model.** The workspace currently selects an extraction route for an already identified group of documents and defines exact money, dates and transactions. It cannot read bank files, run an MCP server, call an AI provider or produce financial exports yet. Use synthetic inputs only.
 
 ## Develop on macOS or Linux
 
-Use a POSIX shell and the pinned Rust version. The workspace has no external Rust dependencies yet.
+Use a POSIX shell and the pinned Rust version. The only external Rust library so far is [jiff](https://crates.io/crates/jiff), for dates.
 
 1. Install the native build tools. On macOS run `xcode-select --install`. On Ubuntu or Debian install `build-essential`.
 2. Install [rustup](https://rustup.rs/). `rust-toolchain.toml` pins the Rust version and rustfmt for local development and CI. To upgrade Rust, change the version there.
@@ -22,7 +22,7 @@ The script checks formatting, builds the workspace, runs the crate and contract 
 
 | Path | Responsibility |
 | --- | --- |
-| [Domain](crates/domain/src/lib.rs) | Source formats, routing outcomes and review reasons |
+| [Domain](crates/domain/src/lib.rs) | Money, currencies, dates, transactions, source formats, routing outcomes and review reasons |
 | [Application](crates/application/src/lib.rs) | Format detection contract and source selection |
 | [Source selection contract tests](tests/source_selection_contract.rs) | Synthetic adapter and public API checks |
 | [Architecture](docs/architecture/README.md) | Component boundaries, processing flow and roadmap |
