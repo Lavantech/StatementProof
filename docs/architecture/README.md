@@ -7,12 +7,13 @@ SyncEngine is a private Rust Cargo workspace. The first supported workflow will 
 ```text
 tests/source_selection_contract.rs (synthetic adapter)
     ├── syncengine-application (FormatDetector, plan_extraction)
-    └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason)
+    └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason,
+        Money, Currency, Date, Transaction)
           ▲
           └── syncengine-application depends on domain
 ```
 
-The only production behavior today is deterministic source selection. A future bank adapter will implement the detection port. Source selection accepts an already associated and deduplicated group of formats. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is deterministic source selection and the financial types, which no reader fills in yet. A future bank adapter will implement the detection port. Source selection accepts an already associated and deduplicated group of formats. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 
