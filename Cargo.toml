@@ -23,6 +23,7 @@ syncengine-local-processor = { path = "crates/local-processor" }
 syncengine-mcp-server = { path = "crates/mcp-server" }
 syncengine-review-server = { path = "crates/review-server" }
 argon2 = "0.6"
+async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "tokio"] }
 base16ct = { version = "1.0", features = ["alloc"] }
 cap-std = "4.0"

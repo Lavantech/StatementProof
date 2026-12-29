@@ -24,6 +24,7 @@ static CHOSEN: LazyLock<OwnerPassword> = LazyLock::new(|| {
     OwnerPassword::read(&file).unwrap()
 });
 
+#[derive(Clone)]
 pub(crate) struct Browser {
     router: Router,
     pub(crate) cookie: Option<String>,

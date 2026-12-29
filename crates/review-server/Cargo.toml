@@ -11,6 +11,7 @@ syncengine-domain.workspace = true
 syncengine-local-processor.workspace = true
 syncengine-statement-text.workspace = true
 argon2.workspace = true
+async-trait.workspace = true
 axum.workspace = true
 maud.workspace = true
 serde.workspace = true

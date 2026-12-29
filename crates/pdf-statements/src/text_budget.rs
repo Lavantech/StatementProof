@@ -10,18 +10,22 @@ use syncengine_application::EvidenceProblem;
 use crate::page_text::problem;
 
 const MAX_WORK: usize = 500_000;
-const MAX_DRAWING_BYTES: usize = 32 * 1024 * 1024;
+const MAX_BYTES_ON_A_PAGE: usize = 4 * 1024 * 1024;
+const MAX_BYTES: usize = 16 * 1024 * 1024;
 const MAX_TIME: Duration = Duration::from_secs(10);
 
 pub(crate) struct TextBudget {
     started: Instant,
     work_left: usize,
+    bytes_left: usize,
+    bytes_left_on_the_page: usize,
     forms: HashMap<ObjectRef, Rc<Drawing>>,
 }
 
 #[derive(Default)]
 struct Drawing {
-    text_bytes: usize,
+    bytes: usize,
+    text_work: usize,
     forms: Vec<ObjectRef>,
 }
 
@@ -30,6 +34,8 @@ impl TextBudget {
         Self {
             started: Instant::now(),
             work_left: MAX_WORK,
+            bytes_left: MAX_BYTES,
+            bytes_left_on_the_page: MAX_BYTES_ON_A_PAGE,
             forms: HashMap::new(),
         }
     }
@@ -39,6 +45,7 @@ impl TextBudget {
         pdf: &PdfDocument,
         page: usize,
     ) -> Result<(), EvidenceProblem> {
+        self.bytes_left_on_the_page = MAX_BYTES_ON_A_PAGE;
         let owner = pdf.get_page(page).map_err(problem)?;
         self.check_parts(pdf, &owner)?;
         let content = pdf.get_page_content_data(page).map_err(problem)?;
@@ -56,16 +63,14 @@ impl TextBudget {
     fn check_parts(&self, pdf: &PdfDocument, page: &Object) -> Result<(), EvidenceProblem> {
         let contents = entry(pdf, page, "Contents")?;
         let parts = contents.as_ref().and_then(Object::as_array);
-        let mut bytes_left = MAX_DRAWING_BYTES;
+        let mut bytes_left = MAX_BYTES_ON_A_PAGE;
         for part in parts.into_iter().flatten().filter_map(Object::as_reference) {
             self.check_time()?;
             let stream = pdf.load_object(part).map_err(problem)?;
             let content = pdf
                 .decode_stream_with_encryption(&stream, part)
                 .map_err(problem)?;
-            bytes_left = bytes_left
-                .checked_sub(content.len())
-                .ok_or(EvidenceProblem::TooMuchText)?;
+            take(&mut bytes_left, content.len())?;
         }
         Ok(())
     }
@@ -79,12 +84,10 @@ impl TextBudget {
 
     fn spend(&mut self, drawing: &Drawing) -> Result<(), EvidenceProblem> {
         self.check_time()?;
-        self.work_left = self
-            .work_left
-            .checked_sub(drawing.text_bytes)
-            .and_then(|left| left.checked_sub(drawing.forms.len()))
-            .ok_or(EvidenceProblem::TooMuchText)?;
-        Ok(())
+        take(&mut self.work_left, drawing.text_work)?;
+        take(&mut self.work_left, drawing.forms.len())?;
+        take(&mut self.bytes_left, drawing.bytes)?;
+        take(&mut self.bytes_left_on_the_page, drawing.bytes)
     }
 
     fn read_form(
@@ -109,12 +112,19 @@ impl TextBudget {
     }
 }
 
+fn take(left: &mut usize, amount: usize) -> Result<(), EvidenceProblem> {
+    *left = left
+        .checked_sub(amount)
+        .ok_or(EvidenceProblem::TooMuchText)?;
+    Ok(())
+}
+
 fn read_drawing(
     pdf: &PdfDocument,
     content: &[u8],
     owner: &Object,
 ) -> Result<Drawing, EvidenceProblem> {
-    if content.len() > MAX_DRAWING_BYTES {
+    if content.len() > MAX_BYTES_ON_A_PAGE {
         return Err(EvidenceProblem::TooMuchText);
     }
     let named = match entry(pdf, owner, "Resources")? {
@@ -124,7 +134,8 @@ fn read_drawing(
     let named = named.as_ref().and_then(Object::as_dict);
     let operators = parse_content_stream(content).map_err(problem)?;
     Ok(Drawing {
-        text_bytes: operators.iter().map(text_bytes).sum(),
+        bytes: content.len(),
+        text_work: operators.iter().map(text_work).sum(),
         forms: operators
             .iter()
             .filter_map(|operator| match operator {
@@ -135,7 +146,7 @@ fn read_drawing(
     })
 }
 
-fn text_bytes(operator: &Operator) -> usize {
+fn text_work(operator: &Operator) -> usize {
     match operator {
         Operator::Tj { text } | Operator::Quote { text } | Operator::DoubleQuote { text, .. } => {
             text.len()
@@ -144,7 +155,7 @@ fn text_bytes(operator: &Operator) -> usize {
             .iter()
             .map(|element| match element {
                 TextElement::String(text) => text.len(),
-                TextElement::Offset(_) => 0,
+                TextElement::Offset(_) => 1,
             })
             .sum(),
         _ => 0,

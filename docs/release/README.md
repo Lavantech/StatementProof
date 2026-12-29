@@ -78,15 +78,15 @@ A release is never replaced. When one is broken, say so in its notes and publish
 
 ## Security review
 
-A reviewer who had not written the code read all of it, looking for ways that a hostile file, a web page, an assistant or a person in the network could cause harm. The review covered the revision before the release stage.
+A reviewer who had not written the code read all of it, looking for ways that a hostile file, a web page, an assistant or a person in the network could cause harm. A second reviewer then tried to get around the fixes, and found gaps that are included here. Both worked with made-up data. The reviewers were AI models, not people, so a review by a person would still add something.
 
 | Finding | Resolution |
 | --- | --- |
 | A wrong password was not counted when the browser closed the connection before the answer. An attacker could guess without a pause and use up the memory. | One password is checked at a time, and it counts whether or not anyone waits for the answer. |
-| A PDF page could name the same large part thousands of times and keep the reader busy for hours. | The reader adds up the parts of a page first, and stops at 32 MB, at a damaged part or after 10 seconds. |
-| A CSV of 20 MB could hold 10 million tiny rows and use 3 GB of memory. | A CSV with more than 200,000 rows is refused. |
+| A small PDF could keep the reader busy for hours or use gigabytes of memory. It named the same large part or drawing again and again, or spread the work over many pages. | The reader adds up everything that all pages draw before it reads any text. It stops at 4 MB on a page and 16 MB in the document. |
+| A CSV of 20 MB with millions of tiny rows used 3 GB of memory, and one with a very wide header took many minutes. | A CSV with more than 200,000 lines or 200 columns is refused before it is read. |
 | On a home server that runs for months, old transactions were never forgotten. Exporting everything again postponed it. | SyncEngine also forgets at the start of each job, and counts the days from the first export of each transaction. |
-| A group of four digits that looks like a year could be part of an account number and was sent to a cloud model. | A year is sent only next to the name of a month. |
+| Parts of an account number that look like a year, a date or single digits were sent to a cloud model. | A year is sent only next to the name of a month, a date only when it is possible, and a small number only when it stands alone. |
 | A database or an export that others could read, for example after a restore, stayed that way. | SyncEngine makes the file private again when it uses it. |
 | An error inside a library could print text of a statement to the log. | An internal error prints only its place in the code. |
 | A session ended 15 minutes after the sign-in, even in use. | It ends after 15 minutes without use, as documented. |

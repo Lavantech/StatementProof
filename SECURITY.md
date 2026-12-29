@@ -14,7 +14,7 @@ The owner answers within seven days and says whether the report is confirmed. A 
 
 Each workspace has its own list of authorized folders, and only files inside them are opened. `cap-std` resolves every path from the open folder, one step at a time. A path with `..`, an absolute path or a link that leads outside is refused, even when a file is replaced by a link after it was listed. Two declared folders may not overlap, so a file cannot belong to two workspaces. A hard link cannot be told apart from an ordinary file, so do not create one in an authorized folder for a file that should stay private.
 
-Statement files are opened for reading only. Nothing in their folders is written, moved or deleted, and no write permission is needed there. Only names that end in `.csv`, `.pdf` or `.xlsx` are opened. Other files are counted, never read. So are hidden files, unless a link with a visible name leads to one in the same folder. A file over 20 MB is refused, a CSV with more than 200,000 rows too, and so is a workspace with more than 10,000 files and folders. File names can hold account digits, so debug output leaves them out.
+Statement files are opened for reading only. Nothing in their folders is written, moved or deleted, and no write permission is needed there. Only names that end in `.csv`, `.pdf` or `.xlsx` are opened. Other files are counted, never read. So are hidden files, unless a link with a visible name leads to one in the same folder. A file over 20 MB is refused, a CSV with more than 200,000 lines or 200 columns too, and so is a workspace with more than 10,000 files and folders. File names can hold account digits, so debug output leaves them out.
 
 ## Writing an export
 
@@ -42,7 +42,7 @@ An assistant with access to files or a terminal could open the folders directly,
 
 `syncengine review` listens on 127.0.0.1 only. Another computer cannot reach it. Do not forward the port, because the page uses plain HTTP. `syncengine serve` is the command for [other devices](#serving-other-devices).
 
-Every page except the sign-in and its style needs a signed-in owner. The password file holds an Argon2id hash and only the owner's user account can read it. A session ends after 15 minutes without use, at sign-out, and when the program stops. Sessions are kept in memory only. The cookie cannot be read by scripts and is never sent from another site. Five wrong passwords in a row pause every sign-in for a minute. Only one password is checked at a time, and it counts even when the browser does not wait for the answer.
+Every page except the sign-in and its style needs a signed-in owner. The password file holds an Argon2id hash and only the owner's user account can read it. A session ends after 15 minutes without use, at sign-out, and when the program stops. A page that is still loading cannot bring it back. Sessions are kept in memory only. The cookie cannot be read by scripts and is never sent from another site. Five wrong passwords in a row pause every sign-in for a minute. Only one password is checked at a time, and it counts even when the browser does not wait for the answer.
 
 A request that another site starts is refused. The page has no scripts, loads nothing from elsewhere, cannot be framed and is not cached. Text from a statement is always escaped, so it cannot become part of the page.
 
@@ -64,7 +64,7 @@ In Docker the program runs as the owner's user without any rights of an administ
 
 ## Reading a PDF
 
-A PDF is untrusted input, even when it comes from a bank. The reader refuses a file over 20 MB or 100 pages, a page over 10,000 words, and a document over 100,000 words. Before it reads a page, it counts the text the page would draw, including drawings that repeat or nest, and stops at 500,000 bytes. This keeps a small file from using gigabytes of memory. The parts of a page may unpack to 32 MB together. It stops after 10 seconds, checked between steps, so one slow step can run past that limit.
+A PDF is untrusted input, even when it comes from a bank. The reader refuses a file over 20 MB or 100 pages, a page over 10,000 words, and a document over 100,000 words. Before it reads any text, it adds up what every page would draw, including drawings that repeat or nest. It stops at 500,000 bytes of text and spacing, at 4 MB of instructions on a page and at 16 MB in the document. Real statements stay far below that. This keeps a small file from using gigabytes of memory. It also stops after 10 seconds, checked between steps, so one slow step can run past that limit.
 
 A damaged file, a file that had to be repaired, a file with text left out and a file that needs a password are all refused, never partly used. Text drawn in the PDF's invisible mode and rotated text are ignored. Text hidden in another way, such as white on white or under an image, is still read. A scanned page among readable pages is not noticed, so its transactions show up as differences from the CSV. A PDF cannot run scripts, open links or load other files here.
 
@@ -74,7 +74,7 @@ AI is off by default, for each workspace. A model gets the text of a PDF without
 
 **A local model** must be on this computer or in the home network. SyncEngine refuses a public address and a model name that Ollama marks as a cloud model. A name without a dot, or one that ends in `.local`, `.lan`, `.internal`, `.home.arpa` or `.localhost`, is trusted without looking up its address. Before each page it asks Ollama where the model runs, and sends nothing when Ollama would forward it. It ignores proxy settings for a local model.
 
-**A cloud model** is used only when the workspace says `cloud`. Merchants, names, account numbers and amounts are then replaced by codes on this computer. Dates, a year next to the name of a month, and numbers of one or two digits stay readable. The full text needs the separate choice `cloud_with_full_text`. Requests go only to the two addresses built into the program, over HTTPS, and never follow a redirect. The key is read from a file that the owner names. It is never logged or shown, and the file is not encrypted.
+**A cloud model** is used only when the workspace says `cloud`. Merchants, names, account numbers and amounts are then replaced by codes on this computer. Dates stay readable, and so do a year next to the name of a month and a number of one or two digits that stands alone. A number in the form of a date, such as `12-11-56`, cannot be told apart from one and is sent too. The full text needs the separate choice `cloud_with_full_text`. Requests go only to the two addresses built into the program, over HTTPS, and never follow a redirect. The key is read from a file that the owner names. It is never logged or shown, and the file is not encrypted.
 
 **Column names are sent as written**, because a hidden name would mean nothing. The answer can only pair a column number with one of eight fields. The owner confirms every match, and no value ever comes from the model.
 

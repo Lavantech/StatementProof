@@ -8,10 +8,10 @@ use syncengine_statement_text::{establish_date_order, parse_cents, parse_date};
 
 use crate::columns::{AmountColumns, Columns, CurrencySource, DateColumns};
 use crate::layout::{Layout, find_layout, is_recognized};
-use crate::lines::{numbered_lines, read_row};
+use crate::lines::{filled_lines, read_row};
 use crate::source_sign::{establish_source_sign, sign_contradicts_type};
 
-const MAX_ROWS: usize = 200_000;
+const MAX_LINES: usize = 200_000;
 
 pub struct CsvStatementReader;
 
@@ -43,6 +43,9 @@ impl StatementParser for CsvStatementReader {
         document: &[u8],
         confirmed: &ConfirmedFacts,
     ) -> Result<ParsedStatement, StatementProblem> {
+        if filled_lines(document).nth(MAX_LINES).is_some() {
+            return Err(StatementProblem::TooManyLines);
+        }
         let Layout {
             header_line,
             delimiter,
@@ -50,16 +53,10 @@ impl StatementParser for CsvStatementReader {
             unused_columns,
         } = find_layout(document, confirmed)?;
 
-        let rows: Vec<(u64, Result<StringRecord, RowProblem>)> = numbered_lines(document)
-            .filter(|(line, text)| {
-                header_line.is_none_or(|header| *line > header) && !matches!(*text, b"" | b"\r")
-            })
+        let rows: Vec<(u64, Result<StringRecord, RowProblem>)> = filled_lines(document)
+            .filter(|(line, _)| header_line.is_none_or(|header| *line > header))
             .map(|(line, text)| (line, read_row(text, delimiter, columns.count)))
-            .take(MAX_ROWS.saturating_add(1))
             .collect();
-        if rows.len() > MAX_ROWS {
-            return Err(StatementProblem::TooManyRows);
-        }
         let readable: Vec<&StringRecord> = rows
             .iter()
             .filter_map(|(_, row)| row.as_ref().ok())

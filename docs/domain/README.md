@@ -224,7 +224,7 @@ The application ports `StatementHistory` and `JobStore` describe the storage, an
 | `source_missing` | There is nothing to read. |
 | `source_format_unsupported` | SyncEngine cannot read this file format yet. |
 | `sources_ambiguous` | Several files may belong together, and their transactions do not settle which. |
-| `source_unreadable` | A file is damaged, scanned or protected, a CSV has more than 200,000 rows, or it needs a fact from the owner, such as the order of day and month. |
+| `source_unreadable` | A file is damaged, scanned or protected, a CSV has more than 200,000 lines or 200 columns, or it needs a fact from the owner, such as the order of day and month. |
 | `columns_unknown` | The CSV names its columns in a way SyncEngine does not know, and the owner has not matched them yet. |
 | `csv_possibly_not_read` | Another file could not be read, and it may be the CSV of this PDF. |
 | `sources_changed` | The files changed after the job started. The next job reads them again. |

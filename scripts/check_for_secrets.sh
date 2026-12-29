@@ -10,8 +10,8 @@ if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
     exit 1
 fi
 
-added=$(git log --all --diff-filter=A --name-only --format= | sort -u)
-found=$(printf '%s\n' "$added" | grep -Ei "$private_files" || true)
+added=$(git -c core.quotePath=false log --all -m --no-renames --diff-filter=A --name-only --format=)
+found=$(printf '%s\n' "$added" | sort -u | grep -Ei "$private_files" || true)
 if [ -n "$found" ]; then
     printf 'error: the history holds files that could be statements, databases or keys\n%s\n' "$found" >&2
     exit 1
@@ -22,6 +22,17 @@ if ! docker version >/dev/null 2>&1; then
     exit 1
 fi
 
-docker run --rm --network none --volume "$PWD:/repository:ro" "$image" \
-    git --no-banner --redact --verbose /repository
+history=$(git rev-parse --path-format=absolute --git-common-dir)
+report=$(
+    docker run --rm --network none --volume "$history:/history:ro" "$image" \
+        git --no-banner --no-color --redact --verbose --log-opts='--all -m --no-renames' /history 2>&1
+) || {
+    printf '%s\nerror: the history holds a secret, or it could not be searched\n' "$report" >&2
+    exit 1
+}
+printf '%s\n' "$report"
+if ! printf '%s\n' "$report" | grep -Eq '[1-9][0-9]* commits scanned'; then
+    echo 'error: no commit was searched' >&2
+    exit 1
+fi
 echo 'No secrets and no private files in the history.'
