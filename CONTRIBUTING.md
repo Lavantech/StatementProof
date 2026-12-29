@@ -5,7 +5,7 @@ Development is private until licensing and contribution terms have been resolved
 ## Changes
 
 - Work in small changes tied to a roadmap stage. Describe the observable behavior and its failure modes.
-- Use Rust 2024 and inherit package metadata and lints from the Cargo workspace. Include Cargo.lock in changes to dependencies. Keep Rust checks limited to formatting, compilation, tests, documentation and the comment ban. Omit separate Rust linters from setup, CI, documentation and project updates.
+- Use Rust 2024 and inherit package metadata and lints from the Cargo workspace. Include Cargo.lock in changes to dependencies. Clippy runs on `src/` only, so tests may use `unwrap()`. To allow a denied lint, use `#[expect(clippy::lint_name, reason = "...")]` on the smallest item that needs it.
 - Keep business rules deterministic and free of I/O. Put external SDKs, formats and storage behind application-owned interfaces. Add modules when an actual use case requires them.
 - Before writing general-purpose code, look for a maintained library and test it against the project's rules. Consider its upkeep, license and extra dependencies. When none fits, say why in the pull request.
 - Name source files after what they contain and keep each `lib.rs` as a short index of modules and public exports.
