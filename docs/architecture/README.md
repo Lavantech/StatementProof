@@ -7,14 +7,20 @@ SyncEngine is a private Rust Cargo workspace. The first supported workflow will 
 ```text
 tests/ (contract tests across crates)
     ├── syncengine-csv-statements (CsvStatementReader)
+    │     └── depends on statement-text, application and domain
+    ├── syncengine-pdf-statements (PdfStatementReader)
+    │     └── depends on statement-text, application and domain
+    ├── syncengine-statement-text (parse_cents, parse_date, establish_date_order)
     │     └── depends on application and domain
-    ├── syncengine-application (FormatDetector, StatementParser, plan_extraction)
+    ├── syncengine-application (FormatDetector, StatementParser, EvidenceReader,
+    │   plan_extraction, reconcile)
     │     └── depends on domain
-    └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason,
-        Money, Currency, Date, EntryDates, Transaction)
+    └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason, Money,
+        Currency, Date, EntryDates, Transaction, StatementPeriod, MaskedAccount,
+        AmountOwed)
 ```
 
-Production behavior today is deterministic source selection, the financial types and a reader for CSV statements from any bank. The reader takes bytes. Opening files belongs to File intake. Source selection accepts an already associated and deduplicated group of formats. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, and the comparison of the two. The readers take bytes. Opening files belongs to File intake. Source selection accepts an already associated and deduplicated group of formats. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 

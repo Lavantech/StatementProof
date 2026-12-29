@@ -15,7 +15,8 @@ const SAME_IN_EVERY_ORDER: [&str; 9] = [
 const MONTH_FIRST: [&str; 3] = ["%m/%d/%Y", "%m-%d-%Y", "%m.%d.%Y"];
 const DAY_FIRST: [&str; 3] = ["%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y"];
 
-pub(crate) fn parse_date(text: &str, order: DateOrder) -> Option<Date> {
+#[must_use]
+pub fn parse_date(text: &str, order: DateOrder) -> Option<Date> {
     let ordered = match order {
         DateOrder::MonthFirst => MONTH_FIRST,
         DateOrder::DayFirst => DAY_FIRST,
@@ -27,7 +28,7 @@ pub(crate) fn parse_date(text: &str, order: DateOrder) -> Option<Date> {
         .find(|date| date.year() >= 1000)
 }
 
-pub(crate) fn establish_date_order<'a>(dates: impl Iterator<Item = &'a str>) -> Option<DateOrder> {
+pub fn establish_date_order<'a>(dates: impl Iterator<Item = &'a str>) -> Option<DateOrder> {
     let readings: Vec<_> = dates
         .map(|text| {
             (

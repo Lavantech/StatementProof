@@ -1,0 +1,59 @@
+use syncengine_domain::{AmountOwed, Date, MaskedAccount, StatementPeriod};
+
+fn date(month: i8, day: i8) -> Date {
+    Date::new(2026, month, day).unwrap()
+}
+
+#[test]
+fn only_the_last_four_digits_of_an_account_are_kept() {
+    for printed in [
+        "**** **** **** 1234",
+        "XXXX-XXXX-XXXX-1234",
+        "0000 0000 0000 1234",
+        "ending in 1234",
+        "1234",
+    ] {
+        let account = MaskedAccount::from_printed(printed).unwrap();
+        assert_eq!(account.last_digits(), "1234", "{printed}");
+    }
+}
+
+#[test]
+fn fewer_than_four_digits_do_not_identify_an_account() {
+    for printed in ["", "****", "ending in 123"] {
+        assert_eq!(MaskedAccount::from_printed(printed), None, "{printed}");
+    }
+}
+
+#[test]
+fn a_period_includes_its_first_and_last_day() {
+    let period = StatementPeriod::new(date(3, 2), date(4, 1)).unwrap();
+
+    assert_eq!((period.first(), period.last()), (date(3, 2), date(4, 1)));
+    for (day, expected) in [
+        (date(3, 1), false),
+        (date(3, 2), true),
+        (date(4, 1), true),
+        (date(4, 2), false),
+    ] {
+        assert_eq!(period.contains(day), expected);
+    }
+}
+
+#[test]
+fn a_period_cannot_end_before_it_starts() {
+    assert_eq!(StatementPeriod::new(date(4, 1), date(3, 2)), None);
+    assert!(StatementPeriod::new(date(4, 1), date(4, 1)).is_some());
+}
+
+#[test]
+fn debug_output_hides_every_value() {
+    let account = MaskedAccount::from_printed("1234").unwrap();
+    let period = StatementPeriod::new(date(3, 2), date(4, 1)).unwrap();
+    let owed = AmountOwed::from_cents(8_420);
+
+    assert_eq!(
+        format!("{account:?} {period:?} {owed:?}"),
+        "MaskedAccount { .. } StatementPeriod { .. } AmountOwed { .. }"
+    );
+}
