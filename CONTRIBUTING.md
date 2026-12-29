@@ -1,12 +1,10 @@
 # Engineering conventions
 
-The source is public, but the owner has not chosen a license yet. Do not submit external contributions or publish builds yet. [Releasing](docs/release/README.md) lists what is missing.
+Contributions are welcome under the terms below. There is no release yet, and [Releasing](docs/release/README.md) lists what is missing.
 
 ## Contribution terms
 
-**Draft.** These terms apply once the owner has chosen a license.
-
-- You keep the copyright of what you write, and you offer it under the license of the project. There is no other agreement to sign.
+- You keep the copyright of what you write, and you offer it under both licenses of the project, [MIT](LICENSE-MIT) and [Apache 2.0](LICENSE-APACHE). There is no other agreement to sign.
 - You confirm with `git commit --signoff` that you may do so, as described in the [Developer Certificate of Origin](https://developercertificate.org/). The name and email address in a commit become public.
 - Code from elsewhere needs a license from the list in `deny.toml`. Say in the pull request where it comes from.
 - Never contribute anything taken from a real statement, not even with changed names or amounts.
