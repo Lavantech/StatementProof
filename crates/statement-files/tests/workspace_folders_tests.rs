@@ -288,6 +288,16 @@ fn a_broken_link_is_reported() {
 }
 
 #[test]
+fn a_file_without_read_permission_is_not_mistaken_for_one_outside() {
+    let owner = Owner::new();
+    owner.write("private.csv", "synthetic");
+    let private = owner.inbox.join("private.csv");
+    fs::set_permissions(private, Permissions::from_mode(0o000)).unwrap();
+
+    assert_eq!(owner.read("private.csv"), Err(FileProblem::Unreadable));
+}
+
+#[test]
 fn a_file_over_the_size_limit_is_refused() {
     let owner = Owner::new();
     for (name, size) in [
