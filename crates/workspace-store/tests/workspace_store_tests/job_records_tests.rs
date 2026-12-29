@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use crate::correction::correction;
 use crate::state::{State, cafe, finish, key, record, refund, sources, statement};
-use syncengine_application::ItemOutcome::{Corrected, NeedsReview, Recorded, Unchanged};
-use syncengine_application::{
+use statementproof_application::ItemOutcome::{Corrected, NeedsReview, Recorded, Unchanged};
+use statementproof_application::{
     ItemResult, Job, JobId, JobItem, JobStore, ReviewCause, StatementHistory, StoreProblem,
 };
 

@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use syncengine_application::{
+use statementproof_application::{
     DateOrder, Evidence, EvidenceProblem, EvidenceReader, FormatDetector, PrintedText,
     StatementEvidence,
 };
-use syncengine_domain::{AmountOwed, Currency, Date, SourceFormat, StatementPeriod};
+use statementproof_domain::{AmountOwed, Currency, Date, SourceFormat, StatementPeriod};
 
 use crate::account::find_account;
 use crate::balances::{PrintedBalance, closing_balances, opening_balances};

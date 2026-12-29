@@ -3,8 +3,8 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use syncengine_application::{FileProblem, StatementFile, StatementSource};
-use syncengine_statement_files::{DeclaredFolders, WorkspaceProblem, Workspaces};
+use statementproof_application::{FileProblem, StatementFile, StatementSource};
+use statementproof_statement_files::{DeclaredFolders, WorkspaceProblem, Workspaces};
 use tempfile::TempDir;
 
 struct Owner {

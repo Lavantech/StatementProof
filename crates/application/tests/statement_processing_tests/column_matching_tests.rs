@@ -1,19 +1,19 @@
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 
-use strum::IntoEnumIterator;
-use syncengine_application::AiProblem::{AnswerUnusable, Refused, Unavailable};
-use syncengine_application::StatementField::{
+use statementproof_application::AiProblem::{AnswerUnusable, Refused, Unavailable};
+use statementproof_application::StatementField::{
     self, Amount, Currency, Debit, Description, PostingDate, TransactionId,
 };
-use syncengine_application::{
+use statementproof_application::{
     AssessmentRules, ConfirmedColumns, ConfirmedFacts, DecisionProblem, ExportBlocker, Finding,
     ItemOutcome, ItemResult, MatchedColumn, NeededColumn, OwnerDecision, OwnerDecisions,
     PrintedColumn, ReviewCause, ReviewItem, RowProblem, SourceContent, SourceSet, StatementGroup,
     StatementProblem, UnknownColumns, decide, review_statements, run_job, start_job,
     take_back_csv_answers,
 };
-use syncengine_domain::{ExtractionPlan, Fingerprint, ReviewReason};
+use statementproof_domain::{ExtractionPlan, Fingerprint, ReviewReason};
+use strum::IntoEnumIterator;
 
 use crate::groups::{csv_alone, intake, key, of_account, pair, source};
 use crate::in_memory_store::InMemoryStore;
@@ -352,7 +352,7 @@ fn a_match_is_kept_when_the_file_can_be_read_with_it() {
 fn answers_about_a_csv_can_be_taken_back_until_it_is_right() {
     let wrong = || {
         pair([1, 2], "CAFE", |evidence| {
-            evidence.closing_balance = syncengine_application::Evidence::NotFound;
+            evidence.closing_balance = statementproof_application::Evidence::NotFound;
         })
     };
     let answered = matched_by_the_owner(1, NAMES);

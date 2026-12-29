@@ -1,6 +1,6 @@
-use syncengine_application::{ConfirmedFacts, RowProblem, StatementParser};
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_domain::SourceSign;
+use statementproof_application::{ConfirmedFacts, RowProblem, StatementParser};
+use statementproof_csv_statements::CsvStatementReader;
+use statementproof_domain::SourceSign;
 
 fn source_cents(amount: &str) -> Result<i64, RowProblem> {
     let document = format!("Date;Description;Amount (CAD)\n2026-03-02;SYNTHETIC;{amount}\n");

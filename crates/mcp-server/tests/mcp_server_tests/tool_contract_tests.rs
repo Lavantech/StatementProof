@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use crate::assistant::Assistant;
 use crate::bank_files::BankFiles;
 use serde_json::Value;
-use syncengine_local_processor::{Configuration, LocalProcessor};
-use syncengine_mcp_server::{ServerStopped, serve_assistant};
+use statementproof_local_processor::{Configuration, LocalProcessor};
+use statementproof_mcp_server::{ServerStopped, serve_assistant};
 
 const DOCUMENTED: &str = include_str!("../../../../docs/mcp/README.md");
 const TOOLS: [&str; 5] = [
@@ -104,7 +104,7 @@ async fn the_assistant_is_told_that_it_cannot_approve_anything() {
     let files = BankFiles::new(&["home"]);
     let introduction = assistant(&files).await.introduction();
 
-    assert_eq!(introduction["serverInfo"]["name"], "syncengine");
+    assert_eq!(introduction["serverInfo"]["name"], "statementproof");
     assert_eq!(introduction["capabilities"].get("resources"), None);
     let instructions = introduction["instructions"].as_str().unwrap();
     assert!(instructions.contains("You cannot approve"));

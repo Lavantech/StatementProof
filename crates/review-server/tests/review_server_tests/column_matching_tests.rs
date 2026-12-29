@@ -53,7 +53,7 @@ async fn unknown_columns_are_matched_by_hand_without_ai() {
     let files = with_pdf();
     let mut browser = Browser::signed_in(&files, "").await;
     let home = browser.get("/").await;
-    assert!(home.has("a way SyncEngine does not know"));
+    assert!(home.has("a way StatementProof does not know"));
     assert!(home.has("it may be the CSV of this PDF"));
     assert!(!home.has("with AI<"));
     let item = first_item(&mut browser).await;
@@ -123,7 +123,7 @@ async fn a_partial_match_leaves_the_rest_to_the_owner() {
     let refused = browser.post(&item, &choices(1, &partial)).await;
 
     assert!(refused.has("Nothing was saved."));
-    assert!(refused.has("a way SyncEngine does not know"));
+    assert!(refused.has("a way StatementProof does not know"));
     assert_eq!(chosen(&refused), partial);
     let saved = browser.post(&item, &choices(1, &RIGHT)).await;
     assert_eq!(saved.goes_to(), "/");
@@ -214,7 +214,7 @@ async fn the_next_file_with_the_same_names_suggests_the_confirmed_match() {
 
     let home = browser.get("/").await;
 
-    assert!(home.has("a way SyncEngine does not know") && !home.has("with AI<"));
+    assert!(home.has("a way StatementProof does not know") && !home.has("with AI<"));
     let item = first_item(&mut browser).await;
     assert_eq!(chosen(&browser.get(&item).await), RIGHT);
     let saved = browser.post(&item, &choices(1, &RIGHT)).await;
@@ -262,6 +262,6 @@ async fn a_choice_that_is_not_on_the_list_is_refused() {
     let page = browser.post(&item, "revision=1").await;
     assert!(page.has("because you changed nothing"));
     let page = browser.post(&item, &choices(1, &["not_used"; 5])).await;
-    assert!(page.has("a way SyncEngine does not know"));
+    assert!(page.has("a way StatementProof does not know"));
     assert!(!page.has("Nothing was saved. Choose what each column holds."));
 }

@@ -5,7 +5,7 @@ pub(crate) fn owner_page(title: &str, content: &Html) -> Html {
         title,
         &html! {
             header {
-                a href="/" { "SyncEngine" }
+                a href="/" { "StatementProof" }
                 form method="post" action="/sign-out" { button.quiet { "Sign out" } }
             }
             main {
@@ -21,7 +21,7 @@ pub(crate) fn sign_in_page(problem: Option<&str>) -> Html {
         "Sign in",
         &html! {
             main.narrow {
-                h1 { "SyncEngine" }
+                h1 { "StatementProof" }
                 p { "Sign in to review your statements." }
                 @if let Some(problem) = problem { p.notice role="alert" { (problem) } }
                 form method="post" action="/sign-in" {
@@ -58,7 +58,7 @@ fn page(title: &str, content: &Html) -> Html {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 meta name="color-scheme" content="light dark";
-                title { (title) " · SyncEngine" }
+                title { (title) " · StatementProof" }
                 link rel="stylesheet" href="/style.css";
             }
             body { (content) }

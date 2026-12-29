@@ -1,7 +1,7 @@
-use syncengine_application::{ConfirmedFacts, FormatDetector, RowProblem};
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_domain::SourceFormat::{Csv, Unknown};
-use syncengine_domain::{Currency, SourceSign};
+use statementproof_application::{ConfirmedFacts, FormatDetector, RowProblem};
+use statementproof_csv_statements::CsvStatementReader;
+use statementproof_domain::SourceFormat::{Csv, Unknown};
+use statementproof_domain::{Currency, SourceSign};
 
 use crate::reading::parse_with;
 

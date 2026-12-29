@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use syncengine_domain::Fingerprint;
+use statementproof_domain::Fingerprint;
 
 use crate::reconciliation::unread_rows;
 use crate::{

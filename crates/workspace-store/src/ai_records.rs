@@ -1,9 +1,9 @@
 use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, Row, params};
-use syncengine_application::{
+use statementproof_application::{
     Direction, ProposalStore, ProposedPages, ProposedTransaction, StoreProblem,
 };
-use syncengine_domain::Fingerprint;
+use statementproof_domain::Fingerprint;
 
 use crate::WorkspaceStore;
 use crate::workspace_store::store_problem;

@@ -1,6 +1,6 @@
+use statementproof_application::{NeededColumn, StatementField};
+use statementproof_domain::Currency;
 use strum::IntoEnumIterator;
-use syncengine_application::{NeededColumn, StatementField};
-use syncengine_domain::Currency;
 
 use crate::column_names::ColumnNames;
 

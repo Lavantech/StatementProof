@@ -1,6 +1,6 @@
 # Home server
 
-Run SyncEngine in Docker on a computer at home, and reach the [review page](../review/README.md) and the [assistant tools](../mcp/README.md) from your other devices.
+Run StatementProof in Docker on a computer at home, and reach the [review page](../review/README.md) and the [assistant tools](../mcp/README.md) from your other devices.
 
 One program serves both. The review page asks for your password, and an assistant needs a key. Docker publishes the port only to the server itself, so nothing is reachable from your network until you add an encrypted address in front of it.
 
@@ -11,25 +11,25 @@ You need Docker 28 or newer with Compose on Linux or macOS, about 4 GB of free d
 1. Get the source.
 
    ```sh
-   git clone https://github.com/Lavantech/SyncEngine.git
-   cd SyncEngine
+   git clone https://github.com/Lavantech/StatementProof.git
+   cd StatementProof
    ```
 
 2. Create the folders, outside the source. Only your user account should read them.
 
    ```sh
-   mkdir -p ~/syncengine/statements/personal ~/syncengine/exports/personal ~/syncengine/state/personal ~/syncengine/settings
-   chmod -R go= ~/syncengine
+   mkdir -p ~/statementproof/statements/personal ~/statementproof/exports/personal ~/statementproof/state/personal ~/statementproof/settings
+   chmod -R go= ~/statementproof
    ```
 
 3. Tell Docker where they are and which user owns them. This writes the file `.env` in the source folder, which Git ignores.
 
    ```sh
-   echo "SYNCENGINE_FOLDER=$HOME/syncengine" > .env
-   echo "SYNCENGINE_USER=$(id -u):$(id -g)" >> .env
+   echo "STATEMENTPROOF_FOLDER=$HOME/statementproof" > .env
+   echo "STATEMENTPROOF_USER=$(id -u):$(id -g)" >> .env
    ```
 
-4. Write `~/syncengine/settings/syncengine.toml`. The paths are the ones inside the container. Leave out `address` until you have [an encrypted address](#reach-it-from-other-devices).
+4. Write `~/statementproof/settings/statementproof.toml`. The paths are the ones inside the container. Leave out `address` until you have [an encrypted address](#reach-it-from-other-devices).
 
    ```toml
    [workspaces.personal]
@@ -49,8 +49,8 @@ You need Docker 28 or newer with Compose on Linux or macOS, about 4 GB of free d
 
    ```sh
    docker compose build
-   docker compose run --rm syncengine password
-   docker compose run --rm syncengine assistant-key
+   docker compose run --rm statementproof password
+   docker compose run --rm statementproof assistant-key
    ```
 
 6. Start it. It starts again by itself after a restart of the server.
@@ -81,7 +81,7 @@ Every other part of the container is read-only. The program runs as your user, w
 | `address` | The `https://` address your other devices use |
 | `assistant_key_file` | File for a hash of the assistant's key. The key itself is never written. |
 
-The `port` under `[review]` is only for `syncengine review`. To use another port on the server, add `SYNCENGINE_PORT=9000` to `.env`.
+The `port` under `[review]` is only for `statementproof review`. To use another port on the server, add `STATEMENTPROOF_PORT=9000` to `.env`.
 
 ## Reach it from other devices
 
@@ -120,7 +120,7 @@ Give the assistant the address with `/mcp` at the end, and the key. Most assista
 ```json
 {
   "mcpServers": {
-    "syncengine": {
+    "statementproof": {
       "type": "http",
       "url": "https://nas.example.com/mcp",
       "headers": { "Authorization": "Bearer the-key-from-step-5" }
@@ -134,7 +134,7 @@ The assistant gets the same five tools and [sees the same fields](../mcp/README.
 If the key was seen by someone, make a new one and restart. The old key then stops working.
 
 ```sh
-docker compose run --rm syncengine assistant-key
+docker compose run --rm statementproof assistant-key
 docker compose restart
 ```
 
@@ -144,11 +144,11 @@ A container cannot reach an Ollama that listens on `127.0.0.1` of the server. Ru
 
 ## Back up
 
-The folders `state` and `settings` hold everything SyncEngine cannot create again: the history of your statements, your answers and categories, and what was exported. Stop the program first, so that the copy is complete.
+The folders `state` and `settings` hold everything StatementProof cannot create again: the history of your statements, your answers and categories, and what was exported. Stop the program first, so that the copy is complete.
 
 ```sh
 docker compose stop
-(umask 077 && tar -czf ~/syncengine-backup.tar.gz -C ~/syncengine state settings)
+(umask 077 && tar -czf ~/statementproof-backup.tar.gz -C ~/statementproof state settings)
 docker compose start
 ```
 
@@ -156,11 +156,11 @@ Only your user account can read the copy, but it is not encrypted. Treat it like
 
 ## Recover
 
-1. Install SyncEngine on the new server with steps 1 to 3.
+1. Install StatementProof on the new server with steps 1 to 3.
 2. Put the copy into your home folder and unpack it over the new folders.
 
    ```sh
-   tar -xzf ~/syncengine-backup.tar.gz -C ~/syncengine
+   tar -xzf ~/statementproof-backup.tar.gz -C ~/statementproof
    ```
 
 3. Copy your statements into `statements` again.

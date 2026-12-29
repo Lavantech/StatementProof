@@ -1,5 +1,5 @@
 use serde_json::Value;
-use syncengine_application::AiProblem;
+use statementproof_application::AiProblem;
 
 pub trait LanguageModel: Send + Sync {
     fn answer(&self, question: &Question<'_>) -> Result<String, AiProblem>;

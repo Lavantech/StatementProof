@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use syncengine_application::{
+use statementproof_application::{
     ConfirmedStatement, Evidence, SourceContent, SourceFile, StatementEvidence, StatementFile,
     StatementGroup, StatementIntake, StatementKey,
 };
-use syncengine_domain::{
+use statementproof_domain::{
     AmountOwed, Currency, EntryDates, ExtractionPlan, Fingerprint, MaskedAccount, StatementPeriod,
 };
 

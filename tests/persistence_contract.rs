@@ -9,11 +9,11 @@ use std::path::Path;
 use std::process::{self, Command};
 
 use processor::Processor;
-use syncengine_application::ExportScope::{Everything, NewAndCorrected};
-use syncengine_application::ItemOutcome::{Corrected, Recorded, Unchanged};
-use syncengine_application::{ItemOutcome, StatementHistory, start_job};
+use statementproof_application::ExportScope::{Everything, NewAndCorrected};
+use statementproof_application::ItemOutcome::{Corrected, Recorded, Unchanged};
+use statementproof_application::{ItemOutcome, StatementHistory, start_job};
 
-const CRASH_FOLDER: &str = "SYNCENGINE_TEST_CRASH_FOLDER";
+const CRASH_FOLDER: &str = "STATEMENTPROOF_TEST_CRASH_FOLDER";
 const MONTHS: [(&str, &str, &str, &str); 3] = [
     ("Nov", "2026-11", "$0.00", "$10.00"),
     ("Dec", "2026-12", "$10.00", "$20.00"),

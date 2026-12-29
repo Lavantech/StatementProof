@@ -77,12 +77,13 @@ fn a_problem_at_the_start_is_explained_outside_the_protocol() {
     let missing = configured.path.with_extension("missing");
     assert_eq!(
         start_problem("mcp", &missing),
-        "syncengine: the configuration file cannot be read\n"
+        "statementproof: the configuration file cannot be read\n"
     );
 
     fs::remove_dir(configured.files.folder("home", "outbox")).unwrap();
     assert!(
-        start_problem("mcp", &configured.path).starts_with("syncengine: cannot open the folder /")
+        start_problem("mcp", &configured.path)
+            .starts_with("statementproof: cannot open the folder /")
     );
 }
 
@@ -92,6 +93,6 @@ fn a_connection_that_never_becomes_an_assistant_is_a_failure() {
 
     assert_eq!(
         start_problem("mcp", &configured.path),
-        "syncengine: the connection to the assistant failed\n"
+        "statementproof: the connection to the assistant failed\n"
     );
 }

@@ -1,5 +1,7 @@
-use syncengine_application::{Confirmation, FileProblem, ReviewCause, StatementKey, StoreProblem};
-use syncengine_local_processor::JobFailure;
+use statementproof_application::{
+    Confirmation, FileProblem, ReviewCause, StatementKey, StoreProblem,
+};
+use statementproof_local_processor::JobFailure;
 
 const CENTS_IN_A_UNIT: u64 = 100;
 const DIGITS_IN_A_GROUP: usize = 3;
@@ -41,26 +43,26 @@ pub(crate) fn confirm(confirmation: Confirmation) -> &'static str {
 pub(crate) fn explain_failure(failure: JobFailure) -> &'static str {
     match failure {
         JobFailure::Store(StoreProblem::Unavailable) => {
-            "SyncEngine could not write to the database of this workspace. The disk may be full."
+            "StatementProof could not write to the database of this workspace. The disk may be full."
         }
         JobFailure::Store(StoreProblem::Damaged) => {
-            "The database of this workspace holds something SyncEngine cannot understand."
+            "The database of this workspace holds something StatementProof cannot understand."
         }
         JobFailure::Store(StoreProblem::ChangedMeanwhile) => {
             "Another program changed the database at the same time. Try again."
         }
-        JobFailure::Internal => "Something went wrong in SyncEngine.",
+        JobFailure::Internal => "Something went wrong in StatementProof.",
     }
 }
 
 pub(crate) fn explain_refusal(problem: FileProblem) -> &'static str {
     match problem {
         FileProblem::UndeclaredFolder | FileProblem::OutsideFolder => {
-            "This leads outside the statement folders, so SyncEngine does not open it."
+            "This leads outside the statement folders, so StatementProof does not open it."
         }
         FileProblem::NotAFile => "This is not a file.",
         FileProblem::TooLarge => "The file is too large.",
-        FileProblem::Unreadable => "SyncEngine cannot open the file. Check who may read it.",
+        FileProblem::Unreadable => "StatementProof cannot open the file. Check who may read it.",
     }
 }
 
@@ -68,7 +70,7 @@ pub(crate) fn explain(cause: ReviewCause) -> &'static str {
     match cause {
         ReviewCause::SourceMissing => "There is nothing to read.",
         ReviewCause::SourceFormatUnsupported => {
-            "SyncEngine cannot read this file format. Download the statement as CSV or PDF."
+            "StatementProof cannot read this file format. Download the statement as CSV or PDF."
         }
         ReviewCause::SourcesAmbiguous => {
             "It is unclear which of these files belong together. \
@@ -78,7 +80,7 @@ pub(crate) fn explain(cause: ReviewCause) -> &'static str {
             "A file cannot be read as it is. Answer the questions about it, or download it again."
         }
         ReviewCause::ColumnsUnknown => {
-            "The CSV names its columns in a way SyncEngine does not know. \
+            "The CSV names its columns in a way StatementProof does not know. \
             Choose what each column holds."
         }
         ReviewCause::CsvPossiblyNotRead => {
@@ -114,7 +116,7 @@ pub(crate) fn explain(cause: ReviewCause) -> &'static str {
             "The date or the amount of a transaction read by AI is not clear."
         }
         ReviewCause::AiRowNotOnPdf => {
-            "AI read transactions that cancel each other out, and SyncEngine cannot find them \
+            "AI read transactions that cancel each other out, and StatementProof cannot find them \
             on the PDF."
         }
         ReviewCause::PdfEntryNotReadByAi => "The PDF shows a transaction that AI left out.",

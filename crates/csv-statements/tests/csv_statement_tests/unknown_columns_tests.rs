@@ -1,11 +1,11 @@
-use syncengine_application::NeededColumn::{Amount, Date, Description};
-use syncengine_application::StatementField as Field;
-use syncengine_application::{
+use statementproof_application::NeededColumn::{Amount, Date, Description};
+use statementproof_application::StatementField as Field;
+use statementproof_application::{
     ConfirmedColumns, ConfirmedFacts, FormatDetector, MatchedColumn, MissingFact, NeededColumn,
     ParsedStatement, StatementParser, StatementProblem, UnknownColumns,
 };
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_domain::{Currency, SourceFormat, SourceSign};
+use statementproof_csv_statements::CsvStatementReader;
+use statementproof_domain::{Currency, SourceFormat, SourceSign};
 
 const UNKNOWN: &str = "Datum;Boekdatum;Omschrijving;Bedrag CAD;Saldo\n\
     2026-03-02;2026-03-03;SYNTHETIC GROCER;84.20;84.20\n\

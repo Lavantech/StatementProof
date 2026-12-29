@@ -1,6 +1,6 @@
 use std::fmt;
 
-use syncengine_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
+use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
 
 use crate::PrintedText;
 

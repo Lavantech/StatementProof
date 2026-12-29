@@ -3,9 +3,9 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 
-use syncengine_application::{Outbox, OutboxProblem, PublishedFile};
-use syncengine_domain::Fingerprint;
-use syncengine_statement_files::{DeclaredFolders, Workspaces};
+use statementproof_application::{Outbox, OutboxProblem, PublishedFile};
+use statementproof_domain::Fingerprint;
+use statementproof_statement_files::{DeclaredFolders, Workspaces};
 use tempfile::TempDir;
 
 const SHA256_OF_ABC: [u8; 32] = [

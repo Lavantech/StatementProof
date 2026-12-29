@@ -4,7 +4,7 @@ use std::path::Path;
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, Permissions, PermissionsExt};
 use cap_tempfile::TempFile;
-use syncengine_application::{Outbox, OutboxProblem, PublishedFile};
+use statementproof_application::{Outbox, OutboxProblem, PublishedFile};
 
 use crate::file_fingerprint::fingerprint;
 

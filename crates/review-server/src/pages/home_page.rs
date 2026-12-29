@@ -1,8 +1,8 @@
 use maud::{Html, html};
-use syncengine_application::{
+use statementproof_application::{
     ItemResult, LeftOut, RecordedStatement, ReviewItem, RowsLeftOut, StatementReview,
 };
-use syncengine_local_processor::{JobState, JobStatus, LocalProcessor, LocalWorkspace};
+use statementproof_local_processor::{JobState, JobStatus, LocalProcessor, LocalWorkspace};
 
 use super::item_page::file_names;
 use super::layout::owner_page;

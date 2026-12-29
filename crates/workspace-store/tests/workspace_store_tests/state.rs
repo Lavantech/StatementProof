@@ -2,14 +2,14 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use rusqlite::Connection;
-use syncengine_application::{
+use statementproof_application::{
     ItemResult, JobId, JobStore, PostedTransaction, SourceSet, StatementContents, StatementKey,
     StoreProblem, VerifiedStatement,
 };
-use syncengine_domain::{
+use statementproof_domain::{
     AmountOwed, Currency, Date, Fingerprint, MaskedAccount, Money, StatementPeriod,
 };
-use syncengine_workspace_store::{Retention, WorkspaceStore};
+use statementproof_workspace_store::{Retention, WorkspaceStore};
 use tempfile::TempDir;
 
 pub(crate) struct State {
@@ -32,7 +32,7 @@ impl State {
     }
 
     pub(crate) fn file(&self) -> PathBuf {
-        self.folder.path().join("syncengine.sqlite")
+        self.folder.path().join("statementproof.sqlite")
     }
 
     pub(crate) fn raw(&self) -> Connection {

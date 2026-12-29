@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use syncengine_domain::{Date, Fingerprint};
+use statementproof_domain::{Date, Fingerprint};
 
 use crate::{
     PostedTransaction, RecordedDetails, RecordedStatement, StatementContents, StatementHistory,

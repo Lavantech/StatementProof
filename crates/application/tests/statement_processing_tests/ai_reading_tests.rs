@@ -1,14 +1,14 @@
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 
-use syncengine_application::AiProblem::{AnswerUnusable, Refused, Unavailable};
-use syncengine_application::{
+use statementproof_application::AiProblem::{AnswerUnusable, Refused, Unavailable};
+use statementproof_application::{
     AssessmentRules, Candidate, ConfirmedStatement, Direction, Evidence, ItemOutcome, ItemResult,
     PrintedDates, ProposalStore, ProposedTransaction, ReviewCause, StatementEntry,
     StatementEvidence, StatementGroup, assess_group, discard_wrong_reading, review_statements,
     run_job, start_job,
 };
-use syncengine_domain::{AmountOwed, Currency, ExtractionPlan};
+use statementproof_domain::{AmountOwed, Currency, ExtractionPlan};
 
 use crate::agreeing_pair::march;
 use crate::groups::{intake, key, of_account, pair};

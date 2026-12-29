@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use syncengine_domain::{AmountOwed, Currency, MaskedAccount};
+use statementproof_domain::{AmountOwed, Currency, MaskedAccount};
 
 use crate::transaction_pairing::merge_into_recorded;
 use crate::{PublishedFile, SourceSet, StatementContents, StatementKey, VerifiedStatement};

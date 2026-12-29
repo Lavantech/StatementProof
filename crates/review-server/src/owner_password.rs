@@ -6,7 +6,7 @@ use std::path::Path;
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
-use syncengine_local_processor::write_private_file;
+use statementproof_local_processor::write_private_file;
 
 const SHORTEST_PASSWORD: usize = 12;
 
@@ -90,7 +90,7 @@ impl fmt::Debug for OwnerPassword {
 impl fmt::Display for PasswordProblem {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::NotChosenYet => "choose a password first with: syncengine password",
+            Self::NotChosenYet => "choose a password first with: statementproof password",
             Self::FileUnusable => "the password file cannot be used",
             Self::TerminalUnavailable => "a password can only be typed in a terminal",
             Self::WrongPassword => "that is not the current password",

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use pdf_oxide::PdfDocument;
 use pdf_oxide::object::Object;
-use syncengine_application::EvidenceProblem;
+use statementproof_application::EvidenceProblem;
 
 use crate::page_text::problem;
 

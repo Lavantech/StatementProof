@@ -1,6 +1,6 @@
 use std::fs;
 
-use syncengine_mcp_server::{AssistantKey, KeyProblem, make_assistant_key};
+use statementproof_mcp_server::{AssistantKey, KeyProblem, make_assistant_key};
 
 #[test]
 fn a_key_is_shown_once_and_kept_only_as_a_hash() {
@@ -61,7 +61,7 @@ fn each_key_problem_says_what_to_do() {
     for (problem, text) in [
         (
             KeyProblem::NotMadeYet,
-            "make a key first with: syncengine assistant-key",
+            "make a key first with: statementproof assistant-key",
         ),
         (
             KeyProblem::FileUnusable,

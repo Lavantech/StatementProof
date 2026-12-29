@@ -1,12 +1,12 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 
-use syncengine_application::{
+use statementproof_application::{
     AiProblem, AiReaders, AssessmentRules, ColumnMatch, ColumnMatcher, Direction,
     MissingPostingDates, ParsedRow, ParsedStatement, PrintedPage, PrintedText, ProposalReader,
     ProposedTransaction, RowProblem, StatementEvidence, TransactionProposer,
 };
-use syncengine_domain::{Currency, EntryDates, Money, SourceSign, Transaction};
+use statementproof_domain::{Currency, EntryDates, Money, SourceSign, Transaction};
 
 use crate::agreeing_pair::march;
 

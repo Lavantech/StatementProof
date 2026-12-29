@@ -3,12 +3,12 @@ WORKDIR /source
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/source/target \
-    cargo build --release --locked --package syncengine-program \
-    && cp target/release/syncengine /syncengine
+    cargo build --release --locked --package statementproof-program \
+    && cp target/release/statementproof /statementproof
 
 FROM gcr.io/distroless/cc-debian13:nonroot
-COPY --from=build /syncengine /usr/local/bin/syncengine
-ENV SYNCENGINE_CONFIG=/settings/syncengine.toml
+COPY --from=build /statementproof /usr/local/bin/statementproof
+ENV STATEMENTPROOF_CONFIG=/settings/statementproof.toml
 EXPOSE 8420
-ENTRYPOINT ["syncengine"]
+ENTRYPOINT ["statementproof"]
 CMD ["serve"]

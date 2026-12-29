@@ -5,15 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::symlink;
 
-use support::statement_pdf;
-use syncengine_application::{
+use statementproof_application::{
     FileProblem, Finding, Reconciliation, SourceFile, StatementGroup, StatementIntake,
     StatementReaders, reconcile, take_in_statements,
 };
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_domain::{ExtractionPlan, ReviewReason};
-use syncengine_pdf_statements::PdfStatementReader;
-use syncengine_statement_files::{DeclaredFolders, Workspaces};
+use statementproof_csv_statements::CsvStatementReader;
+use statementproof_domain::{ExtractionPlan, ReviewReason};
+use statementproof_pdf_statements::PdfStatementReader;
+use statementproof_statement_files::{DeclaredFolders, Workspaces};
+use support::statement_pdf;
 use tempfile::TempDir;
 
 const CSV: &str = "\

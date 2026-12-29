@@ -5,7 +5,7 @@ use std::process::Command;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use syncengine_review_server::choose_password;
+use statementproof_review_server::choose_password;
 use tempfile::TempDir;
 
 use crate::http_assistant::HttpAssistant;
@@ -26,7 +26,7 @@ password_file = \"/settings/review-password\"
 listen = \"0.0.0.0:8420\"
 assistant_key_file = \"/settings/assistant-key\"
 ";
-const LIMITS: &str = "services: { syncengine: { cpus: 2 } }";
+const LIMITS: &str = "services: { statementproof: { cpus: 2 } }";
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
@@ -42,7 +42,7 @@ impl HomeServer {
         for folder in ["statements/home", "exports/home", "state/home", "settings"] {
             fs::create_dir_all(root.path().join(folder)).unwrap();
         }
-        fs::write(root.path().join("settings/syncengine.toml"), SETTINGS).unwrap();
+        fs::write(root.path().join("settings/statementproof.toml"), SETTINGS).unwrap();
         fs::write(root.path().join("limits.yaml"), LIMITS).unwrap();
         let password = root.path().join("settings/review-password");
         choose_password(&password, |_| Ok("synthetic owner password".to_owned())).unwrap();
@@ -58,7 +58,7 @@ impl HomeServer {
     }
 
     pub(crate) fn make_key(&self) -> String {
-        let key = self.compose(&["run", "--rm", "--no-TTY", "syncengine", "assistant-key"]);
+        let key = self.compose(&["run", "--rm", "--no-TTY", "statementproof", "assistant-key"]);
         key.trim().to_owned()
     }
 
@@ -82,17 +82,24 @@ impl HomeServer {
         let root = fs::metadata(self.root.path()).unwrap();
         let limits = self.folder("limits.yaml");
         run(Command::new("docker")
-            .args(["compose", "--project-name", "syncengine-container-tests"])
+            .args([
+                "compose",
+                "--project-name",
+                "statementproof-container-tests",
+            ])
             .args(["--file", COMPOSE_FILE])
             .args([Path::new("--file"), &limits])
             .args(arguments)
-            .env("SYNCENGINE_FOLDER", self.root.path())
-            .env("SYNCENGINE_USER", format!("{}:{}", root.uid(), root.gid()))
-            .env("SYNCENGINE_PORT", PORT))
+            .env("STATEMENTPROOF_FOLDER", self.root.path())
+            .env(
+                "STATEMENTPROOF_USER",
+                format!("{}:{}", root.uid(), root.gid()),
+            )
+            .env("STATEMENTPROOF_PORT", PORT))
     }
 
     pub(crate) fn process_information(&self, file: &str) -> String {
-        let container = self.compose(&["ps", "--quiet", "syncengine"]);
+        let container = self.compose(&["ps", "--quiet", "statementproof"]);
         let processes = format!("--pid=container:{}", container.trim());
         let file = format!("/proc/1/{file}");
         run(Command::new("docker").args([

@@ -7,9 +7,9 @@ use pdf_oxide::editor::{
     DocumentEditor, EncryptionAlgorithm, EncryptionConfig, Permissions, SaveOptions,
 };
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str};
+use statementproof_application::{EvidenceProblem, EvidenceReader, StatementEvidence};
+use statementproof_pdf_statements::PdfStatementReader;
 use support::statement_pdf;
-use syncengine_application::{EvidenceProblem, EvidenceReader, StatementEvidence};
-use syncengine_pdf_statements::PdfStatementReader;
 
 const FONT: Name<'static> = Name(b"F1");
 const FORM: Name<'static> = Name(b"X");

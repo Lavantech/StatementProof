@@ -2,12 +2,12 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use syncengine_ai_reading::{ColumnNameReader, Disclosure, LanguageModel, PageReader};
-use syncengine_application::{AiReaders, AssessmentRules, MissingPostingDates};
-use syncengine_language_models::{
+use statementproof_ai_reading::{ColumnNameReader, Disclosure, LanguageModel, PageReader};
+use statementproof_application::{AiReaders, AssessmentRules, MissingPostingDates};
+use statementproof_language_models::{
     AnthropicModel, ApiKey, NotALocalModel, OllamaModel, OpenAiModel, UnreadableKey,
 };
-use syncengine_pdf_statements::PdfStatementReader;
+use statementproof_pdf_statements::PdfStatementReader;
 
 use crate::{AiSettings, CloudProvider, ModelSettings};
 

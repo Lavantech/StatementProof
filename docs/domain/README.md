@@ -55,7 +55,7 @@ A CSV that covers half of a PDF or less goes to review.
 | `AmountOwed` | A statement balance in whole cents. Positive means the customer owes the bank. |
 | `Transaction` | The bank's own transaction ID when there is one, the entry's dates, the source description, the bank's own type text when there is one, the source amount and the customer-perspective amount. |
 
-The reader establishes whether purchases are positive or negative in the source. `Transaction` keeps the source amount and derives the customer amount from it, where purchases are negative and payments and refunds are positive. A missing date stays missing and is never filled from the other one. A missing transaction ID stays missing too, and SyncEngine never makes one up. Transactions cannot be compared with `==`, because two genuine purchases can match in every field.
+The reader establishes whether purchases are positive or negative in the source. `Transaction` keeps the source amount and derives the customer amount from it, where purchases are negative and payments and refunds are positive. A missing date stays missing and is never filled from the other one. A missing transaction ID stays missing too, and StatementProof never makes one up. Transactions cannot be compared with `==`, because two genuine purchases can match in every field.
 
 A `Transaction` is not verified. Debug output for these types and for PDF evidence hides amounts, dates, descriptions, account digits and IDs, and error messages never contain them. Exchange rates are not modeled yet.
 
@@ -67,7 +67,7 @@ The application port `StatementParser::parse` takes bytes and the facts the owne
 | --- | --- |
 | `ParsedStatement` | One `ParsedRow` for each line that is not blank after the header, plus the header's line number and the columns that were not used. |
 | `NeedsConfirmation` | The file leaves something unclear. The list names each missing fact: the columns, the currency, the date order or the sign. |
-| `UnknownColumns` | The file has a header, and its names do not settle every column a statement needs. It lists each name with an example from the first row, the field SyncEngine knows it as, and what is still missing. |
+| `UnknownColumns` | The file has a header, and its names do not settle every column a statement needs. It lists each name with an example from the first row, the field StatementProof knows it as, and what is still missing. |
 | `UnrecognizedLayout` | The document is not a statement this reader understands. |
 
 A `ParsedRow` holds the line number and either a `Transaction` or a `RowProblem`. A problem names the first thing wrong with the row and never contains statement data. The caller must not treat a statement with any `RowProblem` as complete. Only the owner can confirm a fact. An AI assistant cannot.
@@ -93,8 +93,8 @@ A match says which `StatementField` each column of the header holds, or that it 
 `assess_group` suggests a match for the owner to check. It comes from the first of these that exists.
 
 1. The latest match the owner confirmed for another file with exactly the same names. It is suggested as it is, and nothing is added to it.
-2. A match from the application port `ColumnMatcher`, which `ColumnNameReader` in `syncengine-ai-reading` implements. It gets the names and nothing else. An answer that uses a field twice, or names a column that does not exist, is asked for once more and then refused. A model cannot propose a transaction ID, because a wrong one would make an importer drop transactions.
-3. The names SyncEngine knows. They also fill the columns that the model leaves open.
+2. A match from the application port `ColumnMatcher`, which `ColumnNameReader` in `statementproof-ai-reading` implements. It gets the names and nothing else. An answer that uses a field twice, or names a column that does not exist, is asked for once more and then refused. A model cannot propose a transaction ID, because a wrong one would make an importer drop transactions.
+3. The names StatementProof knows. They also fill the columns that the model leaves open.
 
 `ColumnMatchStore` keeps what a model proposed for each list of names, so the same header is asked about once. `take_back_csv_answers` forgets the owner's answers about a CSV as long as its statement still waits.
 
@@ -239,10 +239,10 @@ The application ports `StatementHistory` and `JobStore` describe the storage, an
 | Code | Why the statement waits |
 | --- | --- |
 | `source_missing` | There is nothing to read. |
-| `source_format_unsupported` | SyncEngine cannot read this file format yet. |
+| `source_format_unsupported` | StatementProof cannot read this file format yet. |
 | `sources_ambiguous` | Several files may belong together, and their transactions do not settle which. |
 | `source_unreadable` | A file is damaged, scanned or protected, a CSV has more than 200,000 lines or 200 columns, or it needs a fact from the owner, such as the order of day and month. |
-| `columns_unknown` | The CSV names its columns in a way SyncEngine does not know, and the owner has not matched them yet. |
+| `columns_unknown` | The CSV names its columns in a way StatementProof does not know, and the owner has not matched them yet. |
 | `csv_possibly_not_read` | Another file could not be read. It holds most of the amounts of this PDF, so it may be its CSV. |
 | `sources_changed` | The files changed after the job started. The next job reads them again. |
 | `pdf_missing` | A CSV has no PDF to check it, and the owner has not copied the values yet. |
@@ -253,9 +253,9 @@ The application ports `StatementHistory` and `JobStore` describe the storage, an
 | `ai_declined` | The model declined this question, for example because a page is too long for it. |
 | `ai_answer_unusable` | The model answered twice with something that is not in the file, or that is not in the required form. |
 | `ai_row_unread` | The date or the amount of a transaction read by AI is not clear, or its sign contradicts what AI says it is. |
-| `ai_row_not_on_pdf` | AI read transactions that cancel each other out, and SyncEngine cannot find them on the PDF. |
-| `pdf_entry_not_read_by_ai` | SyncEngine sees a transaction on the PDF that AI left out. |
-| `account_not_found`, `period_not_found`, `opening_balance_not_found`, `closing_balance_not_found`, `balance_date_not_found`, `currency_not_found` | The PDF does not state this in a form SyncEngine recognizes. |
+| `ai_row_not_on_pdf` | AI read transactions that cancel each other out, and StatementProof cannot find them on the PDF. |
+| `pdf_entry_not_read_by_ai` | StatementProof sees a transaction on the PDF that AI left out. |
+| `account_not_found`, `period_not_found`, `opening_balance_not_found`, `closing_balance_not_found`, `balance_date_not_found`, `currency_not_found` | The PDF does not state this in a form StatementProof recognizes. |
 | `account_conflicting`, `period_conflicting`, `opening_balance_conflicting`, `closing_balance_conflicting`, `balance_date_conflicting`, `currency_conflicting` | The PDF states this more than once, with different values. |
 | `balance_date_outside_period` | The balance date is not in the statement period. |
 | `currency_differs` | The CSV and the PDF name different currencies. |

@@ -1,5 +1,5 @@
-use syncengine_application::DateOrder;
-use syncengine_domain::Date;
+use statementproof_application::DateOrder;
+use statementproof_domain::Date;
 
 const SAME_IN_EVERY_ORDER: [&str; 9] = [
     "%Y-%m-%d",

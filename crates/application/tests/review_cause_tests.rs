@@ -1,9 +1,11 @@
 use std::collections::BTreeSet;
 
+use statementproof_application::ExportBlocker::{
+    CurrencyNotStated, Disagreement, PostingDateMissing,
+};
+use statementproof_application::{Finding, HistoryConflict, ReviewCause, StatementFact};
+use statementproof_domain::ReviewReason;
 use strum::IntoEnumIterator;
-use syncengine_application::ExportBlocker::{CurrencyNotStated, Disagreement, PostingDateMissing};
-use syncengine_application::{Finding, HistoryConflict, ReviewCause, StatementFact};
-use syncengine_domain::ReviewReason;
 
 const DOCUMENTED: &str = include_str!("../../../docs/domain/README.md");
 

@@ -89,6 +89,6 @@ fn a_cloud_model_without_a_readable_key_stops_the_start() {
 
     assert_eq!(
         start_problem("mcp", &configured.path),
-        "syncengine: cannot read a key from the file /missing/key named under [ai.cloud]\n"
+        "statementproof: cannot read a key from the file /missing/key named under [ai.cloud]\n"
     );
 }

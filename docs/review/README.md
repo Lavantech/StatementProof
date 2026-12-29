@@ -10,19 +10,19 @@ An AI assistant cannot answer for you. The assistant's tools have no way to appr
 
    ```toml
    [review]
-   password_file = "/Users/you/Private/syncengine-password"
+   password_file = "/Users/you/Private/statementproof-password"
    ```
 
 2. Choose a password of at least 12 characters. Do this yourself in a terminal, never through an assistant.
 
    ```sh
-   syncengine password --config /full/path/to/syncengine.toml
+   statementproof password --config /full/path/to/statementproof.toml
    ```
 
 3. Open the page, then go to the address it prints.
 
    ```sh
-   syncengine review --config /full/path/to/syncengine.toml
+   statementproof review --config /full/path/to/statementproof.toml
    ```
 
 Press Ctrl+C to stop it. You can leave it open while an assistant processes statements.
@@ -54,7 +54,7 @@ An answer belongs to exactly the files you looked at, in one workspace. A new do
 
 ## What was left out
 
-The start page lists what no statement holds. It names each file that SyncEngine cannot open, and each CSV with rows that no statement covers, with the days of those rows. A CSV often covers more days than its PDF. Add the PDF for the other days, and the rows are used.
+The start page lists what no statement holds. It names each file that StatementProof cannot open, and each CSV with rows that no statement covers, with the days of those rows. A CSV often covers more days than its PDF. Add the PDF for the other days, and the rows are used.
 
 ## What you cannot answer
 
@@ -67,9 +67,9 @@ An answer about the values of a statement cannot be taken back, so compare it wi
 
 ## A CSV with unknown column names
 
-Every bank names its columns differently, and in its own language. When SyncEngine does not know the names, the page lists each column with its name and the value from the first row. You choose what it holds, such as the posting date or the amount, or that SyncEngine does not need it.
+Every bank names its columns differently, and in its own language. When StatementProof does not know the names, the page lists each column with its name and the value from the first row. You choose what it holds, such as the posting date or the amount, or that StatementProof does not need it.
 
-Some choices are already made. They come from a file with the same names that you matched before, from an [AI model](../ai/README.md) if you chose one, or from names SyncEngine knows. They are only suggestions, and nothing is read with them until you select **Check and save**. Compare each one with its example.
+Some choices are already made. They come from a file with the same names that you matched before, from an [AI model](../ai/README.md) if you chose one, or from names StatementProof knows. They are only suggestions, and nothing is read with them until you select **Check and save**. Compare each one with its example.
 
 A statement needs a date, a description, and either one amount or a debit and a credit. A match is refused when no row can be read with it. Afterwards the CSV goes through the same checks as any other. Swapped amounts show up as a balance that does not add up. Swapped dates show up as rows that were posted before they were made, or as a posting date that the PDF does not prove.
 
@@ -93,7 +93,7 @@ You can sort transactions into your own categories. List them in the workspace's
 categories = ["Groceries", "Rent", "Eating out"]
 ```
 
-Every transaction starts as Unknown and stays so until you choose. When a correction changes a transaction, it is Unknown again. A category that you remove from the list counts as Unknown. Categories stay in SyncEngine's database. They are not part of the OFX file, and the assistant does not see them.
+Every transaction starts as Unknown and stays so until you choose. When a correction changes a transaction, it is Unknown again. A category that you remove from the list counts as Unknown. Categories stay in StatementProof's database. They are not part of the OFX file, and the assistant does not see them.
 
 ## A workspace that stores nothing
 

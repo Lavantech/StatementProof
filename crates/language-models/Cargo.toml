@@ -1,13 +1,13 @@
 [package]
-name = "syncengine-language-models"
+name = "statementproof-language-models"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-syncengine-application.workspace = true
-syncengine-ai-reading.workspace = true
+statementproof-application.workspace = true
+statementproof-ai-reading.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ureq.workspace = true

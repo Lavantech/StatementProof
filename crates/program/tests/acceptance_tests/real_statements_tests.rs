@@ -7,7 +7,7 @@ use tempfile::TempDir;
 
 use crate::assistant::{ask, connect, process};
 
-const FOLDER: &str = "SYNCENGINE_ACCEPTANCE_FOLDER";
+const FOLDER: &str = "STATEMENTPROOF_ACCEPTANCE_FOLDER";
 const REPOSITORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
 fn real_statements() -> PathBuf {
@@ -29,7 +29,7 @@ fn configure(statements: &Path, results: &TempDir) -> PathBuf {
     for folder in ["outbox", "state"] {
         fs::create_dir(results.join(folder)).unwrap();
     }
-    let configuration = results.join("syncengine.toml");
+    let configuration = results.join("statementproof.toml");
     let settings = format!(
         "[workspaces.acceptance]\n\
         statements = [{statements:?}]\n\
@@ -51,7 +51,7 @@ fn sum(entries: &Value) -> u64 {
 }
 
 #[tokio::test]
-#[ignore = "reads real statements from the folder named in SYNCENGINE_ACCEPTANCE_FOLDER"]
+#[ignore = "reads real statements from the folder named in STATEMENTPROOF_ACCEPTANCE_FOLDER"]
 async fn every_real_csv_statement_is_recorded_and_exported_once() {
     let results = tempfile::tempdir().unwrap();
     let assistant = connect(&configure(&real_statements(), &results)).await;

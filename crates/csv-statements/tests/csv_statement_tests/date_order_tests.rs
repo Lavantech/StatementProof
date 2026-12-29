@@ -1,9 +1,9 @@
-use syncengine_application::DateOrder::{self, DayFirst, MonthFirst};
-use syncengine_application::{
+use statementproof_application::DateOrder::{self, DayFirst, MonthFirst};
+use statementproof_application::{
     ConfirmedFacts, MissingFact, ParsedRow, RowProblem, StatementParser, StatementProblem,
 };
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_domain::Date;
+use statementproof_csv_statements::CsvStatementReader;
+use statementproof_domain::Date;
 
 fn parse(
     dates: &[&str],

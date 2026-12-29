@@ -40,13 +40,13 @@ jobs:
           persist-credentials: false
       - name: Build the image on a clean computer
         env:
-          SYNCENGINE_FOLDER: /tmp
-          SYNCENGINE_USER: "1000:1000"
+          STATEMENTPROOF_FOLDER: /tmp
+          STATEMENTPROOF_USER: "1000:1000"
         run: docker compose build
       - name: Install the Rust version pinned in rust-toolchain.toml
         run: rustup toolchain install
       - name: Test access, recovery and performance in Docker
-        run: cargo test --locked --package syncengine-program --test container_tests -- --ignored --nocapture
+        run: cargo test --locked --package statementproof-program --test container_tests -- --ignored --nocapture
 
   dependencies-and-secrets:
     runs-on: ubuntu-latest

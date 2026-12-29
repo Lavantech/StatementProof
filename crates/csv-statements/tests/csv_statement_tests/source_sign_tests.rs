@@ -1,8 +1,8 @@
-use syncengine_application::{
+use statementproof_application::{
     ConfirmedFacts, MissingFact, RowProblem, StatementParser, StatementProblem,
 };
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_domain::SourceSign::{self, PurchasesPositive};
+use statementproof_csv_statements::CsvStatementReader;
+use statementproof_domain::SourceSign::{self, PurchasesPositive};
 
 fn customer_cents(
     rows: &[(&str, &str)],

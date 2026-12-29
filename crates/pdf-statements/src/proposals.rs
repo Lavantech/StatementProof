@@ -1,8 +1,8 @@
-use syncengine_application::{
+use statementproof_application::{
     DateOrder, Direction, ParsedRow, ParsedStatement, PrintedPage, ProposalReader,
     ProposedTransaction, RowProblem, StatementEvidence,
 };
-use syncengine_domain::{
+use statementproof_domain::{
     Currency, Date, EntryDates, Money, SourceSign, StatementPeriod, Transaction,
 };
 

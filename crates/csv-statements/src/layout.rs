@@ -1,9 +1,9 @@
 use csv::StringRecord;
-use syncengine_application::{
+use statementproof_application::{
     ConfirmedColumns, ConfirmedFacts, DateOrder, MissingFact, NeededColumn, PrintedColumn,
     StatementProblem, UnknownColumns,
 };
-use syncengine_statement_text::{parse_cents, parse_date};
+use statementproof_statement_text::{parse_cents, parse_date};
 
 use crate::column_names::ColumnNames;
 use crate::columns::{Columns, known_fields};

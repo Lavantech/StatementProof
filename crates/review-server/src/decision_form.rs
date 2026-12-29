@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
-use syncengine_application::{
+use statementproof_application::{
     Confirmation, ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, MatchedColumn,
     OwnerDecision, ReviewItem, StatementField, UnknownColumns,
 };
-use syncengine_domain::{AmountOwed, Currency, Date, MaskedAccount, SourceSign, StatementPeriod};
-use syncengine_statement_text::parse_cents;
+use statementproof_domain::{
+    AmountOwed, Currency, Date, MaskedAccount, SourceSign, StatementPeriod,
+};
+use statementproof_statement_text::parse_cents;
 
 const ACCOUNT_DIGITS: usize = 4;
 pub(crate) const MONTH_FIRST: &str = "month_first";

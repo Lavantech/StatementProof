@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 
 use maud::{Html, html};
-use syncengine_application::{
+use statementproof_application::{
     Confirmation, ConfirmedStatement, ExportBlocker, Finding, ItemResult, ParsedStatement,
     PrintedDates, ReviewCause, ReviewItem, StatementEntry, StatementEvidence,
 };
-use syncengine_domain::{Date, ExtractionPlan};
+use statementproof_domain::{Date, ExtractionPlan};
 
 use super::column_table::column_table;
 use super::csv_questions::csv_questions;
@@ -75,7 +75,7 @@ pub(crate) fn item_page(
                 p { "Nothing is open here. The statement is recorded the next time you process." }
             } @else {
                 p {
-                    "SyncEngine records nothing from these files until this is resolved. "
+                    "StatementProof records nothing from these files until this is resolved. "
                     "A version recorded before stays as it is. "
                     "Your other statements are not held back."
                 }
@@ -179,7 +179,7 @@ fn show_signed_amounts(statement: &ParsedStatement) -> Html {
         .filter(|transaction| transaction.customer_amount().cents() != 0)
         .take(TRANSACTIONS_TO_COMPARE);
     html! {
-        h2 { "How SyncEngine reads the amounts" }
+        h2 { "How StatementProof reads the amounts" }
         table {
             thead { tr { th { "Description" } th { "Meaning" } th.amount { "Amount" } } }
             tbody {

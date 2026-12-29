@@ -1,6 +1,6 @@
 use std::fs;
 
-use syncengine_language_models::{ApiKey, UnreadableKey};
+use statementproof_language_models::{ApiKey, UnreadableKey};
 
 use crate::question::{SYNTHETIC_KEY, synthetic_key};
 

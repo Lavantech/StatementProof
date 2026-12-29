@@ -1,5 +1,5 @@
-use syncengine_application::DateOrder;
-use syncengine_domain::{AmountOwed, Currency};
+use statementproof_application::DateOrder;
+use statementproof_domain::{AmountOwed, Currency};
 
 use crate::currency::take_currency;
 use crate::labels::{Reading, read_labelled, starts_with_label};

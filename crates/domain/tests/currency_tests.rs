@@ -1,4 +1,4 @@
-use syncengine_domain::{Currency, UnsupportedCurrency};
+use statementproof_domain::{Currency, UnsupportedCurrency};
 
 #[test]
 fn supported_codes_map_to_their_currency_and_back() {

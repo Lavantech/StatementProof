@@ -1,8 +1,8 @@
-use syncengine_application::{
+use statementproof_application::{
     ConfirmedFacts, FormatDetector, StatementParser, StatementProblem, plan_extraction,
 };
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_domain::{ExtractionPlan, ReviewReason, SourceFormat};
+use statementproof_csv_statements::CsvStatementReader;
+use statementproof_domain::{ExtractionPlan, ReviewReason, SourceFormat};
 
 #[test]
 fn a_recognized_csv_beside_a_pdf_is_planned_and_read() {

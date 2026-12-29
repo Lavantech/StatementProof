@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
-use syncengine_application::{AiProblem, ColumnMatch, ColumnMatcher, StatementField};
+use statementproof_application::{AiProblem, ColumnMatch, ColumnMatcher, StatementField};
 
 use crate::{LanguageModel, Question};
 

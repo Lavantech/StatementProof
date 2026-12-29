@@ -1,13 +1,13 @@
 # Using AI
 
-AI is off until you choose a model for a workspace. SyncEngine then uses it for two things.
+AI is off until you choose a model for a workspace. StatementProof then uses it for two things.
 
-- **It reads a PDF without a CSV.** Such a PDF has no rows SyncEngine could trust, so a model reads the transactions from it.
-- **It suggests what unknown columns mean.** When a CSV has column names SyncEngine does not know, a model suggests which column holds the date, the amount and so on. You [confirm or change it](../review/README.md#a-csv-with-unknown-column-names).
+- **It reads a PDF without a CSV.** Such a PDF has no rows StatementProof could trust, so a model reads the transactions from it.
+- **It suggests what unknown columns mean.** When a CSV has column names StatementProof does not know, a model suggests which column holds the date, the amount and so on. You [confirm or change it](../review/README.md#a-csv-with-unknown-column-names).
 
-SyncEngine reads every CSV itself. The rows of a CSV, and a PDF that has its CSV, never reach a model.
+StatementProof reads every CSV itself. The rows of a CSV, and a PDF that has its CSV, never reach a model.
 
-A model only proposes. SyncEngine checks every proposal and decides alone whether the statement is right.
+A model only proposes. StatementProof checks every proposal and decides alone whether the statement is right.
 
 ## Choose a model
 
@@ -26,7 +26,7 @@ Add one line to the workspace and one table for the model to the [configuration 
 [workspaces.personal]
 statements = ["/Users/you/Private/statements"]
 outbox = "/Users/you/Private/exports"
-state = "/Users/you/Private/syncengine-state"
+state = "/Users/you/Private/statementproof-state"
 ai = "local"
 
 [ai.local]
@@ -48,7 +48,7 @@ Save the API key alone in a file that your assistant cannot read. Then name the 
 [workspaces.personal]
 statements = ["/Users/you/Private/statements"]
 outbox = "/Users/you/Private/exports"
-state = "/Users/you/Private/syncengine-state"
+state = "/Users/you/Private/statementproof-state"
 ai = "cloud"
 
 [ai.cloud]
@@ -63,11 +63,11 @@ key_file = "/Users/you/Private/ai-key"
 | `model` | Name of the model at that provider. It must support structured outputs. |
 | `key_file` | Full path of the file with the API key |
 
-The provider bills you for each page and for each new list of column names. SyncEngine asks once, and a second time only when the first answer cannot be used.
+The provider bills you for each page and for each new list of column names. StatementProof asks once, and a second time only when the first answer cannot be used.
 
 ## What a cloud model sees
 
-Only the text of pages that show an amount is sent, never the PDF itself. With `ai = "cloud"`, SyncEngine replaces words before it sends a page.
+Only the text of pages that show an amount is sent, never the PDF itself. With `ai = "cloud"`, StatementProof replaces words before it sends a page.
 
 | On the page | Sent |
 | --- | --- |
@@ -76,9 +76,9 @@ Only the text of pages that show an amount is sent, never the PDF itself. With `
 | An amount, such as `$84.75` | A code such as `A12`, with a minus sign when it is negative |
 | Everything else, such as names, addresses, merchants and account numbers | A code such as `W13` |
 
-SyncEngine puts the printed words back on your computer. The provider still learns when you made transactions and how many. A merchant whose name is made of common statement words stays readable.
+StatementProof puts the printed words back on your computer. The provider still learns when you made transactions and how many. A merchant whose name is made of common statement words stays readable.
 
-**For a CSV with unknown columns**, only the column names are sent, with both cloud settings. They are sent as written, because a hidden name would mean nothing. A row, an amount or the file name is never sent. SyncEngine takes a line for column names only when it stands right above the first row, and never when one of them holds more than three digits. If your bank prints other text in that exact place, such as your name, the text is sent too.
+**For a CSV with unknown columns**, only the column names are sent, with both cloud settings. They are sent as written, because a hidden name would mean nothing. A row, an amount or the file name is never sent. StatementProof takes a line for column names only when it stands right above the first row, and never when one of them holds more than three digits. If your bank prints other text in that exact place, such as your name, the text is sent too.
 
 `ai = "cloud_with_full_text"` sends the pages as they are, with your name, address and merchants. Choose it only if you accept that.
 
@@ -87,9 +87,9 @@ OpenAI is told not to store the request. Every provider can still keep what it r
 ## What happens to an answer about a PDF
 
 1. Every date, description and amount must be printed on the lines the model names, and a line counts for one transaction only. Otherwise the page is asked about once more, and then the statement waits.
-2. SyncEngine reads the printed dates and amounts itself. The model never supplies a number.
+2. StatementProof reads the printed dates and amounts itself. The model never supplies a number.
 3. The opening balance and the transactions must add up to the closing balance. The balances, the period and the account come from the PDF without AI, or from you.
-4. A transaction that SyncEngine finds on the PDF and the model left out blocks the statement. So do transactions that cancel each other out and that SyncEngine cannot find.
+4. A transaction that StatementProof finds on the PDF and the model left out blocks the statement. So do transactions that cancel each other out and that StatementProof cannot find.
 5. A posting date counts only when the PDF proves it. Otherwise the date is a transaction date, and the setting `missing_posting_dates` decides.
 
 A statement that passes is recorded like any other. If it does not, it waits on the [review page](../review/README.md), which shows what is missing.

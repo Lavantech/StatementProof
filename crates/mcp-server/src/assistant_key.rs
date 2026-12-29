@@ -5,7 +5,7 @@ use std::path::Path;
 
 use base16ct::lower;
 use sha2::{Digest, Sha256};
-use syncengine_local_processor::write_private_file;
+use statementproof_local_processor::write_private_file;
 
 const KEY_BYTES: usize = 32;
 
@@ -63,7 +63,7 @@ impl fmt::Debug for AssistantKey {
 impl fmt::Display for KeyProblem {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Self::NotMadeYet => "make a key first with: syncengine assistant-key",
+            Self::NotMadeYet => "make a key first with: statementproof assistant-key",
             Self::FileUnusable => "the key file of the assistant cannot be used",
             Self::NoRandomNumbers => "this computer gave no random numbers for a key",
         })

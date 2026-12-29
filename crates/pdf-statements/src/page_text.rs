@@ -5,7 +5,7 @@ use pdf_oxide::PdfDocument;
 use pdf_oxide::error::Error;
 use pdf_oxide::extractors::warnings::{Warning, WarningCategory, drain_global_warnings};
 use pdf_oxide::layout::{TextChar, Word as PrintedWord};
-use syncengine_application::EvidenceProblem;
+use statementproof_application::EvidenceProblem;
 
 use crate::layout::{Page, Word};
 use crate::text_budget::TextBudget;

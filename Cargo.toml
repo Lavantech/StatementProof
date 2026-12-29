@@ -9,19 +9,19 @@ rust-version = "1.101"
 publish = false
 
 [workspace.dependencies]
-syncengine-domain = { path = "crates/domain" }
-syncengine-application = { path = "crates/application" }
-syncengine-statement-text = { path = "crates/statement-text" }
-syncengine-csv-statements = { path = "crates/csv-statements" }
-syncengine-pdf-statements = { path = "crates/pdf-statements" }
-syncengine-statement-files = { path = "crates/statement-files" }
-syncengine-ofx-export = { path = "crates/ofx-export" }
-syncengine-workspace-store = { path = "crates/workspace-store" }
-syncengine-ai-reading = { path = "crates/ai-reading" }
-syncengine-language-models = { path = "crates/language-models" }
-syncengine-local-processor = { path = "crates/local-processor" }
-syncengine-mcp-server = { path = "crates/mcp-server" }
-syncengine-review-server = { path = "crates/review-server" }
+statementproof-domain = { path = "crates/domain" }
+statementproof-application = { path = "crates/application" }
+statementproof-statement-text = { path = "crates/statement-text" }
+statementproof-csv-statements = { path = "crates/csv-statements" }
+statementproof-pdf-statements = { path = "crates/pdf-statements" }
+statementproof-statement-files = { path = "crates/statement-files" }
+statementproof-ofx-export = { path = "crates/ofx-export" }
+statementproof-workspace-store = { path = "crates/workspace-store" }
+statementproof-ai-reading = { path = "crates/ai-reading" }
+statementproof-language-models = { path = "crates/language-models" }
+statementproof-local-processor = { path = "crates/local-processor" }
+statementproof-mcp-server = { path = "crates/mcp-server" }
+statementproof-review-server = { path = "crates/review-server" }
 argon2 = "0.6"
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "tokio"] }

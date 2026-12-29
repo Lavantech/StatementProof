@@ -1,5 +1,5 @@
+use statementproof_domain::ReviewReason;
 use strum::{EnumIter, EnumString, IntoStaticStr};
-use syncengine_domain::ReviewReason;
 
 use crate::{AiProblem, ExportBlocker, Finding, HistoryConflict, StatementFact};
 

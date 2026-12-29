@@ -1,4 +1,4 @@
-use syncengine_domain::{ExtractionPlan, ReviewReason, SourceFormat};
+use statementproof_domain::{ExtractionPlan, ReviewReason, SourceFormat};
 
 #[must_use]
 pub fn plan_extraction(sources: &[SourceFormat]) -> ExtractionPlan {

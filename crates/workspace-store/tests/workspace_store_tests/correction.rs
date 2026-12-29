@@ -1,4 +1,4 @@
-use syncengine_application::{Correction, ItemResult, StatementRevision, VerifiedStatement};
+use statementproof_application::{Correction, ItemResult, StatementRevision, VerifiedStatement};
 
 pub(crate) fn correction(statement: VerifiedStatement, changed: &[usize]) -> ItemResult {
     ItemResult::Corrected(Correction {

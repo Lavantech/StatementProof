@@ -2,7 +2,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
-use syncengine_review_server::{OwnerPassword, PasswordProblem};
+use statementproof_review_server::{OwnerPassword, PasswordProblem};
 use tempfile::TempDir;
 
 use crate::browser::{PASSWORD, choose};
@@ -94,7 +94,7 @@ fn each_problem_says_what_to_do() {
     for (problem, text) in [
         (
             PasswordProblem::NotChosenYet,
-            "choose a password first with: syncengine password",
+            "choose a password first with: statementproof password",
         ),
         (
             PasswordProblem::FileUnusable,

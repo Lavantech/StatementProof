@@ -6,8 +6,8 @@ mod processor;
 use std::collections::BTreeSet;
 
 use processor::Processor;
-use syncengine_application::ExportScope::{Everything, NewAndCorrected};
-use syncengine_application::{ItemOutcome, ReviewCause};
+use statementproof_application::ExportScope::{Everything, NewAndCorrected};
+use statementproof_application::{ItemOutcome, ReviewCause};
 
 const PDF: &str = "\
 Statement period: Nov 15, 2026 – Dec 14, 2026

@@ -1,4 +1,4 @@
-use syncengine_domain::Currency;
+use statementproof_domain::Currency;
 
 use crate::date_words::{is_a_month, is_beside_a_number, is_part_of_a_date};
 

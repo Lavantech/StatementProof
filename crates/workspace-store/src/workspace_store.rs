@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 use rusqlite_migration::{M, MigrationDefinitionError, Migrations};
-use syncengine_application::StoreProblem;
+use statementproof_application::StoreProblem;
 
 use crate::Retention;
 use crate::retention::forget_old_details;
 
 const OWNER_ONLY: u32 = 0o600;
-const FILE_NAME: &str = "syncengine.sqlite";
+const FILE_NAME: &str = "statementproof.sqlite";
 const MIGRATIONS: [&str; 5] = [
     include_str!("migrations/0001_initial.sql"),
     include_str!("migrations/0002_review.sql"),

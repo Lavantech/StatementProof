@@ -4,7 +4,7 @@
 
 ## Reporting a vulnerability
 
-Once the repository is public, open its **Security** tab on GitHub and select **Report a vulnerability**. Only the owner sees that report. Until then, tell the owner directly. Never open a public issue for a flaw that is not fixed yet.
+Open the **Security** tab of the repository on GitHub and select **Report a vulnerability**. Only the owner sees that report. If the button is missing, open an issue that only asks how to reach the owner. Never describe a flaw in public that is not fixed yet.
 
 Say which version or revision you used, what an attacker could do, and how to repeat it with made-up data. Never attach real statements, keys, account numbers or logs with statement text.
 
@@ -24,7 +24,7 @@ A file appears in the outbox complete or not at all. A file that is already ther
 
 ## Keeping state
 
-Each workspace has one state folder with its own SQLite file, so no query can reach another workspace. It may not overlap any other declared folder. Only the owner's user account can read or write the file, and a link in its place is refused. A database that others can read, for example after a restore, becomes private when SyncEngine opens it. The folder itself keeps the rights the owner gave it.
+Each workspace has one state folder with its own SQLite file, so no query can reach another workspace. It may not overlap any other declared folder. Only the owner's user account can read or write the file, and a link in its place is refused. A database that others can read, for example after a restore, becomes private when StatementProof opens it. The folder itself keeps the rights the owner gave it.
 
 The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs, categories and balances of recorded statements, the answers of the owner, what an AI model read from a PDF, the last four digits of account numbers, fingerprints of source files and the names of exported files. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
 
@@ -36,11 +36,11 @@ What an assistant sees usually leaves the computer, because its model runs elsew
 
 No tool takes a path, approves a statement, changes a transaction or changes a setting. Text in a statement never reaches the assistant, so a statement cannot give it instructions. The folders and the rule for missing posting dates come only from the configuration file.
 
-An assistant with access to files or a terminal could open the folders directly, or change the configuration file. SyncEngine cannot prevent that. Keep both outside its reach.
+An assistant with access to files or a terminal could open the folders directly, or change the configuration file. StatementProof cannot prevent that. Keep both outside its reach.
 
 ## Signing in to the review page
 
-`syncengine review` listens on 127.0.0.1 only. Another computer cannot reach it. Do not forward the port, because the page uses plain HTTP. `syncengine serve` is the command for [other devices](#serving-other-devices).
+`statementproof review` listens on 127.0.0.1 only. Another computer cannot reach it. Do not forward the port, because the page uses plain HTTP. `statementproof serve` is the command for [other devices](#serving-other-devices).
 
 Every page except the sign-in and its style needs a signed-in owner. The password file holds an Argon2id hash and only the owner's user account can read it. A session ends after 15 minutes without use, at sign-out, and when the program stops. A page that is still loading cannot bring it back. Sessions are kept in memory only. The cookie cannot be read by scripts and is never sent from another site. Five wrong passwords in a row pause every sign-in for a minute. Only one password is checked at a time, and it counts even when the browser does not wait for the answer.
 
@@ -48,13 +48,13 @@ A request that another site starts is refused. The page has no scripts, loads no
 
 A decision names the exact files and the revision the owner looked at. If either changed, it is refused. The answer goes through the same verification as every other value before it is saved, and once more when the statement is processed. It fills a gap, or settles a value that the PDF states in two different ways. It never replaces a value that the PDF states clearly. A saved decision never changes. It adds answers about a statement to the database, such as balances and the last four digits of an account.
 
-The assistant has no tool for any of this. An assistant that can write files or use a terminal could still replace the password file or change the database. SyncEngine cannot prevent that. Keep both out of its reach, and never type the password in a conversation.
+The assistant has no tool for any of this. An assistant that can write files or use a terminal could still replace the password file or change the database. StatementProof cannot prevent that. Keep both out of its reach, and never type the password in a conversation.
 
 ## Serving other devices
 
-`syncengine serve` offers the review page and the assistant tools on one port, and the [home server guide](docs/homelab/README.md) runs it in Docker. It listens on 127.0.0.1 by default. In a container it has to listen on every address of the container, and `compose.yaml` publishes the port only to the server itself.
+`statementproof serve` offers the review page and the assistant tools on one port, and the [home server guide](docs/homelab/README.md) runs it in Docker. It listens on 127.0.0.1 by default. In a container it has to listen on every address of the container, and `compose.yaml` publishes the port only to the server itself.
 
-The program does not encrypt. The owner puts a private network or a reverse proxy with HTTPS in front of it. To make a forgotten step visible, the program answers only to `localhost` and to the one HTTPS name in the configuration. A browser that opens the IP address of the server is refused before a password can be typed. Another program can claim any name in its request, so this rule guards against mistakes and web pages, not against an attacker in the network. That one still needs the password or the key. Once a name is configured, the browser sends the sign-in cookie only over HTTPS. The same rule stops a web page that points its own name at this computer. SyncEngine cannot tell whether the proxy really encrypts.
+The program does not encrypt. The owner puts a private network or a reverse proxy with HTTPS in front of it. To make a forgotten step visible, the program answers only to `localhost` and to the one HTTPS name in the configuration. A browser that opens the IP address of the server is refused before a password can be typed. Another program can claim any name in its request, so this rule guards against mistakes and web pages, not against an attacker in the network. That one still needs the password or the key. Once a name is configured, the browser sends the sign-in cookie only over HTTPS. The same rule stops a web page that points its own name at this computer. StatementProof cannot tell whether the proxy really encrypts.
 
 An assistant needs a key of 256 random bits in every request. The key is shown once, and the file holds only its SHA-256 hash. A new key replaces the earlier one after a restart. There is one key for every assistant and every workspace. A request from a web page is refused, even with the key. The key gives access to the five tools and nothing else. It does not open the review page, and the password does not open the tools.
 
@@ -70,17 +70,17 @@ A damaged file, a file that had to be repaired, a file with text left out and a 
 
 ## Asking an AI model
 
-AI is off by default, for each workspace. A model gets the text of a PDF without a CSV, or the column names of a CSV when SyncEngine does not know them. It never gets a file or a row of a CSV. The [AI guide](docs/ai/README.md) lists what each choice sends.
+AI is off by default, for each workspace. A model gets the text of a PDF without a CSV, or the column names of a CSV when StatementProof does not know them. It never gets a file or a row of a CSV. The [AI guide](docs/ai/README.md) lists what each choice sends.
 
-**A local model** must be on this computer or in the home network. SyncEngine refuses a public address and a model name that Ollama marks as a cloud model. A name without a dot, or one that ends in `.local`, `.lan`, `.internal`, `.home.arpa` or `.localhost`, is trusted without looking up its address. Before each page it asks Ollama where the model runs, and sends nothing when Ollama would forward it. It ignores proxy settings for a local model.
+**A local model** must be on this computer or in the home network. StatementProof refuses a public address and a model name that Ollama marks as a cloud model. A name without a dot, or one that ends in `.local`, `.lan`, `.internal`, `.home.arpa` or `.localhost`, is trusted without looking up its address. Before each page it asks Ollama where the model runs, and sends nothing when Ollama would forward it. It ignores proxy settings for a local model.
 
 **A cloud model** is used only when the workspace says `cloud`. Merchants, names, account numbers and amounts are then replaced by codes on this computer. Dates stay readable, and so do a year next to the name of a month and a number of one or two digits that stands alone. A number in the form of a date, such as `12-11-56`, cannot be told apart from one and is sent too. The full text needs the separate choice `cloud_with_full_text`. Requests go only to the two addresses built into the program, over HTTPS, and never follow a redirect. The key is read from a file that the owner names. It is never logged or shown, and the file is not encrypted.
 
 **Column names are sent as written**, because a hidden name would mean nothing. The answer can only pair a column number with one of eight fields. The owner confirms every match, and no value ever comes from the model.
 
-**The page is untrusted.** Its text could tell the model to invent a transaction or leave one out. The model has no tools, and its answer can only name text that is printed on the page. SyncEngine reads the amounts itself and checks the balances. An answer larger than 4 MB, in another form or with unknown fields is refused. Neither the page nor the answer reaches the assistant or a log.
+**The page is untrusted.** Its text could tell the model to invent a transaction or leave one out. The model has no tools, and its answer can only name text that is printed on the page. StatementProof reads the amounts itself and checks the balances. An answer larger than 4 MB, in another form or with unknown fields is refused. Neither the page nor the answer reaches the assistant or a log.
 
-A page made to deceive could still print false transactions that add up. SyncEngine cannot tell whether a PDF really comes from the bank.
+A page made to deceive could still print false transactions that add up. StatementProof cannot tell whether a PDF really comes from the bank.
 
 ## Rules for changes
 

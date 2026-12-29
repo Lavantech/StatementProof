@@ -4,7 +4,7 @@ use std::process::{Command, Output};
 
 use crate::bank_files::BankFiles;
 
-pub(crate) const PROGRAM: &str = env!("CARGO_BIN_EXE_syncengine");
+pub(crate) const PROGRAM: &str = env!("CARGO_BIN_EXE_statementproof");
 
 pub(crate) struct Configured {
     pub(crate) files: BankFiles,
@@ -17,7 +17,7 @@ impl Configured {
     }
 
     pub(crate) fn with(files: BankFiles, more: &str) -> Self {
-        let path = files.folder("home", "syncengine.toml");
+        let path = files.folder("home", "statementproof.toml");
         fs::write(&path, files.settings("home", more)).unwrap();
         Self { files, path }
     }

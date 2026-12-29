@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
-use syncengine_local_processor::hide_panic_messages;
-use syncengine_mcp_server::make_assistant_key;
-use syncengine_review_server::choose_password;
+use statementproof_local_processor::hide_panic_messages;
+use statementproof_mcp_server::make_assistant_key;
+use statementproof_review_server::choose_password;
 use tokio::runtime::Runtime;
 
 use crate::serving::{serve_home, serve_mcp, serve_review};
@@ -16,7 +16,7 @@ use crate::settings::{describe, read_configuration, review_settings, server_sett
 
 #[derive(Parser)]
 #[command(
-    name = "syncengine",
+    name = "statementproof",
     version,
     about = "Turns bank statements into verified OFX files"
 )]
@@ -43,7 +43,7 @@ enum Command {
 struct ConfigurationFile {
     #[arg(
         long,
-        env = "SYNCENGINE_CONFIG",
+        env = "STATEMENTPROOF_CONFIG",
         help = "Full path of the configuration file"
     )]
     config: PathBuf,
@@ -61,7 +61,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
-            eprintln!("syncengine: {problem}");
+            eprintln!("statementproof: {problem}");
             ExitCode::FAILURE
         }
     }
@@ -75,7 +75,7 @@ fn ask_for_password(config: &Path) -> Result<(), String> {
     let configuration = read_configuration(config)?;
     let file = &review_settings(&configuration)?.password_file;
     choose_password(file, |question| rpassword::prompt_password(question)).map_err(describe)?;
-    eprintln!("syncengine: the password is saved. Restart the review page if it is open.");
+    eprintln!("statementproof: the password is saved. Restart the review page if it is open.");
     Ok(())
 }
 
@@ -85,7 +85,7 @@ fn show_new_key(config: &Path) -> Result<(), String> {
     let key = make_assistant_key(file).map_err(describe)?;
     writeln!(io::stdout(), "{key}").map_err(describe)?;
     eprintln!(
-        "syncengine: this key is shown only once. An earlier key stops working \
+        "statementproof: this key is shown only once. An earlier key stops working \
         when you restart the server."
     );
     Ok(())

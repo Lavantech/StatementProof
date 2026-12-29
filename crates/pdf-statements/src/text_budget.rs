@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use pdf_oxide::PdfDocument;
 use pdf_oxide::content::{Operator, TextElement, parse_content_stream};
 use pdf_oxide::object::{Object, ObjectRef};
-use syncengine_application::EvidenceProblem;
+use statementproof_application::EvidenceProblem;
 
 use crate::object_weight::{take, take_all_of};
 use crate::page_text::problem;

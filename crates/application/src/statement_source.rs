@@ -1,7 +1,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use syncengine_domain::Fingerprint;
+use statementproof_domain::Fingerprint;
 
 pub trait StatementSource {
     fn list(&self) -> Result<FileListing, TooManyFiles>;

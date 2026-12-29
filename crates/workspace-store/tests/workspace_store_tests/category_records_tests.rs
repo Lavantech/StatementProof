@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
-use syncengine_application::{
+use statementproof_application::{
     CategoryStore, ItemResult, JobStore, PostedTransaction, StatementRevision, StoreProblem,
 };
-use syncengine_domain::Category;
-use syncengine_workspace_store::{Retention, WorkspaceStore};
+use statementproof_domain::Category;
+use statementproof_workspace_store::{Retention, WorkspaceStore};
 
 use crate::correction::correction;
 use crate::exports::export;

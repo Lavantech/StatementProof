@@ -1,4 +1,4 @@
-use syncengine_application::JobId;
+use statementproof_application::JobId;
 
 #[test]
 fn a_job_id_reads_back_as_written() {

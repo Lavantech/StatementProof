@@ -1,6 +1,8 @@
-use syncengine_application::{PublishedFile, StatementHistory, StatementRevision, StoreProblem};
-use syncengine_domain::Fingerprint;
-use syncengine_workspace_store::WorkspaceStore;
+use statementproof_application::{
+    PublishedFile, StatementHistory, StatementRevision, StoreProblem,
+};
+use statementproof_domain::Fingerprint;
+use statementproof_workspace_store::WorkspaceStore;
 
 use crate::state::key;
 

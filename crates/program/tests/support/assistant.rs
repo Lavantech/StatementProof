@@ -28,7 +28,7 @@ pub(crate) async fn process(assistant: &RunningService<RoleClient, ()>) -> Value
 }
 
 pub(crate) async fn connect(configuration: &Path) -> RunningService<RoleClient, ()> {
-    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_syncengine"));
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_statementproof"));
     command.arg("mcp").arg("--config").arg(configuration);
     ().serve(TokioChildProcess::new(command).unwrap())
         .await

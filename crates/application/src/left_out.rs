@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use syncengine_domain::{Date, ExtractionPlan, Fingerprint};
+use statementproof_domain::{Date, ExtractionPlan, Fingerprint};
 
 use crate::entry_matching::readable_rows;
 use crate::{

@@ -16,19 +16,19 @@ use std::time::{Duration, Instant};
 use bank_files::BankFiles;
 use file_names::file_names;
 use full_disk::{accept_results, refuse_results};
-use syncengine_application::ExportScope::{Everything, NewAndCorrected};
-use syncengine_application::{
+use statementproof_application::ExportScope::{Everything, NewAndCorrected};
+use statementproof_application::{
     ConfirmedStatement, DecisionProblem, ExportBlocker, Finding, ItemOutcome, JobId, ReviewCause,
     StoreProblem, start_job,
 };
-use syncengine_domain::{
+use statementproof_domain::{
     AmountOwed, Category, Currency, Date, ExtractionPlan, MaskedAccount, StatementPeriod,
 };
-use syncengine_local_processor::{
+use statementproof_local_processor::{
     Configuration, JobFailure, JobState, JobStatus, LocalProcessor, LocalWorkspace,
     ProcessingProblem,
 };
-use syncengine_workspace_store::{Retention, WorkspaceStore};
+use statementproof_workspace_store::{Retention, WorkspaceStore};
 use synthetic_statement::{csv_of, pdf_of};
 
 const LONGEST_JOB: Duration = Duration::from_secs(20);

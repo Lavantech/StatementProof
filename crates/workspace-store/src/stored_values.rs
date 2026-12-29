@@ -1,5 +1,5 @@
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
-use syncengine_domain::{Currency, Date, Fingerprint, MaskedAccount};
+use statementproof_domain::{Currency, Date, Fingerprint, MaskedAccount};
 
 pub(crate) struct Stored<T>(pub(crate) T);
 

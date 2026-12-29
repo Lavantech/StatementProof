@@ -2,12 +2,12 @@
 mod agreeing_pair;
 
 use agreeing_pair::{Entry, agreeing_pair, march};
-use syncengine_application::{
+use statementproof_application::{
     ExportReader, ExportWriter, ExportedStatement, ExportedTransaction, MissingPostingDates,
     UnreadableExport, VerifiedStatement,
 };
-use syncengine_domain::EntryDates;
-use syncengine_ofx_export::{OfxReader, OfxWriter};
+use statementproof_domain::EntryDates;
+use statementproof_ofx_export::{OfxReader, OfxWriter};
 
 fn file() -> String {
     let long_name = Entry {

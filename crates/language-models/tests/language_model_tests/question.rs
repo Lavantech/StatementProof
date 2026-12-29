@@ -1,9 +1,9 @@
 use std::fs;
 
 use serde_json::{Value, json};
-use syncengine_ai_reading::{LanguageModel, Question};
-use syncengine_application::AiProblem;
-use syncengine_language_models::ApiKey;
+use statementproof_ai_reading::{LanguageModel, Question};
+use statementproof_application::AiProblem;
+use statementproof_language_models::ApiKey;
 
 pub(crate) const SYNTHETIC_KEY: &str = "synthetic-key";
 

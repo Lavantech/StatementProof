@@ -1,11 +1,11 @@
 use schemars::JsonSchema;
 use serde::Serialize;
-use syncengine_application::{
+use statementproof_application::{
     ExportProblem, ItemOutcome, LeftOut, OutboxProblem, RecordedStatement, StatementExport,
     StatementIntake, StatementKey,
 };
-use syncengine_domain::ExtractionPlan;
-use syncengine_local_processor::{JobState, JobStatus, StartedJob};
+use statementproof_domain::ExtractionPlan;
+use statementproof_local_processor::{JobState, JobStatus, StartedJob};
 
 use crate::tool_problem::ToolProblem;
 

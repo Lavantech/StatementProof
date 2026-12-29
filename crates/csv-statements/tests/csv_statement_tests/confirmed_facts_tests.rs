@@ -1,9 +1,9 @@
-use syncengine_application::{
+use statementproof_application::{
     ConfirmedColumns, ConfirmedFacts, DateOrder, FormatDetector, MissingFact, ParsedRow,
     RowProblem, StatementParser, StatementProblem,
 };
-use syncengine_csv_statements::CsvStatementReader;
-use syncengine_domain::{Currency, SourceFormat, SourceSign};
+use statementproof_csv_statements::CsvStatementReader;
+use statementproof_domain::{Currency, SourceFormat, SourceSign};
 
 use crate::reading::{assert_rows, date, parse_with};
 

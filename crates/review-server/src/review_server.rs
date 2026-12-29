@@ -7,8 +7,8 @@ use axum::http::{HeaderName, HeaderValue, StatusCode, header};
 use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use syncengine_application::StoreProblem;
-use syncengine_local_processor::{
+use statementproof_application::StoreProblem;
+use statementproof_local_processor::{
     HomeAddress, LocalProcessor, LocalWorkspace, ProcessingProblem, known_hosts,
 };
 use tokio::task::spawn_blocking;
@@ -29,7 +29,7 @@ use crate::statement_routes::{
 };
 
 const STYLE: &str = include_str!("style.css");
-const SESSION_COOKIE: &str = "syncengine_review";
+const SESSION_COOKIE: &str = "statementproof_review";
 const HEADERS: [(HeaderName, HeaderValue); 5] = [
     (
         header::CONTENT_SECURITY_POLICY,
@@ -203,7 +203,7 @@ impl Failure {
             ),
             Self::Internal => (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                "Something went wrong in SyncEngine.",
+                "Something went wrong in StatementProof.",
             ),
         }
     }

@@ -3,9 +3,9 @@ use std::fs;
 use crate::correction::correction;
 use crate::exports::{export, not_exported};
 use crate::state::{State, cafe, key, record, refund, sources, statement};
-use syncengine_application::{JobStore, StatementHistory};
-use syncengine_domain::AmountOwed;
-use syncengine_workspace_store::Retention::{self, Hybrid, Persistent, Stateless};
+use statementproof_application::{JobStore, StatementHistory};
+use statementproof_domain::AmountOwed;
+use statementproof_workspace_store::Retention::{self, Hybrid, Persistent, Stateless};
 
 const RIGHT_AFTER_EXPORT: Retention = Hybrid {
     days_after_export: 0,

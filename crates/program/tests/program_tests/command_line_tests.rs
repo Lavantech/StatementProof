@@ -18,6 +18,6 @@ fn the_program_explains_its_commands() {
 fn the_program_names_its_version() {
     let output = run(&["--version"]);
 
-    let expected = format!("syncengine {}\n", env!("CARGO_PKG_VERSION"));
+    let expected = format!("statementproof {}\n", env!("CARGO_PKG_VERSION"));
     assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
 }

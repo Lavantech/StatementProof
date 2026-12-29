@@ -1,4 +1,4 @@
-use syncengine_domain::{StatementPeriod, Transaction};
+use statementproof_domain::{StatementPeriod, Transaction};
 
 use crate::StatementEvidence;
 use crate::entry_matching::Row;

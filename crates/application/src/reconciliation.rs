@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use syncengine_domain::AmountOwed;
+use statementproof_domain::AmountOwed;
 
 use crate::entry_matching::{Matching, Row, match_entries, readable_rows};
 use crate::statement_coverage::Coverage;
