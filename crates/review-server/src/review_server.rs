@@ -97,7 +97,8 @@ pub fn review_router(
         .with_name(SESSION_COOKIE)
         .with_same_site(SameSite::Strict)
         .with_secure(options.address.is_some())
-        .with_expiry(Expiry::OnInactivity(signed_in_for));
+        .with_expiry(Expiry::OnInactivity(signed_in_for))
+        .with_always_save(true);
     let owner_only = Router::new()
         .route("/", get(show_home))
         .route("/sign-out", post(sign_out))

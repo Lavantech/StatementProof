@@ -1,6 +1,16 @@
 # Engineering conventions
 
-Development is private until licensing and contribution terms have been resolved. Do not submit external contributions or publish builds yet.
+Development is private until the owner chooses a license. Do not submit external contributions or publish builds yet. [Releasing](docs/release/README.md) lists what is missing.
+
+## Contribution terms
+
+**Draft.** These terms apply once the owner has chosen a license.
+
+- You keep the copyright of what you write, and you offer it under the license of the project. There is no other agreement to sign.
+- You confirm with `git commit --signoff` that you may do so, as described in the [Developer Certificate of Origin](https://developercertificate.org/). The name and email address in a commit become public.
+- Code from elsewhere needs a license from the list in `deny.toml`. Say in the pull request where it comes from.
+- Never contribute anything taken from a real statement, not even with changed names or amounts.
+- Report a security flaw [in private](SECURITY.md#reporting-a-vulnerability), not in an issue or a pull request.
 
 ## Changes
 
@@ -29,4 +39,6 @@ docker compose build
 cargo test --package syncengine-program --test container_tests -- --ignored --nocapture
 ```
 
-The future opt-in local acceptance suite must read fixtures from outside this checkout. It must never run in shared CI. Review the staged diff manually for financial information and secrets before any commit.
+The [acceptance run](docs/release/README.md#acceptance-run-with-real-statements) reads real statements from a folder outside this checkout. It is opt-in and refuses to run in CI.
+
+Two more checks run in CI. `sh scripts/check_dependencies.sh` looks for known flaws and unsuitable licenses in the dependencies. Install its tool once with `cargo install --locked cargo-deny@0.22.3`. `sh scripts/check_for_secrets.sh` searches the whole history for secrets and for files that could be statements. It needs Docker. Neither can recognize a real merchant or amount, so read the staged diff yourself before any commit.

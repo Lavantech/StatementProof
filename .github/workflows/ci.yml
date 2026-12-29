@@ -44,6 +44,23 @@ jobs:
       - name: Test access, recovery and performance in Docker
         run: cargo test --locked --package syncengine-program --test container_tests -- --ignored --nocapture
 
+  dependencies-and-secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Search the history for secrets and private files
+        run: sh scripts/check_for_secrets.sh
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Install the tool that checks dependencies
+        run: cargo install --locked cargo-deny@0.22.3
+      - name: Check the licenses and known flaws of the dependencies
+        run: sh scripts/check_dependencies.sh
+
   tests-notice-broken-code:
     if: github.event_name == 'pull_request'
     strategy:

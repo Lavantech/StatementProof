@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
+use syncengine_local_processor::hide_panic_messages;
 use syncengine_mcp_server::make_assistant_key;
 use syncengine_review_server::choose_password;
 use tokio::runtime::Runtime;
@@ -16,6 +17,7 @@ use crate::settings::{describe, read_configuration, review_settings, server_sett
 #[derive(Parser)]
 #[command(
     name = "syncengine",
+    version,
     about = "Turns bank statements into verified OFX files"
 )]
 struct Arguments {
@@ -48,6 +50,7 @@ struct ConfigurationFile {
 }
 
 fn main() -> ExitCode {
+    hide_panic_messages();
     let result = match Arguments::parse().command {
         Command::Mcp(file) => wait_for(serve_mcp(&file.config)),
         Command::Review(file) => wait_for(serve_review(&file.config)),

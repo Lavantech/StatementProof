@@ -88,6 +88,20 @@ fn publishing_the_same_file_again_changes_nothing() {
 }
 
 #[test]
+fn a_file_that_others_can_read_becomes_private_again() {
+    let owner = Owner::new();
+    let path = owner
+        .outbox
+        .join(owner.publish("march", "abc").unwrap().name);
+    fs::set_permissions(&path, Permissions::from_mode(0o644)).unwrap();
+
+    owner.publish("march", "abc").unwrap();
+
+    let mode = fs::metadata(path).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[test]
 fn a_corrected_file_is_published_beside_the_first_one() {
     let owner = Owner::new();
     owner.publish("march", "abc").unwrap();

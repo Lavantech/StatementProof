@@ -4,11 +4,21 @@ const SECONDS_IN_A_DAY: i64 = 86_400;
 const FORGET: &str = "
     UPDATE statements SET details_forgotten = 1
     WHERE details_forgotten = 0
-        AND (SELECT max(exported_at) FROM exports WHERE statement = statements.id)
-            <= unixepoch() - ?1
+        AND EXISTS (
+            SELECT 1 FROM exports
+            WHERE statement = statements.id AND exported_at <= unixepoch() - ?1
+        )
         AND NOT EXISTS (
-            SELECT 1 FROM current_transactions
-            WHERE statement = statements.id AND NOT is_exported
+            SELECT 1 FROM current_transactions AS latest
+            WHERE latest.statement = statements.id
+                AND NOT EXISTS (
+                    SELECT 1 FROM exported_transactions AS exported
+                    JOIN exports ON exports.id = exported.export
+                    WHERE exported.statement = latest.statement
+                        AND exported.position = latest.position
+                        AND exported.revision = latest.revision
+                        AND exports.exported_at <= unixepoch() - ?1
+                )
         )";
 const DELETE_FORGOTTEN: &str = "
     DELETE FROM transaction_revisions

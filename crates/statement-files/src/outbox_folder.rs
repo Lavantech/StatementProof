@@ -50,7 +50,10 @@ impl Outbox for OutboxFolder {
             .collect();
         let name = format!("{name}-{suffix}.{extension}");
         match self.directory.read(&name) {
-            Ok(existing) if existing == content => {}
+            Ok(existing) if existing == content => self
+                .directory
+                .set_permissions(&name, Permissions::from_mode(OWNER_ONLY))
+                .map_err(|_| OutboxProblem::Unwritable)?,
             Ok(_) => return Err(OutboxProblem::NameTaken),
             Err(error) if error.kind() == io::ErrorKind::NotFound => self
                 .write_atomically(&name, content)

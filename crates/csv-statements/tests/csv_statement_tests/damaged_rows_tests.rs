@@ -1,4 +1,4 @@
-use syncengine_application::{ConfirmedFacts, RowProblem, StatementParser};
+use syncengine_application::{ConfirmedFacts, RowProblem, StatementParser, StatementProblem};
 use syncengine_csv_statements::CsvStatementReader;
 use syncengine_domain::SourceSign;
 
@@ -123,4 +123,19 @@ fn a_damaged_row_never_hides_the_rows_around_it() {
             (7, None),
         ]
     );
+}
+
+#[test]
+fn a_file_with_too_many_rows_is_refused() {
+    let rows = |count: usize| {
+        let row = "2026-03-02,2026-03-02,Purchase,SYNTHETIC,1.00,CAD\n";
+        let header = "transaction date,post date,type,details,amount,currency\n";
+        let document = format!("{header}{}", row.repeat(count));
+        CsvStatementReader
+            .parse(document.as_bytes(), &ConfirmedFacts::default())
+            .map(|statement| statement.rows.len())
+    };
+
+    assert_eq!(rows(200_000), Ok(200_000));
+    assert_eq!(rows(200_001), Err(StatementProblem::TooManyRows));
 }

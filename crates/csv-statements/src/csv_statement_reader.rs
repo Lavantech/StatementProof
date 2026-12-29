@@ -11,6 +11,8 @@ use crate::layout::{Layout, find_layout, is_recognized};
 use crate::lines::{numbered_lines, read_row};
 use crate::source_sign::{establish_source_sign, sign_contradicts_type};
 
+const MAX_ROWS: usize = 200_000;
+
 pub struct CsvStatementReader;
 
 struct Facts {
@@ -53,7 +55,11 @@ impl StatementParser for CsvStatementReader {
                 header_line.is_none_or(|header| *line > header) && !matches!(*text, b"" | b"\r")
             })
             .map(|(line, text)| (line, read_row(text, delimiter, columns.count)))
+            .take(MAX_ROWS.saturating_add(1))
             .collect();
+        if rows.len() > MAX_ROWS {
+            return Err(StatementProblem::TooManyRows);
+        }
         let readable: Vec<&StringRecord> = rows
             .iter()
             .filter_map(|(_, row)| row.as_ref().ok())

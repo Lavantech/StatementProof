@@ -25,7 +25,7 @@ async fn an_assistant_has_a_pdf_read_and_sees_only_codes() {
     ] {
         ollama.set(mood);
         let configured = with_pdf_alone(&ollama.settings());
-        let assistant = connect(&configured).await;
+        let assistant = connect(&configured.path).await;
 
         assert_eq!(process(&assistant).await["needs_review"], 1);
         let review = ask(&assistant, "list_review_items").await;
@@ -43,7 +43,7 @@ async fn an_assistant_has_a_pdf_read_and_sees_only_codes() {
 async fn a_pdf_alone_is_read_recorded_and_exported() {
     let ollama = FakeOllama::start(Mood::Right);
     let configured = with_pdf_alone(&ollama.settings());
-    let assistant = connect(&configured).await;
+    let assistant = connect(&configured.path).await;
 
     assert_eq!(process(&assistant).await["recorded"], 1);
     let exported = ask(&assistant, "export_ofx").await;
@@ -58,7 +58,7 @@ async fn an_assistant_never_sees_or_settles_unknown_columns() {
     let configured = with_pdf_alone(&ollama.settings());
     let csv = with_unknown_names(&csv_of(0));
     configured.files.write("home", "unknown.csv", csv);
-    let assistant = connect(&configured).await;
+    let assistant = connect(&configured.path).await;
 
     assert_eq!(process(&assistant).await["needs_review"], 2);
     let review = ask(&assistant, "list_review_items").await;

@@ -71,7 +71,7 @@ Only the text of pages that show an amount is sent, never the PDF itself. With `
 
 | On the page | Sent |
 | --- | --- |
-| Dates, years and numbers from 0 to 99 | As printed |
+| Dates, a year next to the name of a month, and numbers from 0 to 99 | As printed |
 | Words that every statement uses, such as `Payment`, `Interest` or `Previous balance`, and currency codes | As printed |
 | An amount, such as `$84.75` | A code such as `A12`, with a minus sign when it is negative |
 | Everything else, such as names, addresses, merchants and account numbers | A code such as `W13` |

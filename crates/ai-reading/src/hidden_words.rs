@@ -9,9 +9,16 @@ pub(crate) struct HiddenWords {
 
 impl HiddenWords {
     pub(crate) fn hide(&mut self, line: &str) -> String {
-        let words: Vec<String> = line
-            .split(' ')
-            .map(|word| match meaning_of(word) {
+        let printed: Vec<&str> = line.split(' ').collect();
+        let words: Vec<String> = printed
+            .iter()
+            .enumerate()
+            .map(|(position, word)| {
+                let before = printed.get(..position).unwrap_or_default();
+                let next = printed.get(position.saturating_add(1)).copied();
+                (*word, meaning_of(before, word, next))
+            })
+            .map(|(word, meaning)| match meaning {
                 Meaning::PartOfEveryStatement => word.to_owned(),
                 Meaning::Amount { is_negative } => {
                     let sign = if is_negative { "-" } else { "" };

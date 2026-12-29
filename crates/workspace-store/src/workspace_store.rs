@@ -1,6 +1,6 @@
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, Permissions};
 use std::io;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::time::Duration;
 
@@ -24,6 +24,7 @@ const LONGEST_WAIT_FOR_ANOTHER_PROCESS: Duration = Duration::from_secs(5);
 #[derive(Debug)]
 pub struct WorkspaceStore {
     pub(crate) connection: Connection,
+    retention: Retention,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,15 +43,27 @@ impl WorkspaceStore {
             Retention::Persistent | Retention::Hybrid { .. } => open_file(state_folder),
         }?;
         prepare(&mut connection)?;
-        forget_old_details(&mut connection, retention).map_err(|_| OpenProblem::Unavailable)?;
-        Ok(Self { connection })
+        let mut store = Self {
+            connection,
+            retention,
+        };
+        store
+            .forget_old_details()
+            .map_err(|_| OpenProblem::Unavailable)?;
+        Ok(store)
+    }
+
+    pub(crate) fn forget_old_details(&mut self) -> rusqlite::Result<()> {
+        forget_old_details(&mut self.connection, self.retention)
     }
 }
 
 fn open_file(state_folder: &Path) -> Result<Connection, OpenProblem> {
     let folder = fs::canonicalize(state_folder).map_err(|_| OpenProblem::Unavailable)?;
     let path = folder.join(FILE_NAME);
-    drop(create_private_file(&path));
+    if create_private_file(&path).is_err() {
+        make_private(&path).map_err(|_| OpenProblem::Unavailable)?;
+    }
     Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_WRITE.union(OpenFlags::SQLITE_OPEN_NOFOLLOW),
@@ -64,6 +77,13 @@ fn create_private_file(path: &Path) -> io::Result<File> {
         .create_new(true)
         .mode(OWNER_ONLY)
         .open(path)
+}
+
+fn make_private(path: &Path) -> io::Result<()> {
+    if fs::symlink_metadata(path)?.is_file() {
+        fs::set_permissions(path, Permissions::from_mode(OWNER_ONLY))?;
+    }
+    Ok(())
 }
 
 fn prepare(connection: &mut Connection) -> Result<(), OpenProblem> {
