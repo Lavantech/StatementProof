@@ -2,6 +2,7 @@ mod ai_reading_tests;
 #[path = "../support/assistant.rs"]
 mod assistant;
 mod assistant_tests;
+mod backup_guide_tests;
 #[path = "../../../local-processor/tests/support/bank_files.rs"]
 mod bank_files;
 mod command_line_tests;

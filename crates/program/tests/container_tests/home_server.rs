@@ -26,7 +26,7 @@ password_file = \"/settings/review-password\"
 listen = \"0.0.0.0:8420\"
 assistant_key_file = \"/settings/assistant-key\"
 ";
-const LIMITS: &str = "services: { syncengine: { cpus: 2, mem_limit: 4g } }";
+const LIMITS: &str = "services: { syncengine: { cpus: 2 } }";
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 

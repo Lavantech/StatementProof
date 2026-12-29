@@ -31,6 +31,9 @@
 *.xlsx
 *.xls
 *.zip
+*.tar
+*.tar.gz
+*.tgz
 *.jsonl
 *.png
 *.jpg

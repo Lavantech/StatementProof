@@ -6,7 +6,7 @@ One program serves both. The review page asks for your password, and an assistan
 
 ## Install
 
-You need Docker with Compose on Linux or macOS, about 4 GB of free disk space for the build, and Git access to this repository. The first build takes about 5 to 10 minutes.
+You need Docker 28 or newer with Compose on Linux or macOS, about 4 GB of free disk space for the build, and Git access to this repository. `docker version` shows the version of the server. An older version on Linux lets other computers in your network reach a port that is [published only to the server itself](https://docs.docker.com/engine/network/port-publishing/). The first build takes about 5 to 10 minutes.
 
 1. Get the source.
 
@@ -71,7 +71,7 @@ On the server itself, the review page is now at `http://localhost:8420`. From an
 | `state` | `/state` | Keep the database of each workspace |
 | `settings` | `/settings` | Read the configuration, and save the password and the key when you choose new ones |
 
-Every other part of the container is read-only. The program runs as your user, without any special rights.
+Every other part of the container is read-only. The program runs as your user, without any special rights and with at most 2 GB of memory.
 
 ### Settings under `[server]`
 
@@ -148,19 +148,19 @@ The folders `state` and `settings` hold everything SyncEngine cannot create agai
 
 ```sh
 docker compose stop
-tar -czf syncengine-backup.tar.gz -C ~/syncengine state settings
+(umask 077 && tar -czf ~/syncengine-backup.tar.gz -C ~/syncengine state settings)
 docker compose start
 ```
 
-The copy is not encrypted. Treat it like your bank statements, and keep your original statements as well.
+Only your user account can read the copy, but it is not encrypted. Treat it like your bank statements, and keep your original statements as well.
 
 ## Recover
 
 1. Install SyncEngine on the new server with steps 1 to 3.
-2. Unpack the copy over the new folders.
+2. Put the copy into your home folder and unpack it over the new folders.
 
    ```sh
-   tar -xzf syncengine-backup.tar.gz -C ~/syncengine
+   tar -xzf ~/syncengine-backup.tar.gz -C ~/syncengine
    ```
 
 3. Copy your statements into `statements` again.
@@ -181,7 +181,7 @@ docker compose up --detach --build
 
 ## What it needs
 
-Measured in Docker, limited to two processors and 4 GB of memory.
+Measured in Docker, limited to two processors and 2 GB of memory.
 
 | | Target | Measured |
 | --- | --- | --- |
