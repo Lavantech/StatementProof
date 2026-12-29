@@ -23,7 +23,14 @@ pub(crate) async fn show_item(
 ) -> Result<Response, Failure> {
     let page = review.in_workspace(workspace, move |name, workspace| {
         let item = find_item(workspace, &sources)?;
-        Ok(item_page(name, &item, &DecisionForm::default(), None))
+        let uses_ai = workspace.uses_ai();
+        Ok(item_page(
+            name,
+            &item,
+            uses_ai,
+            &DecisionForm::default(),
+            None,
+        ))
     });
     Ok(page.await?.into_response())
 }
@@ -36,7 +43,7 @@ pub(crate) async fn save_decision(
     let answer = review.in_workspace(workspace, move |name, workspace| {
         let item = find_item(workspace, &sources)?;
         let refused = |notice| {
-            let page = item_page(name, &item, &form, Some(notice));
+            let page = item_page(name, &item, workspace.uses_ai(), &form, Some(notice));
             Ok((StatusCode::UNPROCESSABLE_ENTITY, page).into_response())
         };
         let decision = match form.read(item.next_decision.clone()) {
@@ -65,6 +72,18 @@ pub(crate) async fn process_again(
     review
         .in_workspace(workspace, |_, workspace| Ok(workspace.process()?))
         .await?;
+    Ok(Redirect::to("/"))
+}
+
+pub(crate) async fn read_again(
+    State(review): State<Review>,
+    Path((workspace, sources)): Path<(String, String)>,
+) -> Result<Redirect, Failure> {
+    let started = review.in_workspace(workspace, move |_, workspace| {
+        let sources = read_sources(&sources)?;
+        Ok(workspace.read_again(&sources)?)
+    });
+    started.await?;
     Ok(Redirect::to("/"))
 }
 
@@ -114,15 +133,19 @@ pub(crate) fn item_path(workspace: &str, sources: &SourceSet) -> String {
 }
 
 fn find_item(workspace: &LocalWorkspace, sources: &str) -> Result<ReviewItem, Failure> {
-    let sources: SourceSet = sources
-        .split(BETWEEN_SOURCES)
-        .map(Fingerprint::from_hex)
-        .collect::<Option<_>>()
-        .ok_or(Failure::NotFound)?;
+    let sources = read_sources(sources)?;
     workspace
         .review()?
         .into_iter()
         .find(|item| item.next_decision.sources == sources)
+        .ok_or(Failure::NotFound)
+}
+
+fn read_sources(sources: &str) -> Result<SourceSet, Failure> {
+    sources
+        .split(BETWEEN_SOURCES)
+        .map(Fingerprint::from_hex)
+        .collect::<Option<_>>()
         .ok_or(Failure::NotFound)
 }
 

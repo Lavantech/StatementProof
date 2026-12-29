@@ -63,5 +63,11 @@ These decisions describe the approved design. Implementation status is tracked s
 | 057 | Verify a CSV alone with values the owner copies from the statement | Not every bank offers a PDF with each CSV. The balances still have to agree with the rows, so a missing or repeated row is noticed. |
 | 058 | One password for the owner, hashed with Argon2id, and sessions in memory | There is one owner, so accounts would add nothing. A session ends after 15 minutes without use or when the program stops. |
 | 059 | Categories are the owner's own list and stay local | A category belongs to one revision of a transaction and is Unknown until the owner chooses. OFX has no standard field for it, so it is not exported. |
+| 060 | AI reads only a PDF without a CSV, and is mandatory there | Refines 004 and 024. A CSV has exact rows, so a model could only make them worse. A layout parser for PDFs alone would fail differently for every bank. |
+| 061 | A model proposes text that is printed on the page, never numbers | Refines 007. Code reads the printed dates and amounts, then checks the balances and its own list of entries. An invented transaction has no place on the page. |
+| 062 | Ask page by page and keep each answer | Refines 012. An outage costs one page. A kept answer is used until the owner asks for another, so the result does not change by itself. |
+| 063 | One small HTTP client and three adapters for the models | ureq adds 15 packages. genai covers all three services but cannot set the context length of Ollama, which cuts long pages silently, and follows redirects. One client library for each service adds about 70. |
+| 064 | Hide words before a page leaves for a cloud model | Refines 013. Only dates and a fixed list of statement words stay readable. An unknown word is hidden, so a gap in the list costs quality and not privacy. |
+| 065 | A local model must be on a private address and must not forward | Ollama can run some models in the cloud under a local address. The address, the name and Ollama's own answer are checked, so `local` means that nothing leaves the network. |
 
 The repository remains private pending license selection and contributor terms. The first release targets credit card statements from any bank.

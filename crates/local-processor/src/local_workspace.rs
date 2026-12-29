@@ -5,10 +5,10 @@ use std::thread::{self, JoinHandle};
 
 use syncengine_application::{
     CategoryStore, ConfirmedFacts, DecisionProblem, DecisionStore, ExportScope, ExportTools, Job,
-    JobId, JobProblem, JobStore, OwnerDecision, RecordedStatement, ReviewItem, StatementExport,
-    StatementHistory, StatementIntake, StatementReaders, StatementRevision, StoreProblem,
-    TooManyFiles, decide, export_statements, review_statements, run_job, start_job,
-    take_in_statements,
+    JobId, JobProblem, JobStore, OwnerDecision, RecordedStatement, ReviewItem, SourceSet,
+    StatementExport, StatementHistory, StatementIntake, StatementReaders, StatementRevision,
+    StoreProblem, TooManyFiles, decide, discard_wrong_reading, export_statements,
+    review_statements, run_job, start_job, take_in_statements,
 };
 use syncengine_csv_statements::CsvStatementReader;
 use syncengine_domain::{Category, Fingerprint};
@@ -18,12 +18,14 @@ use syncengine_statement_files::Workspace;
 
 use crate::WorkspacePolicy;
 use crate::shared_store::SharedStore;
+use crate::workspace_ai::WorkspaceAi;
 
 #[derive(Debug)]
 pub struct LocalWorkspace {
     folders: Workspace,
     store: SharedStore,
     policy: WorkspacePolicy,
+    ai: WorkspaceAi,
     background: Mutex<Option<BackgroundJob>>,
 }
 
@@ -61,11 +63,17 @@ struct BackgroundJob {
 }
 
 impl LocalWorkspace {
-    pub(crate) fn new(folders: Workspace, store: SharedStore, policy: WorkspacePolicy) -> Self {
+    pub(crate) fn new(
+        folders: Workspace,
+        store: SharedStore,
+        policy: WorkspacePolicy,
+        ai: WorkspaceAi,
+    ) -> Self {
         Self {
             folders,
             store,
             policy,
+            ai,
             background: Mutex::default(),
         }
     }
@@ -79,7 +87,7 @@ impl LocalWorkspace {
     pub fn review(&self) -> Result<Vec<ReviewItem>, ProcessingProblem> {
         review_statements(
             self.take_in()?,
-            self.policy.missing_posting_dates,
+            &self.ai.rules(self.policy.missing_posting_dates),
             &self.store,
         )
         .map_err(ProcessingProblem::Store)
@@ -89,7 +97,7 @@ impl LocalWorkspace {
         decide(
             decision,
             |csv_facts| self.read_files(csv_facts),
-            self.policy.missing_posting_dates,
+            &self.ai.rules(self.policy.missing_posting_dates),
             &mut self.store.clone(),
         )
     }
@@ -142,6 +150,24 @@ impl LocalWorkspace {
         };
         *background = Some(self.run_in_background(started.id.clone(), intake));
         Ok(started)
+    }
+
+    #[must_use]
+    pub fn uses_ai(&self) -> bool {
+        self.ai.is_chosen()
+    }
+
+    pub fn read_again(&self, sources: &SourceSet) -> Result<StartedJob, ProcessingProblem> {
+        if self.running_job().is_none() {
+            discard_wrong_reading(
+                sources,
+                &self.take_in()?,
+                &self.ai.rules(self.policy.missing_posting_dates),
+                &mut self.store.clone(),
+            )
+            .map_err(ProcessingProblem::Store)?;
+        }
+        self.process()
     }
 
     pub fn job(&self, id: Option<&JobId>) -> Result<Option<JobStatus>, ProcessingProblem> {
@@ -200,12 +226,13 @@ impl LocalWorkspace {
     fn run_in_background(&self, id: JobId, intake: StatementIntake) -> BackgroundJob {
         let mut store = self.store.clone();
         let missing_posting_dates = self.policy.missing_posting_dates;
+        let ai = self.ai.clone();
         let job = id.clone();
         let thread = thread::spawn(move || {
             run_job(
                 &job,
                 &intake,
-                missing_posting_dates,
+                &ai.rules(missing_posting_dates),
                 &mut store,
                 &mut |_| ControlFlow::Continue(()),
             )

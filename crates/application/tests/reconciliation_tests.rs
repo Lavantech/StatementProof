@@ -3,8 +3,8 @@ use syncengine_application::Finding::{
     NotFound, RowNotOnStatement, UnreadRow,
 };
 use syncengine_application::{
-    Candidate, Evidence, Finding, ParsedRow, ParsedStatement, PrintedDates, RowProblem,
-    StatementEntry, StatementEvidence, StatementFact, reconcile,
+    Candidate, Evidence, Finding, ParsedRow, ParsedStatement, PrintedDates, PrintedText,
+    RowProblem, StatementEntry, StatementEvidence, StatementFact, reconcile,
 };
 use syncengine_domain::{
     AmountOwed, Currency, Date, EntryDates, MaskedAccount, Money, SourceSign, StatementPeriod,
@@ -96,6 +96,7 @@ fn evidence() -> StatementEvidence {
         balance_date: found(date(3, 31)),
         currency: found(Currency::Cad),
         entries: entries(),
+        text: PrintedText::default(),
     }
 }
 
@@ -303,6 +304,7 @@ fn every_missing_or_conflicting_fact_is_flagged() {
         balance_date: Evidence::NotFound,
         currency: Evidence::NotFound,
         entries: entries(),
+        text: PrintedText::default(),
     };
     assert_eq!(
         findings(&statement(rows()), &missing),

@@ -3,9 +3,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use syncengine_application::{
     CategoryStore, DecisionStore, ItemResult, Job, JobId, JobStore, OwnerDecision, OwnerDecisions,
-    PublishedFile, RecordedStatement, SourceSet, StatementHistory, StatementRevision, StoreProblem,
+    ProposalStore, ProposedPages, ProposedTransaction, PublishedFile, RecordedStatement, SourceSet,
+    StatementHistory, StatementRevision, StoreProblem,
 };
-use syncengine_domain::{Category, Currency, MaskedAccount};
+use syncengine_domain::{Category, Currency, Fingerprint, MaskedAccount};
 use syncengine_workspace_store::WorkspaceStore;
 
 #[derive(Debug, Clone)]
@@ -78,6 +79,25 @@ impl DecisionStore for SharedStore {
 
     fn record_decision(&mut self, decision: &OwnerDecision) -> Result<(), StoreProblem> {
         self.lock().record_decision(decision)
+    }
+}
+
+impl ProposalStore for SharedStore {
+    fn proposals(&self, pdf: &Fingerprint) -> Result<ProposedPages, StoreProblem> {
+        self.lock().proposals(pdf)
+    }
+
+    fn record_proposals(
+        &mut self,
+        pdf: &Fingerprint,
+        page: usize,
+        proposals: &[ProposedTransaction],
+    ) -> Result<(), StoreProblem> {
+        self.lock().record_proposals(pdf, page, proposals)
+    }
+
+    fn discard_proposals(&mut self, pdf: &Fingerprint) -> Result<(), StoreProblem> {
+        self.lock().discard_proposals(pdf)
     }
 }
 

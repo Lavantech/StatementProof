@@ -9,6 +9,7 @@ mod pdf_statement_reader;
 mod period;
 mod printed_amount;
 mod printed_date;
+mod proposals;
 mod text_budget;
 
 pub use pdf_statement_reader::PdfStatementReader;

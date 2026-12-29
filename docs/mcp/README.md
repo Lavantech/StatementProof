@@ -1,6 +1,6 @@
 # MCP server
 
-SyncEngine runs on your computer and answers an AI assistant through the [Model Context Protocol](https://modelcontextprotocol.io/). The assistant starts it and talks to it over standard input and output. It opens no network port and calls no other service.
+SyncEngine runs on your computer and answers an AI assistant through the [Model Context Protocol](https://modelcontextprotocol.io/). The assistant starts it and talks to it over standard input and output. It opens no network port. It calls no other service unless you choose an [AI model](../ai/README.md) for PDFs without a CSV.
 
 You can ask your assistant, for example, "process my new statements and export them". The assistant can start the work, follow its progress and write OFX files into your outbox. It cannot see a transaction, and it cannot approve or change one.
 
@@ -49,8 +49,9 @@ Each workspace has its own table. A name uses `a` to `z`, `0` to `9`, `-` and `_
 | `retention` | `"persistent"`, the default, `"stateless"`, or `{ hybrid = { days_after_export = 30 } }`. See [storage and trust](../architecture/README.md#storage-and-trust). |
 | `categories` | Your own list of [categories](../review/README.md#look-at-transactions-and-choose-categories). Empty by default. |
 | `missing_posting_dates` | `"block_export"`, the default, sends a statement without posting dates to review. `"use_transaction_dates"` uses the transaction dates instead. Only this file can change it, never the assistant. |
+| `ai` | Which model reads a PDF without a CSV: `"local"`, `"cloud"` or `"cloud_with_full_text"`. Nobody by default. See [reading a PDF with AI](../ai/README.md). |
 
-The [review page](../review/README.md#set-it-up) has its own table, `review`.
+The [review page](../review/README.md#set-it-up) has its own table, `review`. The models have the tables `ai.local` and `ai.cloud`.
 
 ## What the assistant sees
 
@@ -78,7 +79,7 @@ Counts the files of every workspace and lists its recorded statements. It takes 
 
 ### `process_statements`
 
-Starts to process every statement of a workspace in the background. If an earlier job was interrupted, it continues that one, unless statements were added since. Then it starts a new job for all of them. If a job is running, it returns that one.
+Starts to process every statement of a workspace in the background. If an earlier job was interrupted, it continues that one, unless statements were added since. Then it starts a new job for all of them. If a job is running, it returns that one. A PDF without a CSV is read by the model you chose, never by the assistant.
 
 Input: `workspace`, needed only when there are several.
 

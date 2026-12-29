@@ -3,27 +3,24 @@ use std::ops::ControlFlow;
 
 use syncengine_application::ItemOutcome::{Corrected, NeedsReview, Recorded, Unchanged};
 use syncengine_application::{
-    ConfirmedFacts, Evidence, ItemOutcome, JobId, JobProblem, JobProgress, MissingPostingDates,
-    OwnerDecision, ReviewCause, StatementEvidence, StatementGroup, StatementIntake, StoreProblem,
-    run_job, start_job,
+    ConfirmedFacts, Evidence, ItemOutcome, JobId, JobProblem, JobProgress, OwnerDecision,
+    ReviewCause, StatementEvidence, StatementGroup, StatementIntake, StoreProblem, run_job,
+    start_job,
 };
 use syncengine_domain::{ExtractionPlan, ReviewReason};
 
 use crate::groups::{CSV_ALONE, PAIR, confirmed, csv_alone, intake, key, of_account, pair};
 use crate::in_memory_store::{InMemoryStore, JOB};
+use crate::scripted_ai::{WITHOUT_AI, printed_pages};
 
 fn run(
     store: &mut InMemoryStore,
     id: &JobId,
     intake: &StatementIntake,
 ) -> Result<ControlFlow<()>, JobProblem> {
-    run_job(
-        id,
-        intake,
-        MissingPostingDates::BlockExport,
-        store,
-        &mut |_| ControlFlow::Continue(()),
-    )
+    run_job(id, intake, &WITHOUT_AI, store, &mut |_| {
+        ControlFlow::Continue(())
+    })
 }
 
 fn process(store: &mut InMemoryStore, groups: Vec<StatementGroup>) -> Vec<ItemOutcome> {
@@ -85,7 +82,9 @@ fn a_blocked_statement_does_not_stop_the_next_one() {
 fn a_group_that_cannot_be_verified_goes_to_review_with_its_cause() {
     let planned = |plan| StatementGroup {
         plan,
-        ..pair([1, 2], "CAFE", |_| {})
+        ..pair([1, 2], "CAFE", |evidence| {
+            evidence.text = printed_pages(&["5 CAFE 450"]);
+        })
     };
     let mut without_pdf = planned(PAIR);
     without_pdf.sources.truncate(1);
@@ -154,16 +153,10 @@ fn a_job_that_stopped_continues_with_the_first_unfinished_statement() {
 
     store.fails_at = None;
     let mut seen = Vec::new();
-    let finished = run_job(
-        &id,
-        &intake,
-        MissingPostingDates::BlockExport,
-        &mut store,
-        &mut |progress| {
-            seen.push(progress);
-            ControlFlow::Continue(())
-        },
-    );
+    let finished = run_job(&id, &intake, &WITHOUT_AI, &mut store, &mut |progress| {
+        seen.push(progress);
+        ControlFlow::Continue(())
+    });
 
     assert_eq!(finished, Ok(ControlFlow::Continue(())));
     assert_eq!(
@@ -185,13 +178,9 @@ fn a_job_can_be_stopped_between_two_statements() {
     let mut store = InMemoryStore::default();
     let id = start_job(&intake, &mut store).unwrap();
 
-    let stopped = run_job(
-        &id,
-        &intake,
-        MissingPostingDates::BlockExport,
-        &mut store,
-        &mut |_| ControlFlow::Break(()),
-    );
+    let stopped = run_job(&id, &intake, &WITHOUT_AI, &mut store, &mut |_| {
+        ControlFlow::Break(())
+    });
 
     assert_eq!(stopped, Ok(ControlFlow::Break(())));
     assert_eq!(outcomes(&store), [Some(Recorded(key("1111"))), None]);

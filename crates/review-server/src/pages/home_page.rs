@@ -27,15 +27,17 @@ fn show_workspace(name: &str, workspace: &LocalWorkspace) -> Result<Html, Failur
     let items = workspace.review()?;
     let recorded = workspace.statements()?;
     let ready = items.iter().filter(|item| is_ready(item)).count();
+    let unread = items.iter().filter(|item| waits_for_ai(item)).count();
     Ok(html! {
         section {
             h2 { (name) }
             @if let Some(status) = running {
                 (show_progress(&status))
-            } @else if ready > 0 {
+            } @else if let Some(work) = name_work(ready, unread) {
                 form method="post" action={ "/workspaces/" (name) "/process" } {
-                    p { (ready) " checked and not recorded yet." }
-                    button { "Record" }
+                    @if ready > 0 { p { (ready) " checked and not recorded yet." } }
+                    @if unread > 0 { p { (unread) " not read by AI yet." } }
+                    button { (work) }
                 }
             }
             (show_waiting(name, &items))
@@ -49,6 +51,22 @@ fn is_ready(item: &ReviewItem) -> bool {
         item.assessment.result,
         ItemResult::New(_) | ItemResult::Corrected(_)
     )
+}
+
+fn waits_for_ai(item: &ReviewItem) -> bool {
+    match &item.assessment.result {
+        ItemResult::NeedsReview(causes) => causes.iter().any(|cause| cause.waits_for_ai()),
+        _ => false,
+    }
+}
+
+fn name_work(ready: usize, unread: usize) -> Option<&'static str> {
+    match (ready, unread) {
+        (0, 0) => None,
+        (_, 0) => Some("Record"),
+        (0, _) => Some("Read with AI"),
+        _ => Some("Record and read with AI"),
+    }
 }
 
 fn show_progress(status: &JobStatus) -> Html {

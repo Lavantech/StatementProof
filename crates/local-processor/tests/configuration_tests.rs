@@ -215,6 +215,13 @@ fn each_problem_says_what_to_change() {
             ConfigurationProblem::CategoryName(String::new()),
             "the category \"\" is empty, too long or reserved",
         ),
+        (
+            ConfigurationProblem::AiNotSet {
+                workspace: "home".to_owned(),
+                table: "[ai.local]",
+            },
+            "the workspace home uses AI, but the configuration has no [ai.local] table",
+        ),
     ];
     for (problem, expected) in problems {
         assert_eq!(problem.to_string(), expected);

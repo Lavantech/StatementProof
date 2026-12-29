@@ -52,10 +52,18 @@ An answer belongs to exactly the files you looked at, in one workspace. A new do
 
 - **A value the PDF states clearly** cannot be replaced.
 - **A transaction that differs between the CSV and the PDF** is shown, but cannot be approved. Download both files again.
-- **A PDF without a CSV** needs AI to read its transactions, which is not available yet.
+- **A transaction that AI read from a PDF** cannot be edited. Let AI [read the PDF again](#a-pdf-that-ai-reads), or add the CSV.
 - **A missing posting date** is decided for the whole workspace by the setting `missing_posting_dates`.
 
 A saved answer cannot be taken back, so compare it with your statement first. The check finds one wrong balance, because the values no longer add up. It cannot find wrong account digits, wrong days that cover the same transactions, or two balances that are wrong by the same amount.
+
+## A PDF that AI reads
+
+A PDF without a CSV waits until an [AI model](../ai/README.md) has read it. The start page then offers **Read with AI**, which does the same as asking your assistant to process the statements.
+
+When the transactions that AI read do not agree with the PDF, the page of the statement says what is wrong. **Read again with AI** forgets that reading and asks the model again. This helps most after you chose another model. A statement that is already recorded is never read again.
+
+If the PDF does not show a value, such as the closing balance, the page asks you for it after the reading.
 
 ## Look at transactions and choose categories
 

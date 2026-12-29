@@ -2,7 +2,7 @@ use std::fmt;
 
 use syncengine_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
 
-use crate::{Evidence, StatementEvidence};
+use crate::{Evidence, PrintedText, StatementEvidence};
 
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct ConfirmedStatement {
@@ -25,6 +25,7 @@ impl ConfirmedStatement {
             balance_date: fill_gap(&evidence.balance_date, self.balance_date.as_ref()),
             currency: fill_gap(&evidence.currency, self.currency.as_ref()),
             entries: evidence.entries.clone(),
+            text: evidence.text.clone(),
         }
     }
 
@@ -38,6 +39,7 @@ impl ConfirmedStatement {
             balance_date: Evidence::NotFound,
             currency: Evidence::NotFound,
             entries: Vec::new(),
+            text: PrintedText::default(),
         })
     }
 }

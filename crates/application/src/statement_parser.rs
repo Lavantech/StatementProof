@@ -48,14 +48,14 @@ pub enum MissingFact {
     SourceSign,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedStatement {
     pub header_line: Option<u64>,
     pub unused_columns: Vec<String>,
     pub rows: Vec<ParsedRow>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedRow {
     pub line: u64,
     pub outcome: Result<Transaction, RowProblem>,
@@ -72,4 +72,6 @@ pub enum RowProblem {
     UnclearDebitOrCredit,
     UnsupportedCurrency,
     SignContradictsType,
+    SignContradictsDirection,
+    PostedBeforeTransacted,
 }

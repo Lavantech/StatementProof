@@ -270,8 +270,8 @@ async fn a_pdf_without_a_csv_asks_the_owner_nothing() {
 
     let page = waiting.open().await;
 
-    assert!(page.has("Only AI can read the transactions of a PDF."));
+    assert!(page.has("only AI can read the transactions of a PDF."));
     assert!(!page.has("Check and save"));
     let page = waiting.refuse(&format!("revision=1&{RIGHT_VALUES}")).await;
-    assert!(page.has("Only AI can read the transactions of a PDF."));
+    assert!(page.has("only AI can read the transactions of a PDF."));
 }

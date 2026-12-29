@@ -1,3 +1,5 @@
+mod ai_proposal;
+mod ai_reading;
 mod assessment;
 mod categories;
 mod confirmed_statement;
@@ -6,6 +8,7 @@ mod file_intake;
 mod format_detector;
 mod job;
 mod owner_decision;
+mod printed_text;
 mod reconciliation;
 mod review_cause;
 mod source_selection;
@@ -20,7 +23,12 @@ mod statement_source;
 mod transaction_pairing;
 mod verified_statement;
 
-pub use assessment::{Assessment, assess_group};
+pub use ai_proposal::{
+    AiProblem, Direction, ProposalReader, ProposalStore, ProposedPages, ProposedTransaction,
+    TransactionProposer,
+};
+pub use ai_reading::discard_wrong_reading;
+pub use assessment::{Assessment, AssessmentRules, assess_group};
 pub use categories::CategoryStore;
 pub use confirmed_statement::ConfirmedStatement;
 pub use file_intake::{
@@ -33,8 +41,9 @@ pub use owner_decision::{
     DecisionProblem, DecisionStore, OwnerDecision, OwnerDecisions, ReviewItem, decide,
     review_statements,
 };
+pub use printed_text::{PrintedPage, PrintedText};
 pub use reconciliation::{
-    Finding, Reconciliation, StatementFact, reconcile, reconcile_without_pdf,
+    Finding, Reconciliation, StatementFact, reconcile, reconcile_proposals, reconcile_without_pdf,
 };
 pub use review_cause::ReviewCause;
 pub use source_selection::plan_extraction;

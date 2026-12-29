@@ -15,7 +15,7 @@ pub enum EntryDates {
     Both { transacted: Date, posted: Date },
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Transaction {
     source_id: Option<String>,
     dates: EntryDates,

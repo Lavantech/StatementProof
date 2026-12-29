@@ -5,7 +5,8 @@ use syncengine_statement_files::{DeclaredFolders, WorkspaceProblem, Workspaces};
 use syncengine_workspace_store::{OpenProblem, WorkspaceStore};
 
 use crate::shared_store::SharedStore;
-use crate::{Configuration, LocalWorkspace};
+use crate::workspace_ai::WorkspaceAi;
+use crate::{AiSetupProblem, Configuration, LocalWorkspace};
 
 #[derive(Debug)]
 pub struct LocalProcessor {
@@ -19,6 +20,7 @@ pub enum SetupProblem {
         workspace: String,
         problem: OpenProblem,
     },
+    Ai(AiSetupProblem),
 }
 
 impl LocalProcessor {
@@ -40,8 +42,18 @@ impl LocalProcessor {
                         problem,
                     },
                 )?;
-                let workspace =
-                    LocalWorkspace::new(folders, SharedStore::new(store), settings.policy.clone());
+                let ai = settings
+                    .ai
+                    .as_ref()
+                    .map(WorkspaceAi::open)
+                    .transpose()
+                    .map_err(SetupProblem::Ai)?;
+                let workspace = LocalWorkspace::new(
+                    folders,
+                    SharedStore::new(store),
+                    settings.policy.clone(),
+                    ai.unwrap_or_default(),
+                );
                 Ok((name, workspace))
             })
             .collect::<Result<_, _>>()?;
@@ -66,6 +78,7 @@ impl fmt::Display for SetupProblem {
                 one.display(),
                 other.display()
             ),
+            Self::Ai(problem) => problem.fmt(formatter),
             Self::State { workspace, problem } => {
                 let reason = match problem {
                     OpenProblem::Unavailable => "cannot be opened",

@@ -97,7 +97,7 @@ fn split_amount<'a, 'b>(words: &'a [&'b str]) -> Option<(&'a [&'b str], i64)> {
         .find_map(|(description, amount)| Some((description, read_amount(&amount.join(" "))?)))
 }
 
-fn date_near(date: PrintedDate, period: StatementPeriod) -> Option<Date> {
+pub(crate) fn date_near(date: PrintedDate, period: StatementPeriod) -> Option<Date> {
     let earliest = period
         .first()
         .checked_sub(LONGEST_POSTING_DELAY_IN_DAYS.days())

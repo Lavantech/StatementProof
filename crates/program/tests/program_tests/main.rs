@@ -1,7 +1,13 @@
+mod ai_reading_tests;
+mod assistant;
 mod assistant_tests;
 #[path = "../../../local-processor/tests/support/bank_files.rs"]
 mod bank_files;
 mod command_line_tests;
+#[path = "../../../local-processor/tests/support/fake_ollama.rs"]
+mod fake_ollama;
+#[path = "../../../language-models/tests/support/fake_server.rs"]
+mod fake_server;
 #[path = "../../../local-processor/tests/support/file_names.rs"]
 mod file_names;
 #[path = "../../../pdf-statements/tests/support/mod.rs"]

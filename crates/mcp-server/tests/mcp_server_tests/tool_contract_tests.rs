@@ -79,7 +79,8 @@ async fn each_tool_says_whether_it_changes_anything() {
         assert_eq!(hints.read_only_hint.unwrap_or(false), is_read_only);
         assert_eq!(hints.destructive_hint.unwrap_or(false), false);
         assert_eq!(hints.idempotent_hint.unwrap_or(is_read_only), true);
-        assert_eq!(hints.open_world_hint, Some(false));
+        let may_ask_a_cloud_model = tool.name == "process_statements";
+        assert_eq!(hints.open_world_hint, Some(may_ask_a_cloud_model));
     }
 }
 
@@ -107,7 +108,7 @@ async fn the_assistant_is_told_that_it_cannot_approve_anything() {
     assert_eq!(introduction["capabilities"].get("resources"), None);
     let instructions = introduction["instructions"].as_str().unwrap();
     assert!(instructions.contains("You cannot approve"));
-    assert!(instructions.contains("Never open"));
+    assert!(instructions.contains("Never open") && instructions.contains("never by you"));
     assert!(instructions.contains("syncengine review"));
 }
 

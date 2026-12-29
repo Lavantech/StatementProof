@@ -4,7 +4,7 @@ use syncengine_domain::AmountOwed;
 
 use crate::entry_matching::{Row, match_entries, readable_rows};
 use crate::statement_coverage::Coverage;
-use crate::{Evidence, ParsedStatement, StatementEvidence};
+use crate::{Evidence, ParsedStatement, StatementEntry, StatementEvidence};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatementFact {
@@ -53,6 +53,22 @@ pub fn reconcile_without_pdf(
     conclude(statement, confirmed, select_by_period(statement, confirmed))
 }
 
+#[must_use]
+pub fn reconcile_proposals(
+    proposed: &ParsedStatement,
+    evidence: &StatementEvidence,
+) -> Reconciliation {
+    let covered = readable_rows(proposed);
+    let left_out = match_entries(&covered, &evidence.entries).entries;
+    let findings = entries_not_in_rows(&left_out).collect();
+    let comparison = Comparison {
+        covered,
+        not_covered: BTreeSet::new(),
+        findings,
+    };
+    conclude(proposed, evidence, comparison)
+}
+
 fn compare_entries<'a>(
     statement: &'a ParsedStatement,
     evidence: &'a StatementEvidence,
@@ -74,18 +90,19 @@ fn compare_entries<'a>(
     let missing = missing
         .iter()
         .map(|row| Finding::RowNotOnStatement { line: row.line });
-    let extra = unmatched
-        .entries
-        .iter()
-        .map(|entry| Finding::EntryNotInRows {
-            page: entry.page,
-            line: entry.line,
-        });
+    let extra = entries_not_in_rows(&unmatched.entries);
     Comparison {
         covered,
         not_covered,
         findings: missing.chain(extra).collect(),
     }
+}
+
+fn entries_not_in_rows(entries: &[&StatementEntry]) -> impl Iterator<Item = Finding> {
+    entries.iter().map(|entry| Finding::EntryNotInRows {
+        page: entry.page,
+        line: entry.line,
+    })
 }
 
 fn select_by_period<'a>(
@@ -143,7 +160,7 @@ fn unread_rows(statement: &ParsedStatement) -> impl Iterator<Item = Finding> {
         .map(|row| Finding::UnreadRow { line: row.line })
 }
 
-fn unusable_facts(evidence: &StatementEvidence) -> Vec<Finding> {
+pub(crate) fn unusable_facts(evidence: &StatementEvidence) -> Vec<Finding> {
     let required = [
         unusable(&evidence.account, StatementFact::Account),
         unusable(&evidence.period, StatementFact::Period),

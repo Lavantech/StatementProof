@@ -2,6 +2,8 @@ use std::fmt;
 
 use syncengine_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
 
+use crate::PrintedText;
+
 pub trait EvidenceReader {
     fn read_evidence(&self, document: &[u8]) -> Result<StatementEvidence, EvidenceProblem>;
 }
@@ -42,6 +44,7 @@ pub struct StatementEvidence {
     pub balance_date: Evidence<Date>,
     pub currency: Evidence<Currency>,
     pub entries: Vec<StatementEntry>,
+    pub text: PrintedText,
 }
 
 #[derive(Clone, PartialEq, Eq)]
