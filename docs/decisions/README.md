@@ -43,5 +43,7 @@ These decisions describe the approved design. Implementation status is tracked s
 | 037 | Fingerprint files with SHA-256 | The sha2 library was already a dependency of the PDF reader. Only byte-for-byte copies count as duplicates. A PDF downloaded twice can differ in bytes, and then both go to review. |
 | 038 | Pair a CSV with a PDF that shares most of its transactions | A perfect match would hide a contradiction as a missing PDF. Any single shared purchase would confuse two cards of one owner. A file name never counts. |
 | 039 | Hold back a PDF while a possible CSV is unread | Refines 024. Otherwise a new CSV layout would send its PDF to a model and the same transactions could be read twice. |
+| 040 | Set aside CSV rows that a PDF does not cover | Refines 033. A CSV often spans other dates than its PDF, and flagging every extra row would bury the real differences. A row set aside is listed and never verified by that PDF. |
+| 041 | Let the PDF settle a row near the edge of its period | A CSV may give only the transaction date, and the bank may post the row in the next period. If the PDF has the entry, the row is covered. If not, a row before the period or in its last 7 days is set aside. Posting usually takes 1 to 3 business days, so 7 days leaves room for holidays. |
 
 The repository remains private pending license selection and contributor terms. The first release targets credit card statements from any bank.

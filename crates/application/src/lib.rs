@@ -1,7 +1,9 @@
+mod entry_matching;
 mod file_intake;
 mod format_detector;
 mod reconciliation;
 mod source_selection;
+mod statement_coverage;
 mod statement_evidence;
 mod statement_matching;
 mod statement_parser;
@@ -12,7 +14,7 @@ pub use file_intake::{
     take_in_statements,
 };
 pub use format_detector::FormatDetector;
-pub use reconciliation::{Finding, StatementFact, reconcile};
+pub use reconciliation::{Finding, Reconciliation, StatementFact, reconcile};
 pub use source_selection::plan_extraction;
 pub use statement_evidence::{
     Evidence, EvidenceProblem, EvidenceReader, PrintedDates, StatementEntry, StatementEvidence,

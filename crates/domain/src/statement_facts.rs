@@ -3,6 +3,7 @@ use std::fmt;
 use crate::Date;
 
 const VISIBLE_DIGITS: usize = 4;
+const HOURS_IN_A_DAY: i64 = 24;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct MaskedAccount {
@@ -63,6 +64,16 @@ impl StatementPeriod {
     #[must_use]
     pub fn contains(self, date: Date) -> bool {
         (self.first..=self.last).contains(&date)
+    }
+
+    #[must_use]
+    pub fn days_left_after(self, date: Date) -> i64 {
+        date.duration_until(self.last).as_hours() / HOURS_IN_A_DAY
+    }
+
+    #[must_use]
+    pub fn overlaps(self, other: Self) -> bool {
+        self.first <= other.last && other.first <= self.last
     }
 }
 

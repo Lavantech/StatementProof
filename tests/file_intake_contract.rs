@@ -8,8 +8,8 @@ use std::path::PathBuf;
 
 use support::statement_pdf;
 use syncengine_application::{
-    FileProblem, Finding, SourceFile, StatementIntake, StatementReaders, reconcile,
-    take_in_statements,
+    FileProblem, Finding, Reconciliation, SourceFile, StatementGroup, StatementIntake,
+    StatementReaders, reconcile, take_in_statements,
 };
 use syncengine_csv_statements::CsvStatementReader;
 use syncengine_domain::{ExtractionPlan, ReviewReason};
@@ -42,6 +42,13 @@ $0.00|$61.25|$10.00
 Trans date|Post date|Description|Amount (CAD)
 Nov 20|Nov 21|SYNTHETIC CAFE|$11.25
 Dec 5|Dec 6|SYNTHETIC BOOKSHOP|$50.00";
+const NEXT_PDF: &str = "\
+Statement period: Dec 15, 2026 – Jan 14, 2027
+Account number: **** **** **** 1234
+Previous balance|New balance|Minimum payment
+$1,184.75|$1,597.05|$10.00
+Trans date|Post date|Description|Amount (CAD)
+Dec 20|Dec 21|SYNTHETIC GARAGE|$412.30";
 const PAIR: ExtractionPlan = ExtractionPlan::Csv {
     has_pdf_evidence: true,
 };
@@ -94,8 +101,8 @@ fn plans(intake: &StatementIntake) -> Vec<(Vec<&str>, ExtractionPlan)> {
         .collect()
 }
 
-fn findings(intake: &StatementIntake) -> Vec<Finding> {
-    let sources = &intake.groups[0].sources;
+fn check(group: &StatementGroup) -> Reconciliation {
+    let sources = &group.sources;
     let statement = sources.iter().find_map(|source| source.content.statement());
     let evidence = sources.iter().find_map(|source| source.content.evidence());
     reconcile(statement.unwrap(), evidence.unwrap())
@@ -120,7 +127,38 @@ fn a_csv_is_paired_with_its_pdf_by_content_and_not_by_name() {
             (vec!["december.pdf"], ExtractionPlan::PdfOnly),
         ]
     );
-    assert_eq!(findings(&intake), []);
+    assert_eq!(check(&intake.groups[0]).findings, []);
+}
+
+#[test]
+fn a_csv_over_two_statements_is_checked_against_both_pdfs() {
+    let owner = Owner::new();
+    let longer = format!(
+        "{CSV}2026-12-20,2026-12-21,SYNTHETIC GARAGE,412.30,\n\
+         2027-01-16,2027-01-17,SYNTHETIC LAUNDRY,8.00,\n"
+    );
+    owner.write("personal/both.csv", longer.as_bytes());
+    owner.write("personal/december.pdf", &statement_pdf(&[PDF]));
+    owner.write("personal/january.pdf", &statement_pdf(&[NEXT_PDF]));
+
+    let intake = owner.take_in("personal");
+
+    assert_eq!(
+        plans(&intake),
+        [
+            (vec!["both.csv", "december.pdf"], PAIR),
+            (vec!["both.csv", "january.pdf"], PAIR),
+        ]
+    );
+    let checks: Vec<Reconciliation> = intake.groups.iter().map(check).collect();
+    let agrees_except = |rows_not_covered: &[u64]| Reconciliation {
+        findings: Vec::new(),
+        rows_not_covered: rows_not_covered.to_vec(),
+    };
+    assert_eq!(
+        checks,
+        [agrees_except(&[6, 7]), agrees_except(&[2, 3, 4, 5, 7])]
+    );
 }
 
 #[test]
@@ -132,7 +170,8 @@ fn a_contradiction_is_reported_and_does_not_break_the_pair() {
     let intake = owner.take_in("personal");
 
     assert_eq!(plans(&intake), [(vec!["a.csv", "a.pdf"], PAIR)]);
-    assert!(findings(&intake).contains(&Finding::BalanceChangeDiffers));
+    let findings = check(&intake.groups[0]).findings;
+    assert!(findings.contains(&Finding::BalanceChangeDiffers));
 }
 
 #[test]

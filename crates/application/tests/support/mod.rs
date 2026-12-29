@@ -34,6 +34,10 @@ pub(crate) fn csv_with(purchases: &[Purchase]) -> ParsedStatement {
 }
 
 pub(crate) fn pdf_with(purchases: &[Purchase]) -> StatementEvidence {
+    pdf_between(1, 31, purchases)
+}
+
+pub(crate) fn pdf_between(first: i8, last: i8, purchases: &[Purchase]) -> StatementEvidence {
     let entries = purchases
         .iter()
         .zip(1..)
@@ -46,7 +50,7 @@ pub(crate) fn pdf_with(purchases: &[Purchase]) -> StatementEvidence {
     StatementEvidence {
         account: Evidence::NotFound,
         period: Evidence::Found {
-            value: StatementPeriod::new(march(1), march(31)).unwrap(),
+            value: StatementPeriod::new(march(first), march(last)).unwrap(),
             page: 1,
         },
         opening_balance: Evidence::NotFound,

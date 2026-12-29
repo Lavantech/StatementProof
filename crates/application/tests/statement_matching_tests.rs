@@ -1,6 +1,6 @@
 mod support;
 
-use support::{Purchase, csv_with, march, pdf_with};
+use support::{Purchase, csv_with, march, pdf_between, pdf_with};
 use syncengine_application::MatchCertainty::{Alone, MostEntriesShared, Unclear};
 use syncengine_application::{
     Evidence, MatchCertainty, ParsedStatement, PrintedDates, RowProblem, StatementEvidence,
@@ -156,7 +156,51 @@ fn one_purchase_in_common_does_not_blur_two_clear_pairs() {
 }
 
 #[test]
-fn a_csv_that_spans_two_pdfs_is_unclear() {
+fn a_csv_with_other_dates_too_still_matches_the_pdf_it_covers() {
+    let longer = [(3, 1_250), (9, 335), (18, 700), (19, 800), (20, 900)];
+    let pdf = pdf_between(1, 10, &[(3, 1_250), (9, 335)]);
+
+    assert_eq!(
+        matches(&[csv_with(&longer)], &[pdf]),
+        [(vec![0], vec![0], MostEntriesShared)]
+    );
+}
+
+#[test]
+fn a_csv_over_consecutive_pdfs_matches_each_of_them() {
+    let first_half = pdf_between(1, 14, &FIRST_CARD[..3]);
+    let second_half = pdf_between(15, 31, &FIRST_CARD[3..]);
+    let later_pdf_first = [second_half, first_half];
+
+    assert_eq!(
+        matches(&[csv_with(&FIRST_CARD)], &later_pdf_first),
+        [
+            (vec![0], vec![0], MostEntriesShared),
+            (vec![0], vec![1], MostEntriesShared)
+        ]
+    );
+    let shorter_copy = csv_with(&FIRST_CARD[..3]);
+    assert_eq!(
+        matches(&[csv_with(&FIRST_CARD), shorter_copy], &later_pdf_first),
+        [(vec![0, 1], vec![0, 1], MostEntriesShared)]
+    );
+}
+
+#[test]
+fn pdfs_that_share_a_day_are_not_consecutive() {
+    let pdfs = [
+        pdf_between(1, 15, &FIRST_CARD[..3]),
+        pdf_between(15, 31, &FIRST_CARD[3..]),
+    ];
+
+    assert_eq!(
+        matches(&[csv_with(&FIRST_CARD)], &pdfs),
+        [(vec![0], vec![0, 1], MostEntriesShared)]
+    );
+}
+
+#[test]
+fn a_csv_that_mixes_two_cards_is_unclear() {
     let both: Vec<Purchase> = FIRST_CARD.into_iter().chain(SECOND_CARD).collect();
 
     assert_eq!(

@@ -32,14 +32,15 @@ The application port `StatementSource` lists the statement files of one workspac
 
 `match_statements` decides what belongs together. It never sees a file name.
 
-- **A CSV and a PDF match** when more than half of the CSV rows and more than half of the PDF entries are the same transactions, with the same date and amount. They do not have to agree fully. The comparison below reports what differs, so a contradiction never looks like a missing PDF.
-- **Several matches** for one CSV or one PDF put all of them in one group, which goes to review.
+- **A CSV and a PDF match** when more than half of the CSV rows in the PDF's period and more than half of the PDF entries are the same transactions, with the same date and amount. They do not have to agree fully. The comparison below reports what differs, so a contradiction never looks like a missing PDF.
+- **A CSV over several statements** matches each of their PDFs, as long as no two periods share a day. It appears in one group for each PDF.
+- **Any other set of several matches** forms one group, which goes to review.
 - **A smaller overlap** goes to review when neither file has a better match. So does a PDF without clear dates or without readable entries that may cover the same dates. One purchase that two cards happen to share does not disturb two clear pairs.
 - **A CSV without a match** is planned alone, without PDF evidence.
 - **A PDF without a match** is planned as PDF only, unless a file in the workspace could not be read. That file may be its CSV, so the PDF goes to review as `PossibleCsvNotRead`.
 - **A CSV that needs a confirmed fact, and a PDF the reader refused,** go to review as `UnreadableSource`. A scanned PDF is one of these until the AI stage handles it.
 
-A CSV that covers several PDFs, or half of one or less, goes to review for now.
+A CSV that covers half of a PDF or less goes to review.
 
 ### Financial types
 
@@ -107,20 +108,27 @@ The application port `EvidenceReader::read_evidence` takes the bytes of a PDF an
 
 ### Comparing a CSV with its PDF
 
-`reconcile` takes a `ParsedStatement` and the `StatementEvidence` of its PDF, and returns a list of `Finding`s. An empty list means everything agrees. It changes nothing in either source and never picks a side.
+`reconcile` takes a `ParsedStatement` and the `StatementEvidence` of its PDF. It returns a `Reconciliation` with a list of `Finding`s and the lines of the rows this PDF does not cover. No findings means that the PDF and the rows it covers agree. It changes nothing in either source and never picks a side.
 
 | Finding | Meaning |
 | --- | --- |
 | `NotFound`, `Conflicting` | A fact that export needs is missing from the PDF or contradicts itself. A missing currency is allowed. |
 | `UnreadRow` | A CSV row could not be read, so the statement is incomplete. |
 | `RowNotOnStatement`, `EntryNotInRows` | A row and an entry have no partner with the same amount and dates. This also covers different counts. |
-| `RowOutsidePeriod`, `BalanceDateOutsidePeriod` | A posting date or the balance date falls outside the period. |
-| `CurrencyDiffers` | A row uses another currency than the PDF, or than the first row when the PDF names none. |
-| `BalanceChangeDiffers` | The opening balance plus every row does not give the closing balance. |
+| `BalanceDateOutsidePeriod` | The balance date falls outside the period. |
+| `CurrencyDiffers` | A covered row uses another currency than the PDF, or than the first covered row when the PDF names none. |
+| `BalanceChangeDiffers` | The opening balance plus every covered row does not give the closing balance. |
+
+Many banks let the owner pick any dates for a CSV, so it may cover more than its PDF. A row outside the PDF's period is not a mismatch. It is listed in `rows_not_covered`, and this PDF never verifies it.
+
+- **A row with a posting date** is covered when that date is in the period.
+- **A row with only a transaction date** may be posted some days later. Before the period, or in its last 7 days, it is covered only when the PDF has its entry. Earlier in the period it must be in the PDF.
+- **A row that could not be read** stays a finding, because its date is unknown.
+- **Without one clear period** every row counts as covered.
 
 Banks print charges as positive or negative amounts, and a single date may be the transaction date or the posting date. The comparison tries each reading for the whole statement and keeps the one with the fewest differences. When a PDF prints no negative amount at all, amounts are compared without their sign and the balance check settles the direction. Descriptions are not compared, because banks shorten them differently.
 
-An empty list still does not approve an export. It only means the two documents agree.
+No findings still does not approve an export. It only means the two documents agree.
 
 ## Planned financial vocabulary
 

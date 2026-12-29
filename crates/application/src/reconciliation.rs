@@ -1,8 +1,10 @@
 use std::collections::BTreeSet;
 
-use syncengine_domain::{AmountOwed, Date, Transaction};
+use syncengine_domain::AmountOwed;
 
-use crate::{Evidence, ParsedStatement, PrintedDates, StatementEntry, StatementEvidence};
+use crate::entry_matching::{Row, match_entries, readable_rows};
+use crate::statement_coverage::Coverage;
+use crate::{Evidence, ParsedStatement, StatementEvidence};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatementFact {
@@ -21,81 +23,66 @@ pub enum Finding {
     UnreadRow { line: u64 },
     RowNotOnStatement { line: u64 },
     EntryNotInRows { page: usize, line: usize },
-    RowOutsidePeriod { line: u64 },
     CurrencyDiffers { line: u64 },
     BalanceDateOutsidePeriod,
     BalanceChangeDiffers,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Row<'a> {
-    line: u64,
-    pub(crate) transaction: &'a Transaction,
-}
-
-#[derive(Clone, Copy)]
-enum PrintedSign {
-    ChargesPositive,
-    ChargesNegative,
-    NeverPrinted,
-}
-
-#[derive(Clone, Copy)]
-enum SingleDate {
-    Posted,
-    Transacted,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reconciliation {
+    pub findings: Vec<Finding>,
+    pub rows_not_covered: Vec<u64>,
 }
 
 #[must_use]
-pub fn reconcile(statement: &ParsedStatement, evidence: &StatementEvidence) -> Vec<Finding> {
+pub fn reconcile(statement: &ParsedStatement, evidence: &StatementEvidence) -> Reconciliation {
+    let coverage = Coverage::of(&readable_rows(statement), evidence);
+    let unmatched = match_entries(&coverage.may_be_inside(), &evidence.entries);
+    let lines = |rows: &[Row<'_>]| -> BTreeSet<u64> { rows.iter().map(|row| row.line).collect() };
+    let near_the_edge = lines(&coverage.near_the_edge);
+    let (posted_elsewhere, missing): (Vec<Row<'_>>, Vec<Row<'_>>) = unmatched
+        .rows
+        .into_iter()
+        .partition(|row| near_the_edge.contains(&row.line));
+    let mut not_covered = lines(&coverage.outside);
+    not_covered.extend(lines(&posted_elsewhere));
+    let covered: Vec<Row<'_>> = coverage
+        .may_be_inside()
+        .into_iter()
+        .filter(|row| !not_covered.contains(&row.line))
+        .collect();
+
     let mut findings = unusable_facts(evidence);
-    let rows = readable_rows(statement);
+    findings.extend(unread_rows(statement));
     findings.extend(
-        statement
-            .rows
+        missing
             .iter()
-            .filter(|row| row.outcome.is_err())
-            .map(|row| Finding::UnreadRow { line: row.line }),
+            .map(|row| Finding::RowNotOnStatement { line: row.line }),
     );
-    findings.extend(compare_entries(&rows, &evidence.entries));
-    findings.extend(rows_outside_period(&rows, evidence));
-    findings.extend(rows_in_another_currency(&rows, evidence));
-    findings.extend(compare_balances(&rows, evidence));
-    findings
+    findings.extend(
+        unmatched
+            .entries
+            .iter()
+            .map(|entry| Finding::EntryNotInRows {
+                page: entry.page,
+                line: entry.line,
+            }),
+    );
+    findings.extend(balance_date_outside_period(evidence));
+    findings.extend(rows_in_another_currency(&covered, evidence));
+    findings.extend(compare_balances(&covered, evidence));
+    Reconciliation {
+        findings,
+        rows_not_covered: not_covered.into_iter().collect(),
+    }
 }
 
-pub(crate) fn readable_rows(statement: &ParsedStatement) -> Vec<Row<'_>> {
+fn unread_rows(statement: &ParsedStatement) -> impl Iterator<Item = Finding> {
     statement
         .rows
         .iter()
-        .filter_map(|row| {
-            let transaction = row.outcome.as_ref().ok()?;
-            Some(Row {
-                line: row.line,
-                transaction,
-            })
-        })
-        .collect()
-}
-
-pub(crate) fn count_shared_entries(rows: &[Row<'_>], entries: &[StatementEntry]) -> usize {
-    let printed: BTreeSet<u64> = entries
-        .iter()
-        .map(|entry| entry.printed_cents.unsigned_abs())
-        .collect();
-    let candidates: Vec<Row<'_>> = rows
-        .iter()
-        .filter(|row| {
-            let customer = row.transaction.customer_amount().cents();
-            printed.contains(&customer.unsigned_abs())
-        })
-        .copied()
-        .collect();
-    let unmatched = compare_entries(&candidates, entries)
-        .iter()
-        .filter(|finding| matches!(finding, Finding::RowNotOnStatement { .. }))
-        .count();
-    candidates.len().saturating_sub(unmatched)
+        .filter(|row| row.outcome.is_err())
+        .map(|row| Finding::UnreadRow { line: row.line })
 }
 
 fn unusable_facts(evidence: &StatementEvidence) -> Vec<Finding> {
@@ -119,104 +106,10 @@ fn unusable<T>(evidence: &Evidence<T>, fact: StatementFact) -> Option<Finding> {
     }
 }
 
-fn compare_entries(rows: &[Row<'_>], entries: &[StatementEntry]) -> Vec<Finding> {
-    let signs = if entries.iter().any(|entry| entry.printed_cents < 0) {
-        vec![PrintedSign::ChargesPositive, PrintedSign::ChargesNegative]
-    } else {
-        vec![PrintedSign::NeverPrinted]
-    };
-    signs
-        .into_iter()
-        .flat_map(|sign| {
-            [SingleDate::Posted, SingleDate::Transacted]
-                .map(|single_date| match_entries(rows, entries, sign, single_date))
-        })
-        .min_by_key(Vec::len)
-        .unwrap_or_default()
-}
-
-fn match_entries(
-    rows: &[Row<'_>],
-    entries: &[StatementEntry],
-    sign: PrintedSign,
-    single_date: SingleDate,
-) -> Vec<Finding> {
-    let mut most_specific_first: Vec<&StatementEntry> = entries.iter().collect();
-    most_specific_first.sort_by_key(|entry| match entry.dates {
-        PrintedDates::Two(..) => 0,
-        PrintedDates::One(_) => 1,
-        PrintedDates::Unclear => 2,
-    });
-    let mut unmatched_rows = rows.to_vec();
-    let mut unmatched_entries = Vec::new();
-    for entry in most_specific_first {
-        let matching = unmatched_rows.iter().position(|row| {
-            amounts_agree(row.transaction, entry, sign)
-                && dates_agree(row.transaction, entry.dates, single_date)
-        });
-        match matching {
-            Some(index) => drop(unmatched_rows.remove(index)),
-            None => unmatched_entries.push(entry),
-        }
-    }
-    unmatched_entries.sort_by_key(|entry| (entry.page, entry.line));
-    unmatched_rows
-        .into_iter()
-        .map(|row| Finding::RowNotOnStatement { line: row.line })
-        .chain(
-            unmatched_entries
-                .into_iter()
-                .map(|entry| Finding::EntryNotInRows {
-                    page: entry.page,
-                    line: entry.line,
-                }),
-        )
-        .collect()
-}
-
-fn amounts_agree(transaction: &Transaction, entry: &StatementEntry, sign: PrintedSign) -> bool {
-    let customer = transaction.customer_amount().cents();
-    match sign {
-        PrintedSign::ChargesPositive => customer.checked_neg() == Some(entry.printed_cents),
-        PrintedSign::ChargesNegative => customer == entry.printed_cents,
-        PrintedSign::NeverPrinted => customer.unsigned_abs() == entry.printed_cents.unsigned_abs(),
-    }
-}
-
-fn dates_agree(transaction: &Transaction, printed: PrintedDates, single_date: SingleDate) -> bool {
-    let transacted = transaction.transaction_date();
-    let posted = transaction.posting_date();
-    let fits = |date: Option<Date>, printed: Date| date.is_none_or(|date| date == printed);
-    match (printed, single_date) {
-        (PrintedDates::Unclear, _) => true,
-        (PrintedDates::One(date), SingleDate::Posted) => posted.or(transacted) == Some(date),
-        (PrintedDates::One(date), SingleDate::Transacted) => transacted.or(posted) == Some(date),
-        (PrintedDates::Two(first, second), _) => {
-            (fits(transacted, first) && fits(posted, second))
-                || (fits(transacted, second) && fits(posted, first))
-        }
-    }
-}
-
-fn rows_outside_period(rows: &[Row<'_>], evidence: &StatementEvidence) -> Vec<Finding> {
-    let Some(period) = evidence.period.found() else {
-        return Vec::new();
-    };
-    let is_outside = |transaction: &Transaction| match transaction.posting_date() {
-        Some(posted) => !period.contains(posted),
-        None => transaction
-            .transaction_date()
-            .is_some_and(|date| date > period.last()),
-    };
-    let balance_date_is_outside = evidence
-        .balance_date
-        .found()
-        .is_some_and(|date| !period.contains(*date));
-    rows.iter()
-        .filter(|row| is_outside(row.transaction))
-        .map(|row| Finding::RowOutsidePeriod { line: row.line })
-        .chain(balance_date_is_outside.then_some(Finding::BalanceDateOutsidePeriod))
-        .collect()
+fn balance_date_outside_period(evidence: &StatementEvidence) -> Option<Finding> {
+    let period = evidence.period.found()?;
+    let balance_date = evidence.balance_date.found()?;
+    (!period.contains(*balance_date)).then_some(Finding::BalanceDateOutsidePeriod)
 }
 
 fn rows_in_another_currency(rows: &[Row<'_>], evidence: &StatementEvidence) -> Vec<Finding> {

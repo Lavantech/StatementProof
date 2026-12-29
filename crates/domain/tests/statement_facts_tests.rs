@@ -41,6 +41,32 @@ fn a_period_includes_its_first_and_last_day() {
 }
 
 #[test]
+fn days_left_are_counted_up_to_the_last_day() {
+    let period = StatementPeriod::new(date(3, 2), date(4, 1)).unwrap();
+
+    for (day, expected) in [(date(3, 2), 30), (date(4, 1), 0), (date(4, 3), -2)] {
+        assert_eq!(period.days_left_after(day), expected);
+    }
+}
+
+#[test]
+fn periods_overlap_when_they_share_a_day() {
+    let period = |first, last| StatementPeriod::new(first, last).unwrap();
+    let march = period(date(3, 1), date(3, 31));
+
+    for (other, expected) in [
+        (period(date(2, 1), date(2, 28)), false),
+        (period(date(2, 1), date(3, 1)), true),
+        (period(date(3, 5), date(3, 6)), true),
+        (period(date(3, 31), date(4, 30)), true),
+        (period(date(4, 1), date(4, 30)), false),
+    ] {
+        assert_eq!(march.overlaps(other), expected);
+        assert_eq!(other.overlaps(march), expected);
+    }
+}
+
+#[test]
 fn a_period_cannot_end_before_it_starts() {
     assert_eq!(StatementPeriod::new(date(4, 1), date(3, 2)), None);
     assert!(StatementPeriod::new(date(4, 1), date(4, 1)).is_some());
