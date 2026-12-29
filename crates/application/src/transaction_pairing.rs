@@ -6,7 +6,7 @@ pub(crate) fn merge_into_recorded(
     recorded: &[PostedTransaction],
     incoming: &[PostedTransaction],
 ) -> Option<Vec<PostedTransaction>> {
-    let mut pairs: Vec<(usize, &PostedTransaction)> = pair_transactions(recorded, incoming)
+    let mut pairs: Vec<(usize, &PostedTransaction)> = pair_transactions(recorded, incoming)?
         .into_iter()
         .filter_map(|(incoming_position, recorded_position)| {
             Some((recorded_position, incoming.get(incoming_position)?))
@@ -37,16 +37,33 @@ fn merge(recorded: &PostedTransaction, incoming: &PostedTransaction) -> Option<P
 fn pair_transactions(
     recorded: &[PostedTransaction],
     incoming: &[PostedTransaction],
-) -> BTreeMap<usize, usize> {
+) -> Option<BTreeMap<usize, usize>> {
     let mut pairing = Pairing {
         recorded: recorded.iter().map(Some).collect(),
         incoming: incoming.iter().map(Some).collect(),
         recorded_position_of: BTreeMap::new(),
     };
-    pairing.pair_unique(|transaction| transaction.bank_id.clone());
+    let same_bank_id = pairing.unique_pairs(|transaction| transaction.bank_id.clone());
     pairing.pair_equal();
-    pairing.pair_unique(|transaction| Some((transaction.posted, transaction.amount.cents())));
-    pairing.recorded_position_of
+    if same_bank_id.iter().any(|pair| pairing.has_moved(*pair)) {
+        return None;
+    }
+    pairing.pair_all(same_bank_id);
+    let same_day_and_amount =
+        pairing.unique_pairs(|transaction| Some((transaction.posted, transaction.amount.cents())));
+    pairing.pair_all(same_day_and_amount);
+    Some(pairing.recorded_position_of)
+}
+
+fn resemblance(one: &PostedTransaction, other: &PostedTransaction) -> usize {
+    [
+        one.posted == other.posted,
+        one.amount == other.amount,
+        one.description == other.description,
+    ]
+    .into_iter()
+    .filter(|is_same| *is_same)
+    .count()
 }
 
 struct Pairing<'a> {
@@ -56,12 +73,30 @@ struct Pairing<'a> {
 }
 
 impl Pairing<'_> {
-    fn pair_unique<K: Ord>(&mut self, key: impl Fn(&PostedTransaction) -> Option<K>) {
+    fn unique_pairs<K: Ord>(
+        &self,
+        key: impl Fn(&PostedTransaction) -> Option<K>,
+    ) -> Vec<(usize, usize)> {
         let recorded = unique_positions(&self.recorded, &key);
-        for (key, incoming) in unique_positions(&self.incoming, &key) {
-            if let Some(recorded) = recorded.get(&key) {
-                self.pair(*recorded, incoming);
-            }
+        unique_positions(&self.incoming, &key)
+            .into_iter()
+            .filter_map(|(key, incoming)| Some((*recorded.get(&key)?, incoming)))
+            .collect()
+    }
+
+    fn has_moved(&self, (recorded, incoming): (usize, usize)) -> bool {
+        let recorded = self.recorded.get(recorded).copied().flatten();
+        let incoming = self.incoming.get(incoming).copied().flatten();
+        recorded.zip(incoming).is_some_and(|(recorded, incoming)| {
+            let alike = resemblance(recorded, incoming);
+            let mut unpaired = self.recorded.iter().flatten();
+            alike == 0 || unpaired.any(|other| resemblance(other, incoming) > alike)
+        })
+    }
+
+    fn pair_all(&mut self, pairs: Vec<(usize, usize)>) {
+        for (recorded, incoming) in pairs {
+            self.pair(recorded, incoming);
         }
     }
 
