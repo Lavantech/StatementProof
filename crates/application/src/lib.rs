@@ -29,9 +29,9 @@ pub use statement_evidence::{
     Evidence, EvidenceProblem, EvidenceReader, PrintedDates, StatementEntry, StatementEvidence,
 };
 pub use statement_export::{
-    ExportProblem, ExportReader, ExportScope, ExportTools, ExportWriter, ExportedStatement,
-    ExportedTransaction, Outbox, OutboxProblem, PublishedFile, StatementExport, UnreadableExport,
-    VerifiedExport, export_statements,
+    ExportProblem, ExportReader, ExportScope, ExportTools, ExportWriter, ExportedFile,
+    ExportedStatement, ExportedTransaction, Outbox, OutboxProblem, PublishedFile, StatementExport,
+    UnreadableExport, VerifiedExport, export_statements,
 };
 pub use statement_history::{
     Correction, HistoryComparison, HistoryConflict, RecordedDetails, RecordedStatement,

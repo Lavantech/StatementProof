@@ -10,10 +10,10 @@ use in_memory_store::InMemoryStore;
 use recorded::{day, key, purchase, recorded, statement};
 use syncengine_application::ExportScope::{Everything, NewAndCorrected};
 use syncengine_application::{
-    ExportProblem, ExportReader, ExportScope, ExportTools, ExportWriter, ExportedStatement,
-    ExportedTransaction, Outbox, OutboxProblem, PostedTransaction, PublishedFile,
-    RecordedStatement, StatementExport, StatementKey, UnreadableExport, VerifiedExport,
-    export_statements,
+    ExportProblem, ExportReader, ExportScope, ExportTools, ExportWriter, ExportedFile,
+    ExportedStatement, ExportedTransaction, Outbox, OutboxProblem, PostedTransaction,
+    PublishedFile, RecordedStatement, StatementExport, StatementKey, UnreadableExport,
+    VerifiedExport, export_statements,
 };
 use syncengine_domain::Fingerprint;
 
@@ -130,7 +130,14 @@ fn export(
     export_statements(scope, store, &tools).unwrap()
 }
 
-fn result(result: Result<PublishedFile, ExportProblem>) -> [StatementExport; 1] {
+fn exported(transactions: usize) -> Result<ExportedFile, ExportProblem> {
+    Ok(ExportedFile {
+        file: published(),
+        transactions,
+    })
+}
+
+fn result(result: Result<ExportedFile, ExportProblem>) -> [StatementExport; 1] {
     [StatementExport {
         key: march(),
         result,
@@ -149,7 +156,7 @@ fn a_file_that_reads_back_the_same_is_published_and_remembered() {
         &outbox,
     );
 
-    assert_eq!(exports, result(Ok(published())));
+    assert_eq!(exports, result(exported(1)));
     assert_eq!(
         outbox.published.into_inner(),
         [(
@@ -178,7 +185,7 @@ fn an_incremental_export_contains_only_what_was_not_exported() {
     let first = export(NewAndCorrected, &mut store, copy(), &outbox);
     let second = export(NewAndCorrected, &mut store, copy(), &outbox);
 
-    assert_eq!(first, result(Ok(published())));
+    assert_eq!(first, result(exported(1)));
     assert_eq!(second, []);
     assert_eq!(store.exports.len(), 1);
     assert_eq!(store.exports[0].1, BTreeSet::from([1]));
@@ -192,7 +199,7 @@ fn a_full_export_repeats_what_was_exported_before() {
 
     let exports = export(Everything, &mut store, copy, &outbox(None));
 
-    assert_eq!(exports, result(Ok(published())));
+    assert_eq!(exports, result(exported(2)));
     assert_eq!(store.exports[0].1, BTreeSet::from([0, 1]));
 }
 
@@ -259,7 +266,7 @@ fn a_file_that_was_not_published_is_exported_again_next_time() {
         refused,
         result(Err(ExportProblem::NotPublished(OutboxProblem::NameTaken)))
     );
-    assert_eq!(again, result(Ok(published())));
+    assert_eq!(again, result(exported(1)));
 }
 
 #[test]
@@ -289,7 +296,7 @@ fn one_blocked_statement_does_not_stop_the_others() {
         results,
         [
             (april, Err(ExportProblem::FileDiffers)),
-            (march(), Ok(published()))
+            (march(), exported(1))
         ]
     );
 }

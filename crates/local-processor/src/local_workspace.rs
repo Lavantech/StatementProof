@@ -1,0 +1,193 @@
+use std::collections::BTreeMap;
+use std::ops::ControlFlow;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread::{self, JoinHandle};
+
+use syncengine_application::{
+    ExportScope, ExportTools, Job, JobId, JobProblem, JobStore, MissingPostingDates,
+    RecordedStatement, StatementExport, StatementHistory, StatementIntake, StatementReaders,
+    StoreProblem, TooManyFiles, export_statements, run_job, start_job, take_in_statements,
+};
+use syncengine_csv_statements::CsvStatementReader;
+use syncengine_ofx_export::{OfxReader, OfxWriter};
+use syncengine_pdf_statements::PdfStatementReader;
+use syncengine_statement_files::Workspace;
+
+use crate::shared_store::SharedStore;
+
+#[derive(Debug)]
+pub struct LocalWorkspace {
+    folders: Workspace,
+    store: SharedStore,
+    missing_posting_dates: MissingPostingDates,
+    background: Mutex<Option<BackgroundJob>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartedJob {
+    pub id: JobId,
+    pub total: usize,
+    pub is_continued: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobStatus {
+    pub job: Job,
+    pub state: JobState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobState {
+    Running,
+    Interrupted,
+    Finished,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProcessingProblem {
+    TooManyFiles,
+    Store(StoreProblem),
+}
+
+#[derive(Debug)]
+struct BackgroundJob {
+    id: JobId,
+    thread: JoinHandle<Result<ControlFlow<()>, JobProblem>>,
+}
+
+impl LocalWorkspace {
+    pub(crate) fn new(
+        folders: Workspace,
+        store: SharedStore,
+        missing_posting_dates: MissingPostingDates,
+    ) -> Self {
+        Self {
+            folders,
+            store,
+            missing_posting_dates,
+            background: Mutex::default(),
+        }
+    }
+
+    pub fn take_in(&self) -> Result<StatementIntake, ProcessingProblem> {
+        let readers = StatementReaders {
+            detectors: &[&CsvStatementReader, &PdfStatementReader],
+            csv: &CsvStatementReader,
+            pdf: &PdfStatementReader,
+        };
+        take_in_statements(self.folders.statements(), &readers, &BTreeMap::new())
+            .map_err(|TooManyFiles| ProcessingProblem::TooManyFiles)
+    }
+
+    pub fn statements(&self) -> Result<Vec<RecordedStatement>, ProcessingProblem> {
+        self.store.statements().map_err(ProcessingProblem::Store)
+    }
+
+    pub fn process(&self) -> Result<StartedJob, ProcessingProblem> {
+        let mut background = self.background();
+        let latest = self.store.latest_job().map_err(ProcessingProblem::Store)?;
+        let unfinished = latest.filter(|job| !is_finished(job));
+        if let Some(job) = &unfinished
+            && background.as_ref().and_then(BackgroundJob::running) == Some(&job.id)
+        {
+            return Ok(StartedJob::continued(job));
+        }
+        let intake = self.take_in()?;
+        let started = match unfinished {
+            Some(job) => StartedJob::continued(&job),
+            None => self.start(&intake)?,
+        };
+        *background = Some(self.run_in_background(started.id.clone(), intake));
+        Ok(started)
+    }
+
+    pub fn job(&self, id: Option<&JobId>) -> Result<Option<JobStatus>, ProcessingProblem> {
+        let running = self.running_job();
+        let job = match id {
+            Some(id) => self.stored_job(id)?,
+            None => self.store.latest_job().map_err(ProcessingProblem::Store)?,
+        };
+        Ok(job.map(|job| {
+            let state = if is_finished(&job) {
+                JobState::Finished
+            } else if running.as_ref() == Some(&job.id) {
+                JobState::Running
+            } else {
+                JobState::Interrupted
+            };
+            JobStatus { job, state }
+        }))
+    }
+
+    pub fn export(&self, scope: ExportScope) -> Result<Vec<StatementExport>, ProcessingProblem> {
+        let tools = ExportTools {
+            writer: &OfxWriter,
+            reader: &OfxReader,
+            outbox: self.folders.outbox(),
+        };
+        export_statements(scope, &mut self.store.clone(), &tools).map_err(ProcessingProblem::Store)
+    }
+
+    fn stored_job(&self, id: &JobId) -> Result<Option<Job>, ProcessingProblem> {
+        self.store.job(id).map_err(ProcessingProblem::Store)
+    }
+
+    fn start(&self, intake: &StatementIntake) -> Result<StartedJob, ProcessingProblem> {
+        let id = start_job(intake, &mut self.store.clone()).map_err(ProcessingProblem::Store)?;
+        Ok(StartedJob {
+            id,
+            total: intake.groups.len(),
+            is_continued: false,
+        })
+    }
+
+    fn run_in_background(&self, id: JobId, intake: StatementIntake) -> BackgroundJob {
+        let mut store = self.store.clone();
+        let missing_posting_dates = self.missing_posting_dates;
+        let job = id.clone();
+        let thread = thread::spawn(move || {
+            run_job(
+                &job,
+                &intake,
+                missing_posting_dates,
+                &mut store,
+                &mut |_| ControlFlow::Continue(()),
+            )
+        });
+        BackgroundJob { id, thread }
+    }
+
+    fn running_job(&self) -> Option<JobId> {
+        let background = self.background();
+        background
+            .as_ref()
+            .and_then(BackgroundJob::running)
+            .cloned()
+    }
+
+    fn background(&self) -> MutexGuard<'_, Option<BackgroundJob>> {
+        self.background
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl StartedJob {
+    fn continued(job: &Job) -> Self {
+        Self {
+            id: job.id.clone(),
+            total: job.items.len(),
+            is_continued: true,
+        }
+    }
+}
+
+impl BackgroundJob {
+    fn running(&self) -> Option<&JobId> {
+        (!self.thread.is_finished()).then_some(&self.id)
+    }
+}
+
+fn is_finished(job: &Job) -> bool {
+    job.items.iter().all(|item| item.outcome.is_some())
+}

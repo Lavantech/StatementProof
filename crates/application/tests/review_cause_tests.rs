@@ -5,6 +5,16 @@ use syncengine_application::ExportBlocker::{CurrencyNotStated, Disagreement, Pos
 use syncengine_application::{Finding, HistoryConflict, ReviewCause, StatementFact};
 use syncengine_domain::ReviewReason;
 
+const DOCUMENTED: &str = include_str!("../../../docs/domain/README.md");
+
+#[test]
+fn every_cause_is_documented() {
+    for cause in ReviewCause::iter() {
+        let code = cause.code();
+        assert!(DOCUMENTED.contains(&format!("`{code}`")), "{code}");
+    }
+}
+
 #[test]
 fn every_cause_has_its_own_stable_code() {
     let codes: BTreeSet<&str> = ReviewCause::iter().map(ReviewCause::code).collect();
