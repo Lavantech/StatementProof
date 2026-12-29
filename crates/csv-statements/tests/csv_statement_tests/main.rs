@@ -1,0 +1,10 @@
+mod amount_tests;
+mod columns_tests;
+mod confirmed_facts_tests;
+mod damaged_rows_tests;
+mod date_order_tests;
+mod reading;
+mod source_sign_tests;
+mod statement_reading_tests;
+mod transaction_id_tests;
+mod unknown_columns_tests;

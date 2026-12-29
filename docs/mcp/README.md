@@ -49,7 +49,7 @@ Each workspace has its own table. A name uses `a` to `z`, `0` to `9`, `-` and `_
 | `retention` | `"persistent"`, the default, `"stateless"`, or `{ hybrid = { days_after_export = 30 } }`. See [storage and trust](../architecture/README.md#storage-and-trust). |
 | `categories` | Your own list of [categories](../review/README.md#look-at-transactions-and-choose-categories). Empty by default. |
 | `missing_posting_dates` | `"block_export"`, the default, sends a statement without posting dates to review. `"use_transaction_dates"` uses the transaction dates instead. Only this file can change it, never the assistant. |
-| `ai` | Which model reads a PDF without a CSV: `"local"`, `"cloud"` or `"cloud_with_full_text"`. Nobody by default. See [reading a PDF with AI](../ai/README.md). |
+| `ai` | Which model reads a PDF without a CSV and suggests what unknown CSV columns mean: `"local"`, `"cloud"` or `"cloud_with_full_text"`. Nobody by default. See [using AI](../ai/README.md). |
 
 The [review page](../review/README.md#set-it-up) has its own table, `review`. The models have the tables `ai.local` and `ai.cloud`.
 

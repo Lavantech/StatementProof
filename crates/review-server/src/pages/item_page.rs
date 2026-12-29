@@ -2,28 +2,18 @@ use std::collections::BTreeSet;
 
 use maud::{Html, html};
 use syncengine_application::{
-    ConfirmedStatement, ExportBlocker, Finding, ItemResult, MissingFact, ParsedStatement,
-    PrintedDates, ReviewCause, ReviewItem, SourceContent, StatementEntry, StatementEvidence,
-    StatementProblem,
+    ConfirmedStatement, ExportBlocker, Finding, ItemResult, ParsedStatement, PrintedDates,
+    ReviewCause, ReviewItem, StatementEntry, StatementEvidence,
 };
 use syncengine_domain::{Date, ExtractionPlan};
 
-use super::facts::{Fact, Kind, Question, statement_facts};
+use super::column_table::column_table;
+use super::csv_questions::csv_questions;
+use super::facts::{Fact, statement_facts};
 use super::layout::owner_page;
 use super::wording::{amount, explain};
-use crate::decision_form::{
-    DAY_FIRST, DecisionForm, MONTH_FIRST, PURCHASES_NEGATIVE, PURCHASES_POSITIVE, Unreadable,
-};
+use crate::decision_form::{DecisionForm, Unreadable};
 use crate::statement_routes::item_path;
-
-const DATE_ORDERS: &[(&str, &str)] = &[
-    (MONTH_FIRST, "Month first, as in 01/31/2026"),
-    (DAY_FIRST, "Day first, as in 31/01/2026"),
-];
-const SOURCE_SIGNS: &[(&str, &str)] = &[
-    (PURCHASES_POSITIVE, "A purchase is a positive number"),
-    (PURCHASES_NEGATIVE, "A purchase is a negative number"),
-];
 
 pub(crate) enum Notice {
     Unreadable(Unreadable),
@@ -63,7 +53,8 @@ pub(crate) fn item_page(
         Vec::new()
     };
     let questions = csv_questions(item, typed);
-    let asks = !questions.is_empty() || (is_checked && asks_for_facts(causes));
+    let columns = item.group.unknown_columns();
+    let asks = columns.is_some() || !questions.is_empty() || (is_checked && asks_for_facts(causes));
     owner_page(
         &file_names(item),
         &html! {
@@ -77,12 +68,16 @@ pub(crate) fn item_page(
             form method="post" action=(item_path(workspace, &item.next_decision.sources)) {
                 input type="hidden" name="revision" value=(item.next_decision.revision);
                 @if !facts.is_empty() { (show_facts(&facts, asks)) }
+                @if let Some(columns) = columns { (column_table(columns, item, typed)) }
                 @for question in &questions { (question.show()) }
                 @if asks { button { "Check and save" } }
             }
             (show_differences(item, evidence))
             @if uses_ai && is_pdf_alone && !causes.is_empty() {
                 (offer_another_reading(workspace, item, is_checked))
+            }
+            @if item.has_csv_answers && !causes.is_empty() {
+                (offer_new_csv_answers(workspace, item))
             }
         },
     )
@@ -137,53 +132,21 @@ fn offer_another_reading(workspace: &str, item: &ReviewItem, was_read: bool) -> 
     }
 }
 
+fn offer_new_csv_answers(workspace: &str, item: &ReviewItem) -> Html {
+    let item = item_path(workspace, &item.next_decision.sources);
+    html! {
+        form method="post" action={ (item) "/answer-again" } {
+            p { "If an answer about the CSV was wrong, take your answers back and give new ones." }
+            button { "Answer again" }
+        }
+    }
+}
+
 fn show_facts(facts: &[Fact<'_>], asks: bool) -> Html {
     html! {
         h2 { "Values of the statement" }
         table { tbody { @for fact in facts { (fact.show(asks)) } } }
     }
-}
-
-fn csv_questions<'a>(item: &ReviewItem, typed: &'a DecisionForm) -> Vec<Question<'a>> {
-    let missing = item
-        .group
-        .sources
-        .iter()
-        .find_map(|source| match &source.content {
-            SourceContent::Csv(Err(StatementProblem::NeedsConfirmation(missing))) => Some(missing),
-            _ => None,
-        });
-    let question = |fact: &MissingFact| match fact {
-        MissingFact::Columns => Question {
-            name: "columns",
-            label: "Names of the columns, in the order of the file",
-            hint: "The file has no names. For example: Transaction Date, Description, Amount",
-            kind: Kind::Text,
-            typed: &typed.columns,
-        },
-        MissingFact::Currency => Question {
-            name: "csv_currency",
-            label: "Currency of the amounts",
-            hint: "The file does not name it.",
-            kind: Kind::Currency,
-            typed: &typed.csv_currency,
-        },
-        MissingFact::DateOrder => Question {
-            name: "date_order",
-            label: "Order of day and month",
-            hint: "Every date in the file could be read both ways.",
-            kind: Kind::Choice(DATE_ORDERS),
-            typed: &typed.date_order,
-        },
-        MissingFact::SourceSign => Question {
-            name: "source_sign",
-            label: "How the file writes a purchase",
-            hint: "Look for a purchase you remember.",
-            kind: Kind::Choice(SOURCE_SIGNS),
-            typed: &typed.source_sign,
-        },
-    };
-    missing.into_iter().flatten().map(question).collect()
 }
 
 fn show_notice(notice: &Notice) -> Html {

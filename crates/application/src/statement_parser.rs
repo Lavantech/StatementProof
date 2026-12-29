@@ -1,5 +1,7 @@
 use syncengine_domain::{Currency, SourceSign, Transaction};
 
+use crate::{StatementField, UnknownColumns};
+
 pub trait StatementParser {
     fn parse(
         &self,
@@ -10,10 +12,22 @@ pub trait StatementParser {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ConfirmedFacts {
-    pub columns: Option<Vec<String>>,
+    pub columns: Option<ConfirmedColumns>,
     pub currency: Option<Currency>,
     pub date_order: Option<DateOrder>,
     pub source_sign: Option<SourceSign>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfirmedColumns {
+    Named(Vec<String>),
+    Matched(Vec<MatchedColumn>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchedColumn {
+    pub name: String,
+    pub field: Option<StatementField>,
 }
 
 impl ConfirmedFacts {
@@ -37,6 +51,7 @@ pub enum DateOrder {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StatementProblem {
     UnrecognizedLayout,
+    UnknownColumns(UnknownColumns),
     NeedsConfirmation(Vec<MissingFact>),
 }
 
@@ -53,6 +68,12 @@ pub struct ParsedStatement {
     pub header_line: Option<u64>,
     pub unused_columns: Vec<String>,
     pub rows: Vec<ParsedRow>,
+}
+
+impl ParsedStatement {
+    pub(crate) fn is_unreadable(&self) -> bool {
+        !self.rows.is_empty() && self.rows.iter().all(|row| row.outcome.is_err())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

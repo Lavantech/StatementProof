@@ -3,10 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use syncengine_domain::Fingerprint;
 
 use crate::{
-    AiProblem, Assessment, AssessmentRules, ConfirmedFacts, ConfirmedStatement, ItemOutcome,
-    ItemResult, Job, JobStore, ProposalStore, ReviewCause, SourceContent, SourceSet,
-    StatementGroup, StatementHistory, StatementIntake, StatementProblem, StoreProblem,
-    TooManyFiles, assess_group,
+    AssessmentRules, ColumnMatch, ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, ItemResult,
+    ReviewCause, SourceContent, SourceSet, StatementIntake, StatementProblem, StatementRecords,
+    StoreProblem, TooManyFiles, assess_group,
 };
 
 pub trait DecisionStore {
@@ -26,13 +25,6 @@ pub struct OwnerDecision {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OwnerDecisions {
     latest: BTreeMap<SourceSet, OwnerDecision>,
-}
-
-#[derive(Debug, Clone)]
-pub struct ReviewItem {
-    pub group: StatementGroup,
-    pub assessment: Assessment,
-    pub next_decision: OwnerDecision,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +65,24 @@ impl OwnerDecisions {
         }
     }
 
+    pub(crate) fn confirmed_match(&self, names: &[String]) -> Option<ColumnMatch> {
+        self.latest.values().find_map(|decision| {
+            let Some(ConfirmedColumns::Matched(columns)) = &decision.csv.columns else {
+                return None;
+            };
+            let has_the_same_names = columns.iter().map(|column| &column.name).eq(names);
+            has_the_same_names.then(|| columns.iter().map(|column| column.field).collect())
+        })
+    }
+
+    pub(crate) fn csv_answers_about(&self, sources: &SourceSet) -> Vec<&OwnerDecision> {
+        sources
+            .iter()
+            .filter_map(|source| self.latest.get(&SourceSet::from([*source])))
+            .filter(|decision| decision.csv != ConfirmedFacts::default())
+            .collect()
+    }
+
     fn add(&mut self, decision: OwnerDecision) {
         self.latest.insert(decision.sources.clone(), decision);
     }
@@ -88,62 +98,7 @@ impl FromIterator<OwnerDecision> for OwnerDecisions {
     }
 }
 
-pub fn review_statements<S: DecisionStore + StatementHistory + ProposalStore + JobStore>(
-    intake: StatementIntake,
-    rules: &AssessmentRules<'_>,
-    store: &S,
-) -> Result<Vec<ReviewItem>, StoreProblem> {
-    let decisions = store.decisions()?;
-    let latest_job = store.latest_job()?;
-    intake
-        .groups
-        .into_iter()
-        .map(|group| {
-            let sources = group.source_set();
-            let confirmed = decisions.statement_facts(&sources);
-            let assessment = assess_group(&group, &confirmed, rules, store)?;
-            Ok(ReviewItem {
-                assessment: name_ai_problem(assessment, &sources, latest_job.as_ref()),
-                next_decision: decisions.next(&sources),
-                group,
-            })
-        })
-        .collect()
-}
-
-fn name_ai_problem(
-    mut assessment: Assessment,
-    sources: &SourceSet,
-    latest_job: Option<&Job>,
-) -> Assessment {
-    let ItemResult::NeedsReview(causes) = &mut assessment.result else {
-        return assessment;
-    };
-    let known_problems = [
-        AiProblem::Unavailable,
-        AiProblem::Refused,
-        AiProblem::AnswerUnusable,
-    ]
-    .map(ReviewCause::from);
-    let problem = latest_job
-        .into_iter()
-        .flat_map(|job| &job.items)
-        .filter(|item| item.sources == *sources)
-        .find_map(|item| match &item.outcome {
-            Some(ItemOutcome::NeedsReview(causes)) => {
-                known_problems.iter().find(|cause| causes.contains(cause))
-            }
-            _ => None,
-        });
-    if let Some(problem) = problem
-        && causes.remove(&ReviewCause::AiReadingUnfinished)
-    {
-        causes.insert(*problem);
-    }
-    assessment
-}
-
-pub fn decide<S: DecisionStore + StatementHistory + ProposalStore>(
+pub fn decide<S: StatementRecords>(
     decision: &OwnerDecision,
     take_in: impl FnOnce(
         &BTreeMap<Fingerprint, ConfirmedFacts>,
@@ -176,11 +131,38 @@ pub fn decide<S: DecisionStore + StatementHistory + ProposalStore>(
         })
 }
 
+pub fn take_back_csv_answers<S: StatementRecords>(
+    sources: &SourceSet,
+    intake: &StatementIntake,
+    rules: &AssessmentRules<'_>,
+    store: &mut S,
+) -> Result<(), StoreProblem> {
+    let decisions = store.decisions()?;
+    let group = intake
+        .groups
+        .iter()
+        .find(|group| group.source_set() == *sources);
+    let Some(group) = group else {
+        return Ok(());
+    };
+    let assessment = assess_group(group, &decisions.statement_facts(sources), rules, store)?;
+    if !matches!(assessment.result, ItemResult::NeedsReview(_)) {
+        return Ok(());
+    }
+    for answered in decisions.csv_answers_about(sources) {
+        store.record_decision(&OwnerDecision {
+            csv: ConfirmedFacts::default(),
+            ..decisions.next(&answered.sources)
+        })?;
+    }
+    Ok(())
+}
+
 fn check_statement(
     decision: &OwnerDecision,
     intake: &StatementIntake,
     rules: &AssessmentRules<'_>,
-    records: &(impl StatementHistory + ProposalStore),
+    records: &impl StatementRecords,
 ) -> Result<(), DecisionProblem> {
     let group = intake
         .groups
@@ -203,7 +185,17 @@ fn check_csv(decision: &OwnerDecision, intake: &StatementIntake) -> Result<(), D
         .find(|source| decision.sources == SourceSet::from([source.fingerprint]))
         .map(|source| &source.content);
     match content {
+        Some(SourceContent::Csv(Ok(statement))) if statement.is_unreadable() => {
+            Err(DecisionProblem::StillBlocked(BTreeSet::from([
+                ReviewCause::CsvRowUnread,
+            ])))
+        }
         Some(SourceContent::Csv(Ok(_))) => Ok(()),
+        Some(SourceContent::Csv(Err(StatementProblem::UnknownColumns(_)))) => {
+            Err(DecisionProblem::StillBlocked(BTreeSet::from([
+                ReviewCause::ColumnsUnknown,
+            ])))
+        }
         Some(SourceContent::Csv(Err(StatementProblem::NeedsConfirmation(missing))))
             if !missing.iter().any(|fact| decision.csv.answers(*fact)) =>
         {

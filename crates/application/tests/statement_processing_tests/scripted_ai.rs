@@ -2,15 +2,16 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 
 use syncengine_application::{
-    AiProblem, AssessmentRules, Direction, MissingPostingDates, ParsedRow, ParsedStatement,
-    PrintedPage, PrintedText, ProposalReader, ProposedTransaction, RowProblem, StatementEvidence,
-    TransactionProposer,
+    AiProblem, AiReaders, AssessmentRules, ColumnMatch, ColumnMatcher, Direction,
+    MissingPostingDates, ParsedRow, ParsedStatement, PrintedPage, PrintedText, ProposalReader,
+    ProposedTransaction, RowProblem, StatementEvidence, TransactionProposer,
 };
 use syncengine_domain::{Currency, EntryDates, Money, SourceSign, Transaction};
 
 use crate::agreeing_pair::march;
 
 pub(crate) type Answer = Result<Vec<ProposedTransaction>, AiProblem>;
+pub(crate) type MatchAnswer = Result<ColumnMatch, AiProblem>;
 
 pub(crate) const WITHOUT_AI: AssessmentRules<'static> = AssessmentRules {
     missing_posting_dates: MissingPostingDates::BlockExport,
@@ -23,6 +24,8 @@ pub(crate) struct CentsReader;
 pub(crate) struct ScriptedAi {
     answers: RefCell<VecDeque<Answer>>,
     asked: RefCell<Vec<usize>>,
+    matches: RefCell<VecDeque<MatchAnswer>>,
+    asked_names: RefCell<Vec<Vec<String>>>,
 }
 
 impl ScriptedAi {
@@ -30,7 +33,20 @@ impl ScriptedAi {
         Self {
             answers: RefCell::new(answers.into_iter().collect()),
             asked: RefCell::default(),
+            matches: RefCell::default(),
+            asked_names: RefCell::default(),
         }
+    }
+
+    pub(crate) fn matching(matches: impl IntoIterator<Item = MatchAnswer>) -> Self {
+        Self {
+            matches: RefCell::new(matches.into_iter().collect()),
+            ..Self::answering([])
+        }
+    }
+
+    pub(crate) fn asked_names(&self) -> Vec<Vec<String>> {
+        self.asked_names.borrow().clone()
     }
 
     pub(crate) fn asked(&self) -> Vec<usize> {
@@ -39,7 +55,10 @@ impl ScriptedAi {
 
     pub(crate) fn rules(&self) -> AssessmentRules<'_> {
         AssessmentRules {
-            ai: Some(self),
+            ai: Some(AiReaders {
+                pages: self,
+                columns: self,
+            }),
             ..WITHOUT_AI
         }
     }
@@ -49,6 +68,13 @@ impl TransactionProposer for ScriptedAi {
     fn propose(&self, page: &PrintedPage) -> Answer {
         self.asked.borrow_mut().push(page.number);
         self.answers.borrow_mut().pop_front().unwrap()
+    }
+}
+
+impl ColumnMatcher for ScriptedAi {
+    fn match_columns(&self, names: &[String]) -> MatchAnswer {
+        self.asked_names.borrow_mut().push(names.to_vec());
+        self.matches.borrow_mut().pop_front().unwrap()
     }
 }
 

@@ -1,6 +1,11 @@
-# Reading a PDF with AI
+# Using AI
 
-SyncEngine reads a CSV itself. A PDF without a CSV has no rows it could trust, so an AI model reads the transactions from it. AI is off until you choose a model for a workspace, and it is only used for a PDF without a CSV. A CSV with its PDF never reaches a model.
+AI is off until you choose a model for a workspace. SyncEngine then uses it for two things.
+
+- **It reads a PDF without a CSV.** Such a PDF has no rows SyncEngine could trust, so a model reads the transactions from it.
+- **It suggests what unknown columns mean.** When a CSV has column names SyncEngine does not know, a model suggests which column holds the date, the amount and so on. You [confirm or change it](../review/README.md#a-csv-with-unknown-column-names).
+
+SyncEngine reads every CSV itself. The rows of a CSV, and a PDF that has its CSV, never reach a model.
 
 A model only proposes. SyncEngine checks every proposal and decides alone whether the statement is right.
 
@@ -8,12 +13,12 @@ A model only proposes. SyncEngine checks every proposal and decides alone whethe
 
 Add one line to the workspace and one table for the model to the [configuration file](../mcp/README.md#set-it-up). Then restart the program.
 
-| `ai` in the workspace | Who reads the PDF | What leaves your network |
+| `ai` in the workspace | Who is asked | What leaves your network |
 | --- | --- | --- |
-| Left out | Nobody. The PDF waits for its CSV. | Nothing |
+| Left out | Nobody. The PDF waits for its CSV, and you match unknown columns yourself. | Nothing |
 | `"local"` | A model in [Ollama](https://ollama.com/) on your computer or in your home network | Nothing |
-| `"cloud"` | The provider under `[ai.cloud]` | The pages with [most words hidden](#what-a-cloud-model-sees) |
-| `"cloud_with_full_text"` | The same provider | The full text of the pages |
+| `"cloud"` | The provider under `[ai.cloud]` | The pages with [most words hidden](#what-a-cloud-model-sees), and unknown column names |
+| `"cloud_with_full_text"` | The same provider | The full text of the pages, and unknown column names |
 
 ### On your computer
 
@@ -58,7 +63,7 @@ key_file = "/Users/you/Private/ai-key"
 | `model` | Name of the model at that provider. It must support structured outputs. |
 | `key_file` | Full path of the file with the API key |
 
-The provider bills you for each page. SyncEngine asks once for a page, and a second time only when the first answer cannot be used.
+The provider bills you for each page and for each new list of column names. SyncEngine asks once, and a second time only when the first answer cannot be used.
 
 ## What a cloud model sees
 
@@ -73,11 +78,13 @@ Only the text of pages that show an amount is sent, never the PDF itself. With `
 
 SyncEngine puts the printed words back on your computer. The provider still learns when you made transactions and how many. A merchant whose name is made of common statement words stays readable.
 
+**For a CSV with unknown columns**, only the column names are sent, with both cloud settings. They are sent as written, because a hidden name would mean nothing. A row, an amount or the file name is never sent. SyncEngine takes a line for column names only when it stands right above the first row, and never when one of them holds more than three digits. If your bank prints other text in that exact place, such as your name, the text is sent too.
+
 `ai = "cloud_with_full_text"` sends the pages as they are, with your name, address and merchants. Choose it only if you accept that.
 
 OpenAI is told not to store the request. Every provider can still keep what it receives for a limited time under its own terms. Read them first.
 
-## What happens to an answer
+## What happens to an answer about a PDF
 
 1. Every date, description and amount must be printed on the lines the model names. An amount on the page counts once. Otherwise the page is asked about once more, and then the statement waits.
 2. SyncEngine reads the printed dates and amounts itself. The model never supplies a number.
@@ -96,7 +103,7 @@ Pages the model already read are kept in the state folder, so an interruption co
 | --- | --- |
 | The model could not be reached or was too busy | Start the model, or wait. Then process the statements again. |
 | The model refused | Check the model name, the address and the key. |
-| The answer is not printed on the page | Process the statements again, or choose another model. |
+| The answer does not fit the file | Process the statements again, or choose another model. For a CSV, you can also match the columns yourself. |
 | The transactions do not add up, or one was left out | Choose another model, then use **Read again with AI** on the page of the statement. |
 
 An answer is kept until you ask for another reading, even when you change the model in between.

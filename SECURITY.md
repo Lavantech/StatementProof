@@ -52,11 +52,13 @@ A damaged file, a file that had to be repaired, a file with text left out and a 
 
 ## Asking an AI model
 
-AI is off by default, for each workspace. Only a PDF without a CSV is sent to a model, and only the text of its pages, never the file. The [AI guide](docs/ai/README.md) lists what each choice sends.
+AI is off by default, for each workspace. A model gets the text of a PDF without a CSV, or the column names of a CSV when SyncEngine does not know them. It never gets a file or a row of a CSV. The [AI guide](docs/ai/README.md) lists what each choice sends.
 
 **A local model** must be on this computer or in the home network. SyncEngine refuses a public address and a model name that Ollama marks as a cloud model. Before each page it asks Ollama where the model runs, and sends nothing when Ollama would forward it. It ignores proxy settings for a local model.
 
 **A cloud model** is used only when the workspace says `cloud`. Merchants, names, account numbers and amounts are then replaced by codes on this computer. The full text needs the separate choice `cloud_with_full_text`. Requests go only to the two addresses built into the program, over HTTPS, and never follow a redirect. The key is read from a file that the owner names. It is never logged or shown, and the file is not encrypted.
+
+**Column names are sent as written**, because a hidden name would mean nothing. The answer can only pair a column number with one of eight fields. The owner confirms every match, and no value ever comes from the model.
 
 **The page is untrusted.** Its text could tell the model to invent a transaction or leave one out. The model has no tools, and its answer can only name text that is printed on the page. SyncEngine reads the amounts itself and checks the balances. An answer larger than 4 MB, in another form or with unknown fields is refused. Neither the page nor the answer reaches the assistant or a log.
 

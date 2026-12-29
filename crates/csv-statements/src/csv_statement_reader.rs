@@ -1,4 +1,4 @@
-use csv::{ReaderBuilder, StringRecord};
+use csv::StringRecord;
 use syncengine_application::{
     ConfirmedFacts, DateOrder, FormatDetector, MissingFact, ParsedRow, ParsedStatement, RowProblem,
     StatementParser, StatementProblem,
@@ -7,18 +7,11 @@ use syncengine_domain::{Currency, EntryDates, Money, SourceFormat, SourceSign, T
 use syncengine_statement_text::{establish_date_order, parse_cents, parse_date};
 
 use crate::columns::{AmountColumns, Columns, CurrencySource, DateColumns};
+use crate::layout::{Layout, find_layout, is_recognized};
+use crate::lines::{numbered_lines, read_row};
 use crate::source_sign::{establish_source_sign, sign_contradicts_type};
 
-const DELIMITERS: [u8; 3] = *b",;\t";
-const LINES_SEARCHED_FOR_A_HEADER: usize = 50;
-
 pub struct CsvStatementReader;
-
-struct Layout {
-    header_line: Option<u64>,
-    delimiter: u8,
-    columns: Columns,
-}
 
 struct Facts {
     currency: Option<Currency>,
@@ -34,7 +27,7 @@ struct RowAmount {
 
 impl FormatDetector for CsvStatementReader {
     fn detect(&self, document: &[u8]) -> SourceFormat {
-        if find_header(document).is_some() || first_line_is_a_row(document) {
+        if is_recognized(document) {
             SourceFormat::Csv
         } else {
             SourceFormat::Unknown
@@ -52,6 +45,7 @@ impl StatementParser for CsvStatementReader {
             header_line,
             delimiter,
             columns,
+            unused_columns,
         } = find_layout(document, confirmed)?;
 
         let rows: Vec<(u64, Result<StringRecord, RowProblem>)> = numbered_lines(document)
@@ -76,91 +70,9 @@ impl StatementParser for CsvStatementReader {
                     outcome: row.and_then(|row| parse_row(&row, &columns, &facts)),
                 })
                 .collect(),
-            unused_columns: columns.unused,
+            unused_columns,
         })
     }
-}
-
-fn numbered_lines(document: &[u8]) -> impl Iterator<Item = (u64, &[u8])> {
-    (1..).zip(document.split(|byte| *byte == b'\n'))
-}
-
-fn find_layout(document: &[u8], confirmed: &ConfirmedFacts) -> Result<Layout, StatementProblem> {
-    if let Some(layout) = find_header(document) {
-        return Ok(layout);
-    }
-    match &confirmed.columns {
-        Some(names) => {
-            confirmed_layout(document, names).ok_or(StatementProblem::UnrecognizedLayout)
-        }
-        None if first_line_is_a_row(document) => Err(StatementProblem::NeedsConfirmation(vec![
-            MissingFact::Columns,
-        ])),
-        None => Err(StatementProblem::UnrecognizedLayout),
-    }
-}
-
-fn find_header(document: &[u8]) -> Option<Layout> {
-    let mut lines = numbered_lines(document).take(LINES_SEARCHED_FOR_A_HEADER);
-    lines.find_map(|(line, text)| {
-        DELIMITERS.into_iter().find_map(|delimiter| {
-            let header = only_record(text, delimiter)?;
-            Some(Layout {
-                header_line: Some(line),
-                delimiter,
-                columns: Columns::from_names(&header.iter().collect::<Vec<_>>())?,
-            })
-        })
-    })
-}
-
-fn confirmed_layout(document: &[u8], names: &[String]) -> Option<Layout> {
-    let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    let (_, first_line) = numbered_lines(document).next()?;
-    let delimiter = DELIMITERS.into_iter().find(|delimiter| {
-        only_record(first_line, *delimiter).is_some_and(|row| row.len() == names.len())
-    })?;
-    Some(Layout {
-        header_line: None,
-        delimiter,
-        columns: Columns::from_names(&names)?,
-    })
-}
-
-fn first_line_is_a_row(document: &[u8]) -> bool {
-    let is_date = |text: &str| {
-        parse_date(text, DateOrder::MonthFirst).is_some()
-            || parse_date(text, DateOrder::DayFirst).is_some()
-    };
-    numbered_lines(document).next().is_some_and(|(_, text)| {
-        DELIMITERS.into_iter().any(|delimiter| {
-            only_record(text, delimiter).is_some_and(|row| {
-                row.len() >= 3
-                    && row.iter().any(|cell| is_date(cell.trim()))
-                    && row
-                        .iter()
-                        .any(|cell| !is_date(cell.trim()) && parse_cents(cell).is_some())
-            })
-        })
-    })
-}
-
-fn only_record(line: &[u8], delimiter: u8) -> Option<StringRecord> {
-    let mut records = ReaderBuilder::new()
-        .has_headers(false)
-        .delimiter(delimiter)
-        .from_reader(line)
-        .into_records();
-    let record = records.next()?.ok()?;
-    records.next().is_none().then_some(record)
-}
-
-fn read_row(line: &[u8], delimiter: u8, columns: usize) -> Result<StringRecord, RowProblem> {
-    let row = only_record(line, delimiter).ok_or(RowProblem::UnreadableText)?;
-    if row.len() < columns || row.iter().skip(columns).any(|cell| !cell.is_empty()) {
-        return Err(RowProblem::WrongColumnCount);
-    }
-    Ok(row)
 }
 
 fn cell(row: &StringRecord, column: usize) -> &str {
@@ -172,10 +84,7 @@ fn establish_facts(
     rows: &[&StringRecord],
     confirmed: &ConfirmedFacts,
 ) -> Result<Facts, Vec<MissingFact>> {
-    let date_columns = match columns.dates {
-        DateColumns::Posted(date) | DateColumns::Transacted(date) => [Some(date), None],
-        DateColumns::Both { transacted, posted } => [Some(transacted), Some(posted)],
-    };
+    let date_columns = [columns.dates.transacted(), columns.dates.posted()];
     let dates = rows.iter().flat_map(|row| {
         date_columns
             .into_iter()

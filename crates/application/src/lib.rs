@@ -2,6 +2,7 @@ mod ai_proposal;
 mod ai_reading;
 mod assessment;
 mod categories;
+mod column_matching;
 mod confirmed_statement;
 mod entry_matching;
 mod file_intake;
@@ -19,6 +20,7 @@ mod statement_history;
 mod statement_matching;
 mod statement_parser;
 mod statement_processing;
+mod statement_review;
 mod statement_source;
 mod transaction_pairing;
 mod verified_statement;
@@ -28,8 +30,12 @@ pub use ai_proposal::{
     TransactionProposer,
 };
 pub use ai_reading::discard_wrong_reading;
-pub use assessment::{Assessment, AssessmentRules, assess_group};
+pub use assessment::{AiReaders, Assessment, AssessmentRules, StatementRecords, assess_group};
 pub use categories::CategoryStore;
+pub use column_matching::{
+    ColumnMatch, ColumnMatchStore, ColumnMatcher, NeededColumn, PrintedColumn, StatementField,
+    UnknownColumns,
+};
 pub use confirmed_statement::ConfirmedStatement;
 pub use file_intake::{
     DuplicateFile, SourceContent, SourceFile, StatementGroup, StatementIntake, StatementReaders,
@@ -38,8 +44,7 @@ pub use file_intake::{
 pub use format_detector::FormatDetector;
 pub use job::{ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, SourceSet};
 pub use owner_decision::{
-    DecisionProblem, DecisionStore, OwnerDecision, OwnerDecisions, ReviewItem, decide,
-    review_statements,
+    DecisionProblem, DecisionStore, OwnerDecision, OwnerDecisions, decide, take_back_csv_answers,
 };
 pub use printed_text::{PrintedPage, PrintedText};
 pub use reconciliation::{
@@ -62,10 +67,11 @@ pub use statement_history::{
 };
 pub use statement_matching::{MatchCertainty, StatementMatch, match_statements};
 pub use statement_parser::{
-    ConfirmedFacts, DateOrder, MissingFact, ParsedRow, ParsedStatement, RowProblem,
-    StatementParser, StatementProblem,
+    ConfirmedColumns, ConfirmedFacts, DateOrder, MatchedColumn, MissingFact, ParsedRow,
+    ParsedStatement, RowProblem, StatementParser, StatementProblem,
 };
 pub use statement_processing::{JobProblem, JobProgress, run_job, start_job};
+pub use statement_review::{ReviewItem, review_statements};
 pub use statement_source::{
     Document, FileListing, FileProblem, RefusedFile, StatementFile, StatementSource, TooManyFiles,
 };

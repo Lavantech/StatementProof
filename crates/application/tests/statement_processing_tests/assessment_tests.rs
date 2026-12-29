@@ -33,6 +33,7 @@ fn refused(blockers: Vec<ExportBlocker>, causes: &[ReviewCause]) -> Assessment {
         result: ItemResult::NeedsReview(causes.iter().copied().collect()),
         blockers,
         proposed: None,
+        suggested_columns: Vec::new(),
     }
 }
 

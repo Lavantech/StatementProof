@@ -33,7 +33,7 @@ async fn a_pdf_alone_is_read_from_the_home_page() {
     let home = browser.home_when_done().await;
     assert!(home.has("2 transactions, 2 not exported yet"));
     assert!(!home.has("with AI<"));
-    assert_eq!(ollama.pages_read(), 1);
+    assert_eq!(ollama.questions_asked(), 1);
 }
 
 #[tokio::test]
@@ -78,7 +78,7 @@ async fn an_answer_that_is_not_on_the_page_is_explained() {
     browser.post("/workspaces/home/process", "").await;
 
     let home = browser.home_when_done().await;
-    assert!(home.has("answered with something that is not printed on the page"));
+    assert!(home.has("gave an answer that does not fit the file"));
     assert!(home.has(">Read with AI<"));
 }
 
@@ -122,7 +122,7 @@ async fn a_value_the_pdf_lacks_is_asked_after_the_reading() {
     assert_eq!(saved.goes_to(), "/");
     let home = browser.home_when_done().await;
     assert!(home.has("2 transactions, 2 not exported yet"));
-    assert_eq!(ollama.pages_read(), 1);
+    assert_eq!(ollama.questions_asked(), 1);
 }
 
 #[tokio::test]

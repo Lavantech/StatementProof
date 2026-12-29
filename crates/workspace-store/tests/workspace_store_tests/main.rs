@@ -1,5 +1,6 @@
 mod ai_records_tests;
 mod category_records_tests;
+mod column_match_records_tests;
 mod correction;
 mod decision_records_tests;
 mod exports;

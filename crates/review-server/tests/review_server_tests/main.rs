@@ -3,6 +3,7 @@ mod ai_reading_tests;
 mod bank_files;
 mod browser;
 mod category_tests;
+mod column_matching_tests;
 mod decision_tests;
 #[path = "../../../local-processor/tests/support/fake_ollama.rs"]
 mod fake_ollama;

@@ -46,7 +46,7 @@ pub(crate) async fn save_decision(
             let page = item_page(name, &item, workspace.uses_ai(), &form, Some(notice));
             Ok((StatusCode::UNPROCESSABLE_ENTITY, page).into_response())
         };
-        let decision = match form.read(item.next_decision.clone()) {
+        let decision = match form.read(&item) {
             Ok(decision) => decision,
             Err(unreadable) => return refused(Notice::Unreadable(unreadable)),
         };
@@ -84,6 +84,18 @@ pub(crate) async fn read_again(
         Ok(workspace.read_again(&sources)?)
     });
     started.await?;
+    Ok(Redirect::to("/"))
+}
+
+pub(crate) async fn answer_again(
+    State(review): State<Review>,
+    Path((workspace, sources)): Path<(String, String)>,
+) -> Result<Redirect, Failure> {
+    let taken_back = review.in_workspace(workspace, move |_, workspace| {
+        let sources = read_sources(&sources)?;
+        Ok(workspace.take_back_csv_answers(&sources)?)
+    });
+    taken_back.await?;
     Ok(Redirect::to("/"))
 }
 

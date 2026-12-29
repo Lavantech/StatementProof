@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use syncengine_application::{
-    DecisionStore, ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, OwnerDecision,
-    OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction, PublishedFile,
-    RecordedDetails, RecordedStatement, SourceSet, StatementHistory, StatementRevision,
-    StoreProblem, VerifiedStatement,
+    ColumnMatch, ColumnMatchStore, DecisionStore, ItemOutcome, ItemResult, Job, JobId, JobItem,
+    JobStore, OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction,
+    PublishedFile, RecordedDetails, RecordedStatement, SourceSet, StatementHistory,
+    StatementRevision, StoreProblem, VerifiedStatement,
 };
 use syncengine_domain::{Currency, Fingerprint, MaskedAccount};
 
@@ -20,6 +20,7 @@ pub(crate) struct InMemoryStore {
     pub(crate) decision_problem: Option<StoreProblem>,
     pub(crate) history_problem: Option<StoreProblem>,
     pub(crate) proposed: BTreeMap<Fingerprint, ProposedPages>,
+    pub(crate) matches: BTreeMap<Vec<String>, ColumnMatch>,
 }
 
 impl InMemoryStore {
@@ -115,6 +116,21 @@ impl ProposalStore for InMemoryStore {
 
     fn discard_proposals(&mut self, pdf: &Fingerprint) -> Result<(), StoreProblem> {
         self.proposed.remove(pdf);
+        Ok(())
+    }
+}
+
+impl ColumnMatchStore for InMemoryStore {
+    fn proposed_match(&self, names: &[String]) -> Result<Option<ColumnMatch>, StoreProblem> {
+        Ok(self.matches.get(names).cloned())
+    }
+
+    fn record_proposed_match(
+        &mut self,
+        names: &[String],
+        proposed: &ColumnMatch,
+    ) -> Result<(), StoreProblem> {
+        self.matches.insert(names.to_vec(), proposed.clone());
         Ok(())
     }
 }

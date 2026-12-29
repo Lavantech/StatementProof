@@ -1,5 +1,6 @@
 mod ai_records;
 mod category_records;
+mod column_match_records;
 mod decision_records;
 mod job_records;
 mod retention;

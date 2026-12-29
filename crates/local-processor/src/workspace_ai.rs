@@ -2,8 +2,8 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use syncengine_ai_reading::{Disclosure, LanguageModel, PageReader};
-use syncengine_application::{AssessmentRules, MissingPostingDates, TransactionProposer};
+use syncengine_ai_reading::{ColumnNameReader, Disclosure, LanguageModel, PageReader};
+use syncengine_application::{AiReaders, AssessmentRules, MissingPostingDates};
 use syncengine_language_models::{
     AnthropicModel, ApiKey, NotALocalModel, OllamaModel, OpenAiModel, UnreadableKey,
 };
@@ -13,7 +13,12 @@ use crate::{AiSettings, CloudProvider, ModelSettings};
 
 #[derive(Clone, Default)]
 pub(crate) struct WorkspaceAi {
-    reader: Option<Arc<PageReader>>,
+    readers: Option<Arc<Readers>>,
+}
+
+struct Readers {
+    pages: PageReader,
+    columns: ColumnNameReader,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,32 +35,35 @@ impl WorkspaceAi {
         } else {
             Disclosure::HiddenWords
         };
-        let reader = PageReader::new(open_model(&settings.model)?, disclosure);
+        let model = open_model(&settings.model)?;
         Ok(Self {
-            reader: Some(Arc::new(reader)),
+            readers: Some(Arc::new(Readers {
+                pages: PageReader::new(Arc::clone(&model), disclosure),
+                columns: ColumnNameReader::new(model),
+            })),
         })
     }
 
     pub(crate) fn is_chosen(&self) -> bool {
-        self.reader.is_some()
+        self.readers.is_some()
     }
 
     pub(crate) fn rules(&self, missing_posting_dates: MissingPostingDates) -> AssessmentRules<'_> {
         AssessmentRules {
             missing_posting_dates,
             proposals: &PdfStatementReader,
-            ai: self
-                .reader
-                .as_deref()
-                .map(|reader| -> &dyn TransactionProposer { reader }),
+            ai: self.readers.as_deref().map(|readers| AiReaders {
+                pages: &readers.pages,
+                columns: &readers.columns,
+            }),
         }
     }
 }
 
-fn open_model(settings: &ModelSettings) -> Result<Box<dyn LanguageModel>, AiSetupProblem> {
+fn open_model(settings: &ModelSettings) -> Result<Arc<dyn LanguageModel>, AiSetupProblem> {
     match settings {
         ModelSettings::Local { address, name } => match OllamaModel::new(address, name) {
-            Ok(model) => Ok(Box::new(model)),
+            Ok(model) => Ok(Arc::new(model)),
             Err(NotALocalModel::Address) => Err(AiSetupProblem::AddressNotLocal(address.clone())),
             Err(NotALocalModel::Name) => Err(AiSetupProblem::ModelNotLocal(name.clone())),
         },
@@ -67,8 +75,8 @@ fn open_model(settings: &ModelSettings) -> Result<Box<dyn LanguageModel>, AiSetu
             let key = ApiKey::read(key_file)
                 .map_err(|UnreadableKey| AiSetupProblem::KeyUnreadable(key_file.clone()))?;
             Ok(match provider {
-                CloudProvider::Anthropic => Box::new(AnthropicModel::new(name, key)),
-                CloudProvider::OpenAi => Box::new(OpenAiModel::new(name, key)),
+                CloudProvider::Anthropic => Arc::new(AnthropicModel::new(name, key)),
+                CloudProvider::OpenAi => Arc::new(OpenAiModel::new(name, key)),
             })
         }
     }

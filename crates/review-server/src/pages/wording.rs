@@ -39,6 +39,10 @@ pub(crate) fn explain(cause: ReviewCause) -> &'static str {
         ReviewCause::SourceUnreadable => {
             "A file cannot be read as it is. Answer the questions about it, or download it again."
         }
+        ReviewCause::ColumnsUnknown => {
+            "The CSV names its columns in a way SyncEngine does not know. \
+            Choose what each column holds."
+        }
         ReviewCause::CsvPossiblyNotRead => {
             "Another file could not be read, and it may be the CSV of this PDF. \
             Resolve or remove that file first."
@@ -52,16 +56,16 @@ pub(crate) fn explain(cause: ReviewCause) -> &'static str {
             "There is no CSV, and only AI can read the transactions of a PDF. \
             Choose an AI model in the configuration, or add the CSV."
         }
-        ReviewCause::AiReadingUnfinished => "AI has not read every page of this PDF yet.",
+        ReviewCause::AiReadingUnfinished => "AI has not finished reading this file yet.",
         ReviewCause::AiUnavailable => {
             "The AI model could not be reached or was too busy. Pages it already read are kept."
         }
         ReviewCause::AiRefused => {
-            "The AI model refused to read this PDF. \
+            "The AI model refused to read this file. \
             Check the model, the address and the key in the configuration."
         }
         ReviewCause::AiAnswerUnusable => {
-            "The AI model answered with something that is not printed on the page. \
+            "The AI model gave an answer that does not fit the file. \
             Try again or choose another model."
         }
         ReviewCause::AiRowUnread => {

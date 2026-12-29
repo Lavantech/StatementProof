@@ -2553,6 +2553,7 @@ name = "syncengine-csv-statements"
 version = "0.1.0"
 dependencies = [
  "csv",
+ "strum",
  "syncengine-application",
  "syncengine-domain",
  "syncengine-statement-text",
@@ -2666,6 +2667,7 @@ dependencies = [
  "pdf-writer",
  "serde",
  "serde_json",
+ "strum",
  "syncengine-application",
  "syncengine-domain",
  "syncengine-local-processor",
@@ -2719,6 +2721,7 @@ version = "0.1.0"
 dependencies = [
  "rusqlite",
  "rusqlite_migration",
+ "strum",
  "syncengine-application",
  "syncengine-domain",
  "tempfile",
