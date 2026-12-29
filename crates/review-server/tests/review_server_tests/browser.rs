@@ -1,6 +1,6 @@
 use std::io;
 use std::path::Path;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -27,6 +27,7 @@ static CHOSEN: LazyLock<OwnerPassword> = LazyLock::new(|| {
 pub(crate) struct Browser {
     router: Router,
     pub(crate) cookie: Option<String>,
+    pub(crate) host: String,
 }
 
 pub(crate) struct Page {
@@ -57,8 +58,9 @@ impl Browser {
         let configuration = Configuration::parse(&files.settings("home", settings)).unwrap();
         let processor = LocalProcessor::open(&configuration).unwrap();
         Self {
-            router: review_router(processor, CHOSEN.clone(), options),
+            router: review_router(Arc::new(processor), CHOSEN.clone(), options),
             cookie: None,
+            host: "localhost".to_owned(),
         }
     }
 
@@ -102,6 +104,7 @@ impl Browser {
         let mut request = Request::builder()
             .method(method)
             .uri(path)
+            .header(header::HOST, &self.host)
             .header("sec-fetch-site", site)
             .header(header::CONTENT_TYPE, FORM);
         if let Some(cookie) = &self.cookie {

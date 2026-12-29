@@ -1,0 +1,29 @@
+services:
+  syncengine:
+    build: .
+    image: syncengine
+    user: ${SYNCENGINE_USER:?is missing in .env}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:${SYNCENGINE_PORT:-8420}:8420"]
+    tmpfs: [/tmp]
+    volumes:
+      - type: bind
+        source: ${SYNCENGINE_FOLDER:?is missing in .env}/statements
+        target: /statements
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${SYNCENGINE_FOLDER}/exports
+        target: /exports
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${SYNCENGINE_FOLDER}/state
+        target: /state
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${SYNCENGINE_FOLDER}/settings
+        target: /settings
+        bind: { create_host_path: false }

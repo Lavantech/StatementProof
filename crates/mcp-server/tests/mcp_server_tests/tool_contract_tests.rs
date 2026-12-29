@@ -109,7 +109,7 @@ async fn the_assistant_is_told_that_it_cannot_approve_anything() {
     let instructions = introduction["instructions"].as_str().unwrap();
     assert!(instructions.contains("You cannot approve"));
     assert!(instructions.contains("Never open") && instructions.contains("never by you"));
-    assert!(instructions.contains("syncengine review"));
+    assert!(instructions.contains("only they can resolve it, on the review page"));
 }
 
 #[tokio::test]

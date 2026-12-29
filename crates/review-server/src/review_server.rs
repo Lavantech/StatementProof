@@ -4,11 +4,13 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::State;
 use axum::http::{HeaderName, HeaderValue, StatusCode, header};
-use axum::middleware::from_fn;
+use axum::middleware::{from_fn, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use syncengine_application::StoreProblem;
-use syncengine_local_processor::{LocalProcessor, LocalWorkspace, ProcessingProblem};
+use syncengine_local_processor::{
+    HomeAddress, LocalProcessor, LocalWorkspace, ProcessingProblem, known_hosts,
+};
 use tokio::task::spawn_blocking;
 use tower_http::csrf::CsrfLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
@@ -17,6 +19,7 @@ use tower_sessions::cookie::time;
 use tower_sessions::{Expiry, MemoryStore, SessionManagerLayer};
 
 use crate::OwnerPassword;
+use crate::known_hosts::require_known_host;
 use crate::pages::{failure_page, home_page};
 use crate::sign_in::{Gate, require_sign_in, show_sign_in, sign_in, sign_out};
 use crate::statement_routes::{
@@ -46,8 +49,9 @@ const HEADERS: [(HeaderName, HeaderValue); 5] = [
     (header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY")),
 ];
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ReviewOptions {
+    pub address: Option<HomeAddress>,
     pub signed_in_for: Duration,
     pub pause_after_wrong_passwords: Duration,
 }
@@ -70,6 +74,7 @@ pub(crate) enum Failure {
 impl Default for ReviewOptions {
     fn default() -> Self {
         Self {
+            address: None,
             signed_in_for: Duration::from_mins(15),
             pause_after_wrong_passwords: Duration::from_mins(1),
         }
@@ -77,12 +82,13 @@ impl Default for ReviewOptions {
 }
 
 pub fn review_router(
-    processor: LocalProcessor,
+    processor: Arc<LocalProcessor>,
     password: OwnerPassword,
     options: ReviewOptions,
 ) -> Router {
+    let hosts: Arc<[String]> = known_hosts(options.address.as_ref()).into();
     let review = Review {
-        processor: Arc::new(processor),
+        processor,
         gate: Arc::new(Gate::new(password, options.pause_after_wrong_passwords)),
     };
     let signed_in_for =
@@ -90,7 +96,7 @@ pub fn review_router(
     let sessions = SessionManagerLayer::new(MemoryStore::default())
         .with_name(SESSION_COOKIE)
         .with_same_site(SameSite::Strict)
-        .with_secure(false)
+        .with_secure(options.address.is_some())
         .with_expiry(Expiry::OnInactivity(signed_in_for));
     let owner_only = Router::new()
         .route("/", get(show_home))
@@ -118,7 +124,8 @@ pub fn review_router(
         .route("/style.css", get(show_style))
         .with_state(review)
         .layer(sessions)
-        .layer(CsrfLayer::new());
+        .layer(CsrfLayer::new())
+        .layer(from_fn_with_state(hosts, require_known_host));
     HEADERS.into_iter().fold(router, |router, (name, value)| {
         router.layer(SetResponseHeaderLayer::overriding(name, value))
     })

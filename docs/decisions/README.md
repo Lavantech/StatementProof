@@ -73,5 +73,9 @@ These decisions describe the approved design. Implementation status is tracked s
 | 067 | Send only column names to a model, never a row | Refines 013 and 064. The names are enough to match them, and hiding them would leave nothing to match. This holds for the full-text setting too. |
 | 068 | Suggest an earlier match again instead of using it silently | A bank can keep its column names and change what they hold. One look at each new file costs little, and the model is not asked again. |
 | 069 | The owner can take back answers about a CSV until its statement is recorded | Refines 055. A wrong match can pass the first check and then disagree with the PDF. Without a way back, that file could never be read. |
+| 070 | One process serves the review page and the assistant tools on a home server | Extends 016 and 018. Both share one open database and one running job, and the owner starts and updates one container. The local commands `mcp` and `review` stay as they are. |
+| 071 | Leave encryption to a private network or a reverse proxy | Most home servers already have one, with a certificate that browsers trust. The program answers only to `localhost` and one configured HTTPS name, so a setup without encryption fails before a password is sent. |
+| 072 | A random key for assistants over HTTP, no OAuth | Extends 016. There is one owner and no other user to tell apart. An assistant in the cloud needs OAuth and a public address, which a home server should not have. |
+| 073 | Build the image from source, publish none | Refines 018. The repository is private and has no license yet. A published image belongs to the release stage. |
 
 The repository remains private pending license selection and contributor terms. The first release targets credit card statements from any bank.

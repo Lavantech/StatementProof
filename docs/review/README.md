@@ -1,6 +1,6 @@
 # Review page
 
-Some statements cannot be exported until you answer a question. The review page shows each of them, with what the files say and what is missing. It runs on your computer, only your computer can open it, and it asks for your password.
+Some statements cannot be exported until you answer a question. The review page shows each of them, with what the files say and what is missing. It runs on your computer, only your computer can open it, and it asks for your password. A [home server](../homelab/README.md) offers the same page to your other devices.
 
 An AI assistant cannot answer for you. The assistant's tools have no way to approve or change anything, and the page is a separate program.
 

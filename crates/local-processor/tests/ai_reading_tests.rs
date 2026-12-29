@@ -6,12 +6,14 @@ mod fake_ollama;
 mod fake_server;
 #[path = "../../pdf-statements/tests/support/mod.rs"]
 mod pdf;
+#[path = "support/synthetic_statement.rs"]
+mod synthetic_statement;
 
 use std::collections::BTreeSet;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bank_files::{BankFiles, csv_of, pdf_of};
+use bank_files::BankFiles;
 use fake_ollama::{FakeOllama, Mood, with_unknown_names};
 use syncengine_application::StatementField::{
     Credit, Debit, Description, PostingDate, TransactionDate,
@@ -20,6 +22,7 @@ use syncengine_application::{
     ConfirmedColumns, ItemOutcome, MatchedColumn, OwnerDecision, ReviewCause, ReviewItem, SourceSet,
 };
 use syncengine_local_processor::{Configuration, JobState, LocalProcessor, LocalWorkspace};
+use synthetic_statement::{csv_of, pdf_of};
 
 const LONGEST_JOB: Duration = Duration::from_secs(20);
 

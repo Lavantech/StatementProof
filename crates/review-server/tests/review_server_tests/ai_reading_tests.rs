@@ -1,7 +1,8 @@
-use crate::bank_files::{BankFiles, pdf_of};
+use crate::bank_files::BankFiles;
 use crate::browser::Browser;
 use crate::fake_ollama::{FakeOllama, Mood};
 use crate::pdf::statement_pdf;
+use crate::synthetic_statement::pdf_of;
 
 const ITEMS: &str = "/workspaces/home/items/";
 const WITHOUT_CLOSING_BALANCE: &str = "\

@@ -1,6 +1,6 @@
 # MCP server
 
-SyncEngine runs on your computer and answers an AI assistant through the [Model Context Protocol](https://modelcontextprotocol.io/). The assistant starts it and talks to it over standard input and output. It opens no network port. It calls no other service unless you choose an [AI model](../ai/README.md) for PDFs without a CSV.
+SyncEngine runs on your computer and answers an AI assistant through the [Model Context Protocol](https://modelcontextprotocol.io/). The assistant starts it and talks to it over standard input and output. It opens no network port. To reach it from other devices, set up a [home server](../homelab/README.md) instead. It calls no other service unless you choose an [AI model](../ai/README.md) for PDFs without a CSV.
 
 You can ask your assistant, for example, "process my new statements and export them". The assistant can start the work, follow its progress and write OFX files into your outbox. It cannot see a transaction, and it cannot approve or change one.
 
@@ -51,7 +51,7 @@ Each workspace has its own table. A name uses `a` to `z`, `0` to `9`, `-` and `_
 | `missing_posting_dates` | `"block_export"`, the default, sends a statement without posting dates to review. `"use_transaction_dates"` uses the transaction dates instead. Only this file can change it, never the assistant. |
 | `ai` | Which model reads a PDF without a CSV and suggests what unknown CSV columns mean: `"local"`, `"cloud"` or `"cloud_with_full_text"`. Nobody by default. See [using AI](../ai/README.md). |
 
-The [review page](../review/README.md#set-it-up) has its own table, `review`. The models have the tables `ai.local` and `ai.cloud`.
+The [review page](../review/README.md#set-it-up) has its own table, `review`. The models have the tables `ai.local` and `ai.cloud`, and a [home server](../homelab/README.md#settings-under-server) has the table `server`.
 
 ## What the assistant sees
 

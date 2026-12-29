@@ -1,9 +1,10 @@
 use std::fs;
 
 use crate::assistant::{ask, connect, process};
-use crate::bank_files::{BankFiles, pdf_of};
+use crate::bank_files::BankFiles;
 use crate::file_names::file_names;
 use crate::program::{Configured, start_problem};
+use crate::synthetic_statement::pdf_of;
 
 const MANY_MONTHS: usize = 60;
 

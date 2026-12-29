@@ -4,6 +4,8 @@ mod bank_files;
 mod file_names;
 #[path = "../../pdf-statements/tests/support/mod.rs"]
 mod pdf;
+#[path = "support/synthetic_statement.rs"]
+mod synthetic_statement;
 
 use std::fs;
 use std::path::PathBuf;

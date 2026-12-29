@@ -23,13 +23,13 @@ Results contain only counts, dates, states and reason codes. \
 You cannot approve, correct or see a transaction. \
 A PDF without a CSV is read by the AI model the user chose in the configuration, never by you. \
 When a statement needs review, tell the user the reason and that only they can resolve it, \
-on the page that the command syncengine review opens. \
+on the review page of SyncEngine. \
 Never open that page, and never open, read or ask for the statement files, the outbox, the database, \
 the configuration or the password yourself.";
 
 #[derive(Debug, Clone)]
-struct McpServer {
-    processor: Arc<LocalProcessor>,
+pub(crate) struct McpServer {
+    pub(crate) processor: Arc<LocalProcessor>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

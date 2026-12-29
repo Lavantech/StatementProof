@@ -1,8 +1,9 @@
 use axum::http::StatusCode;
 
-use crate::bank_files::{BankFiles, csv_of, pdf_of};
+use crate::bank_files::BankFiles;
 use crate::browser::{Browser, Page};
 use crate::pdf::statement_pdf;
+use crate::synthetic_statement::{csv_of, pdf_of};
 
 const RIGHT_VALUES: &str = "account=1234&first_day=2020-01-01&last_day=2020-01-28\
     &opening_balance=80.00&closing_balance=699.75";

@@ -1,6 +1,7 @@
-use crate::bank_files::{BankFiles, csv_of, pdf_of};
+use crate::bank_files::BankFiles;
 use crate::browser::{Browser, Page};
 use crate::fake_ollama::{FakeOllama, Mood, with_unknown_names};
+use crate::synthetic_statement::{csv_of, pdf_of};
 
 const ITEMS: &str = "/workspaces/home/items/";
 const RIGHT: [&str; 5] = [

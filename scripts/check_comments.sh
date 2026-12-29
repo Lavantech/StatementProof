@@ -17,7 +17,7 @@ search() {
 
 comments=$(
     search "$rust_comment" -- '*.rs' &&
-        search "$hash_comment" -- '*.sh' '*.toml' '*.yml' '*.yaml' '*.gitignore' '*.gitattributes' &&
+        search "$hash_comment" -- '*.sh' '*.toml' '*.yml' '*.yaml' '*.gitignore' '*.gitattributes' '*.dockerignore' '*Dockerfile' &&
         search "$sql_comment" -- '*.sql' &&
         search "$css_comment" -- '*.css'
 )

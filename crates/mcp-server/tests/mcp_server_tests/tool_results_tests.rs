@@ -2,8 +2,9 @@ use std::fs;
 use std::os::unix::fs::symlink;
 
 use crate::assistant::Assistant;
-use crate::bank_files::{BankFiles, csv_of, pdf_of};
+use crate::bank_files::BankFiles;
 use crate::file_names::file_names;
+use crate::synthetic_statement::{csv_of, pdf_of};
 use serde_json::{Value, json};
 
 fn with_an_extra_row(month: usize) -> String {
