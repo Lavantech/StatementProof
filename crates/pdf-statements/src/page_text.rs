@@ -1,4 +1,5 @@
 use std::panic::catch_unwind;
+use std::time::Duration;
 
 use pdf_oxide::PdfDocument;
 use pdf_oxide::error::Error;
@@ -17,15 +18,18 @@ const INVISIBLE: u8 = 3;
 const CLIP_ONLY: u8 = 7;
 const PAGE_TREE_SECTION: &str = "7.7.3.2";
 
-pub(crate) fn read_pages(document: &[u8]) -> Result<Vec<Page>, EvidenceProblem> {
+pub(crate) fn read_pages(
+    document: &[u8],
+    max_time: Duration,
+) -> Result<Vec<Page>, EvidenceProblem> {
     if document.len() > MAX_BYTES {
         return Err(EvidenceProblem::TooLarge);
     }
-    catch_unwind(|| extract_pages(document)).unwrap_or(Err(EvidenceProblem::Damaged))
+    catch_unwind(|| extract_pages(document, max_time)).unwrap_or(Err(EvidenceProblem::Damaged))
 }
 
-fn extract_pages(document: &[u8]) -> Result<Vec<Page>, EvidenceProblem> {
-    let mut budget = TextBudget::new();
+fn extract_pages(document: &[u8], max_time: Duration) -> Result<Vec<Page>, EvidenceProblem> {
+    let mut budget = TextBudget::new(max_time);
     drop(drain_global_warnings());
     let pdf = PdfDocument::from_bytes(document.to_vec()).map_err(problem)?;
     let page_count = pdf.page_count().map_err(problem)?;

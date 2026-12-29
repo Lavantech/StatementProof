@@ -4,6 +4,7 @@ mod currency;
 mod entries;
 mod labels;
 mod layout;
+mod object_weight;
 mod page_text;
 mod pdf_statement_reader;
 mod period;

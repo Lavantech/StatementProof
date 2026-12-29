@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use syncengine_application::{
     DateOrder, Evidence, EvidenceProblem, EvidenceReader, FormatDetector, PrintedText,
     StatementEvidence,
@@ -16,6 +18,7 @@ use crate::proposals::pages_with_amounts;
 
 const HEADER: &[u8] = b"%PDF-";
 const BYTES_SEARCHED_FOR_THE_HEADER: usize = 1024;
+const MAX_TIME: Duration = Duration::from_secs(10);
 const ONLY_ON_CREDIT_CARD_STATEMENTS: &[&str] = &[
     "minimum payment",
     "minimum amount due",
@@ -39,9 +42,13 @@ impl FormatDetector for PdfStatementReader {
     }
 }
 
-impl EvidenceReader for PdfStatementReader {
-    fn read_evidence(&self, document: &[u8]) -> Result<StatementEvidence, EvidenceProblem> {
-        let pages = read_pages(document)?;
+impl PdfStatementReader {
+    pub fn read_evidence_within(
+        &self,
+        document: &[u8],
+        max_time: Duration,
+    ) -> Result<StatementEvidence, EvidenceProblem> {
+        let pages = read_pages(document, max_time)?;
         if !is_a_credit_card_statement(&pages) {
             return Err(EvidenceProblem::NotACreditCardStatement);
         }
@@ -70,6 +77,12 @@ impl EvidenceReader for PdfStatementReader {
             },
             period: period.evidence,
         })
+    }
+}
+
+impl EvidenceReader for PdfStatementReader {
+    fn read_evidence(&self, document: &[u8]) -> Result<StatementEvidence, EvidenceProblem> {
+        self.read_evidence_within(document, MAX_TIME)
     }
 }
 
