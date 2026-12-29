@@ -93,6 +93,7 @@ pub(crate) async fn require_sign_in(
 ) -> Result<Response, Failure> {
     let is_signed_in = session.get(SIGNED_IN).await?.unwrap_or(false);
     if is_signed_in {
+        session.set_expiry(session.expiry());
         return Ok(next.run(request).await);
     }
     Ok(Redirect::to("/sign-in").into_response())

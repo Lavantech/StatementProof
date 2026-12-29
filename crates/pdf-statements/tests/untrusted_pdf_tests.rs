@@ -151,8 +151,26 @@ fn a_page_with_too_many_words_is_refused() {
 }
 
 #[test]
+fn a_page_with_too_much_spacing_between_letters_is_refused() {
+    let spacing = |count: usize| {
+        let mut content = Content::new();
+        show(&mut content, 40.0, 700.0, "Credit limit $5,000.00");
+        show(&mut content, 40.0, 680.0, "New balance $184.75");
+        let spaced = format!("BT /F1 10 Tf [{}] TJ ET", "0 ".repeat(count));
+        let content = [&*content.finish(), b"\n", spaced.as_bytes()].concat();
+        drawing_pdf(&content, None, &[])
+    };
+
+    assert_eq!(closing_cents(&spacing(400_000)), Some(184_75));
+    assert_eq!(
+        problem(&spacing(500_000)),
+        Some(EvidenceProblem::TooMuchText)
+    );
+}
+
+#[test]
 fn a_small_file_that_unpacks_to_a_huge_page_is_refused() {
-    let runs_of_128_spaces = 33 * 1024 * 1024 / 128;
+    let runs_of_128_spaces = 5 * 1024 * 1024 / 128;
     let mut packed = [129, b' '].repeat(runs_of_128_spaces);
     packed.push(128);
 
@@ -171,7 +189,7 @@ fn a_page_that_repeats_its_text_is_read_until_it_is_huge() {
     let page = |content: &[u8]| repeated_drawing_pdf(2, content, None, &[]);
 
     assert_eq!(closing_cents(&page(&content)), Some(184_75));
-    content.resize(17 * 1024 * 1024, b' ');
+    content.resize(3 * 1024 * 1024, b' ');
     assert_eq!(problem(&page(&content)), Some(EvidenceProblem::TooMuchText));
 }
 
@@ -179,7 +197,7 @@ fn a_page_that_repeats_its_text_is_read_until_it_is_huge() {
 fn a_page_that_repeats_a_broken_part_is_refused_right_away() {
     let mut broken = vec![b' '; 1024 * 1024];
     broken.extend(b"z>");
-    let pdf = repeated_drawing_pdf(3_000, &broken, Some(Filter::AsciiHexDecode), &[]);
+    let pdf = repeated_drawing_pdf(1_200, &broken, Some(Filter::AsciiHexDecode), &[]);
     let started = Instant::now();
 
     assert_eq!(problem(&pdf), Some(EvidenceProblem::Damaged));
@@ -196,6 +214,37 @@ fn drawings_that_multiply_through_nesting_are_refused() {
 
     assert_eq!(
         problem(&drawing_pdf(b"/X Do", None, &forms)),
+        Some(EvidenceProblem::TooMuchText)
+    );
+}
+
+#[test]
+fn a_large_drawing_is_only_repeated_until_the_page_is_huge() {
+    let mut content = Content::new();
+    show(&mut content, 40.0, 700.0, "Credit limit $5,000.00");
+    show(&mut content, 40.0, 680.0, "New balance $184.75");
+    let mut drawing = content.finish().to_vec();
+    drawing.resize(3 * 1024 * 1024 / 2, b' ');
+    let draw = |times: usize| drawing_pdf(&b"/X Do ".repeat(times), None, &[drawing.clone()]);
+
+    assert_eq!(closing_cents(&draw(2)), Some(184_75));
+    assert_eq!(problem(&draw(3)), Some(EvidenceProblem::TooMuchText));
+}
+
+#[test]
+fn large_pages_are_read_until_the_document_is_huge() {
+    let large_page = drawing_pdf(&b" ".repeat(3 * 1024 * 1024), None, &[]);
+    let with_large_pages = |count: usize| {
+        let mut pdf = DocumentEditor::from_bytes(statement_pdf(&[STATEMENT])).unwrap();
+        for _ in 0..count {
+            pdf.merge_from_bytes(&large_page).unwrap();
+        }
+        pdf.save_to_bytes().unwrap()
+    };
+
+    assert_eq!(closing_cents(&with_large_pages(5)), Some(184_75));
+    assert_eq!(
+        problem(&with_large_pages(6)),
         Some(EvidenceProblem::TooMuchText)
     );
 }

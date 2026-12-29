@@ -8,6 +8,8 @@ targets = [
 
 [advisories]
 unmaintained = "workspace"
+unsound = "all"
+yanked = "deny"
 
 [bans]
 multiple-versions = "allow"

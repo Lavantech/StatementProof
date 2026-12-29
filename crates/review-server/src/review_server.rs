@@ -16,10 +16,11 @@ use tower_http::csrf::CsrfLayer;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_sessions::cookie::SameSite;
 use tower_sessions::cookie::time;
-use tower_sessions::{Expiry, MemoryStore, SessionManagerLayer};
+use tower_sessions::{Expiry, SessionManagerLayer};
 
 use crate::OwnerPassword;
 use crate::known_hosts::require_known_host;
+use crate::open_sessions::OpenSessions;
 use crate::pages::{failure_page, home_page};
 use crate::sign_in::{Gate, require_sign_in, show_sign_in, sign_in, sign_out};
 use crate::statement_routes::{
@@ -93,12 +94,11 @@ pub fn review_router(
     };
     let signed_in_for =
         time::Duration::try_from(options.signed_in_for).unwrap_or(time::Duration::ZERO);
-    let sessions = SessionManagerLayer::new(MemoryStore::default())
+    let sessions = SessionManagerLayer::new(OpenSessions::default())
         .with_name(SESSION_COOKIE)
         .with_same_site(SameSite::Strict)
         .with_secure(options.address.is_some())
-        .with_expiry(Expiry::OnInactivity(signed_in_for))
-        .with_always_save(true);
+        .with_expiry(Expiry::OnInactivity(signed_in_for));
     let owner_only = Router::new()
         .route("/", get(show_home))
         .route("/sign-out", post(sign_out))

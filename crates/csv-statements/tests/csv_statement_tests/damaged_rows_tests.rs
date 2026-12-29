@@ -126,16 +126,33 @@ fn a_damaged_row_never_hides_the_rows_around_it() {
 }
 
 #[test]
-fn a_file_with_too_many_rows_is_refused() {
-    let rows = |count: usize| {
-        let row = "2026-03-02,2026-03-02,Purchase,SYNTHETIC,1.00,CAD\n";
-        let header = "transaction date,post date,type,details,amount,currency\n";
-        let document = format!("{header}{}", row.repeat(count));
+fn a_file_with_too_many_lines_is_refused_before_it_is_read() {
+    let problem = |lines: usize| {
+        let document = "not a statement\n\r\n\n".repeat(lines);
         CsvStatementReader
             .parse(document.as_bytes(), &ConfirmedFacts::default())
-            .map(|statement| statement.rows.len())
+            .unwrap_err()
     };
 
-    assert_eq!(rows(200_000), Ok(200_000));
-    assert_eq!(rows(200_001), Err(StatementProblem::TooManyRows));
+    assert_eq!(problem(200_000), StatementProblem::UnrecognizedLayout);
+    assert_eq!(problem(200_001), StatementProblem::TooManyLines);
+}
+
+#[test]
+fn a_file_with_too_many_columns_is_refused() {
+    let read = |columns: usize| {
+        let header = "date,description,amount,currency";
+        let row = "2026-03-02,SYNTHETIC,1.00,CAD";
+        let empty = ",".repeat(columns - 4);
+        CsvStatementReader.parse(
+            format!("{header}{empty}\n{row}{empty}\n").as_bytes(),
+            &ConfirmedFacts {
+                source_sign: Some(SourceSign::PurchasesPositive),
+                ..ConfirmedFacts::default()
+            },
+        )
+    };
+
+    assert_eq!(read(200).unwrap().rows.len(), 1);
+    assert_eq!(read(201), Err(StatementProblem::UnrecognizedLayout));
 }

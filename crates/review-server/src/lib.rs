@@ -1,5 +1,6 @@
 mod decision_form;
 mod known_hosts;
+mod open_sessions;
 mod owner_password;
 mod pages;
 mod review_server;

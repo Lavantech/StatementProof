@@ -51,7 +51,7 @@ pub enum DateOrder {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StatementProblem {
     UnrecognizedLayout,
-    TooManyRows,
+    TooManyLines,
     UnknownColumns(UnknownColumns),
     NeedsConfirmation(Vec<MissingFact>),
 }

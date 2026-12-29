@@ -127,6 +127,33 @@ async fn an_invented_session_is_not_signed_in() {
 }
 
 #[tokio::test]
+async fn an_invented_session_is_never_stored() {
+    let files = one_month();
+    let mut browser = Browser::new(&files, "");
+
+    for path in ["/sign-in", "/style.css", "/nothing"] {
+        browser.cookie = Some("syncengine_review=AAAAAAAAAAAAAAAAAAAAAA".to_owned());
+        let page = browser.get(path).await;
+        assert!(!page.headers.contains_key(header::SET_COOKIE), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_page_that_is_still_loading_does_not_undo_a_sign_out() {
+    let files = one_month();
+    let mut browser = Browser::signed_in(&files, "").await;
+    let mut other_tab = browser.clone();
+    let cookie = browser.cookie.clone();
+
+    let (loaded, signed_out) = tokio::join!(browser.get("/"), other_tab.post("/sign-out", ""));
+
+    assert!(loaded.has("Your statements"));
+    assert_eq!(signed_out.goes_to(), "/sign-in");
+    browser.cookie = cookie;
+    assert_eq!(browser.get("/").await.goes_to(), "/sign-in");
+}
+
+#[tokio::test]
 async fn each_sign_in_gets_a_new_session() {
     let files = one_month();
     let mut browser = Browser::signed_in(&files, "").await;

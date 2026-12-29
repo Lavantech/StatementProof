@@ -6,7 +6,7 @@ One program serves both. The review page asks for your password, and an assistan
 
 ## Install
 
-You need Docker with Compose on Linux or macOS, about 4 GB of free disk space for the build, and Git access to this repository. The first build takes several minutes.
+You need Docker with Compose on Linux or macOS, about 4 GB of free disk space for the build, and Git access to this repository. The first build takes about 5 to 10 minutes.
 
 1. Get the source.
 

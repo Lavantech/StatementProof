@@ -32,10 +32,13 @@ fn extract_pages(document: &[u8]) -> Result<Vec<Page>, EvidenceProblem> {
     if page_count > MAX_PAGES {
         return Err(EvidenceProblem::TooManyPages);
     }
+    for index in 0..page_count {
+        budget.spend_on_page(&pdf, index)?;
+    }
     let mut pages = Vec::new();
     let mut words_left = MAX_WORDS;
     for (index, number) in (0..page_count).zip(1..) {
-        budget.spend_on_page(&pdf, index)?;
+        budget.check_time()?;
         let words: Vec<Word> = pdf
             .extract_words(index)
             .map_err(problem)?
