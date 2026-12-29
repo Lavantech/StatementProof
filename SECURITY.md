@@ -1,6 +1,6 @@
 # Security and privacy
 
-**Development only.** The program reads statement files from folders the owner names, then parses and compares them in memory. The only files it writes are OFX exports in the outbox and a database in the state folder, both named by the owner. It answers one assistant over standard input and output, and calls no other service. The review page is a separate command that listens only on the owner's computer. Provider integrations are planned. Do not use this checkout as a financial data store.
+**Development only.** The program reads statement files from folders the owner names, then parses and compares them in memory. The only files it writes are OFX exports in the outbox and a database in the state folder, both named by the owner. It answers one assistant over standard input and output. It calls no other service unless the owner chooses an AI model for a workspace. The review page is a separate command that listens only on the owner's computer. Do not use this checkout as a financial data store.
 
 Report concerns privately to a project owner. Include a minimal synthetic reproducer and the affected revision. Never attach real statements, tokens, account identifiers or raw logs. Public disclosure and release procedures must be established before publication.
 
@@ -20,9 +20,9 @@ A file appears in the outbox complete or not at all. An existing file is never o
 
 Each workspace has one state folder with its own SQLite file, so no query can reach another workspace. It may not overlap any other declared folder. Only the owner's user account can read or write the file, and a link in its place is refused.
 
-The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs, categories and balances of recorded statements, the answers of the owner, the last four digits of account numbers, fingerprints of source files and the names of exported files. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
+The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs, categories and balances of recorded statements, the answers of the owner, what an AI model read from a PDF, the last four digits of account numbers, fingerprints of source files and the names of exported files. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
 
-[Retention](docs/architecture/README.md#storage-and-trust) can forget the transactions of a statement some days after its export. SQLite then overwrites them in the file. Copies in backups, file system snapshots or unused disk blocks are out of its reach.
+[Retention](docs/architecture/README.md#storage-and-trust) can forget the transactions of a statement some days after its export. What an AI model read from its PDF is forgotten with them. SQLite then overwrites both in the file. Copies in backups, file system snapshots or unused disk blocks are out of its reach.
 
 ## Answering an assistant
 
@@ -50,10 +50,21 @@ A PDF is untrusted input, even when it comes from a bank. The reader refuses a f
 
 A damaged file, a file that had to be repaired, a file with text left out and a file that needs a password are all refused, never partly used. Text drawn in the PDF's invisible mode and rotated text are ignored. Text hidden in another way, such as white on white or under an image, is still read. A scanned page among readable pages is not noticed, so its transactions show up as differences from the CSV. A PDF cannot run scripts, open links or load other files here.
 
+## Asking an AI model
+
+AI is off by default, for each workspace. Only a PDF without a CSV is sent to a model, and only the text of its pages, never the file. The [AI guide](docs/ai/README.md) lists what each choice sends.
+
+**A local model** must be on this computer or in the home network. SyncEngine refuses a public address and a model name that Ollama marks as a cloud model. Before each page it asks Ollama where the model runs, and sends nothing when Ollama would forward it. It ignores proxy settings for a local model.
+
+**A cloud model** is used only when the workspace says `cloud`. Merchants, names, account numbers and amounts are then replaced by codes on this computer. The full text needs the separate choice `cloud_with_full_text`. Requests go only to the two addresses built into the program, over HTTPS, and never follow a redirect. The key is read from a file that the owner names. It is never logged or shown, and the file is not encrypted.
+
+**The page is untrusted.** Its text could tell the model to invent a transaction or leave one out. The model has no tools, and its answer can only name text that is printed on the page. SyncEngine reads the amounts itself and checks the balances. An answer larger than 4 MB, in another form or with unknown fields is refused. Neither the page nor the answer reaches the assistant or a log.
+
+A page made to deceive could still print false transactions that add up. SyncEngine cannot tell whether a PDF really comes from the bank.
+
 ## Required boundaries for later stages
 
-- Treat document content as untrusted data. Bound parsing resources and forbid document-directed tool use.
 - Mount the inbox read-only.
 - Keep application state isolated by workspace. Do not log financial values or statement text. Encrypted retention of original documents requires explicit opt-in. Never delete user-owned sources.
-- Keep provider access disabled by default. Remote access to the review page needs an encrypted connection.
+- Remote access to the review page needs an encrypted connection.
 - Use synthetic fixtures in CI. Ignore patterns reduce accidental inclusion but do not detect sensitive data embedded in source, documentation or arbitrary files.

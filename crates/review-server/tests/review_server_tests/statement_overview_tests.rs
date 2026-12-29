@@ -11,7 +11,7 @@ async fn checked_statements_are_recorded_and_the_others_wait() {
     let mut browser = Browser::signed_in(&files, "").await;
     let before = browser.get("/").await;
     assert!(before.has("1 checked and not recorded yet."));
-    assert!(before.has("alone.pdf") && before.has("Only AI can read"));
+    assert!(before.has("alone.pdf") && before.has("only AI can read"));
 
     let started = browser.post("/workspaces/home/process", "").await;
 

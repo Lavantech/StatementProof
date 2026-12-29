@@ -9,6 +9,9 @@ use syncengine_domain::Category;
 use syncengine_statement_files::DeclaredFolders;
 use syncengine_workspace_store::Retention;
 
+use crate::AiSettings;
+use crate::ai_settings::{WrittenAi, WrittenAiChoice};
+
 const LONGEST_NAME: usize = 64;
 const REVIEW_PORT: u16 = 8420;
 
@@ -23,6 +26,7 @@ pub struct WorkspaceSettings {
     pub folders: DeclaredFolders,
     pub retention: Retention,
     pub policy: WorkspacePolicy,
+    pub ai: Option<AiSettings>,
 }
 
 #[derive(Debug, Clone)]
@@ -45,6 +49,10 @@ pub enum ConfigurationProblem {
     WorkspaceName(String),
     RelativePath(PathBuf),
     CategoryName(String),
+    AiNotSet {
+        workspace: String,
+        table: &'static str,
+    },
 }
 
 #[derive(Deserialize)]
@@ -52,6 +60,8 @@ pub enum ConfigurationProblem {
 struct WrittenConfiguration {
     workspaces: BTreeMap<String, WrittenWorkspace>,
     review: Option<WrittenReview>,
+    #[serde(default)]
+    ai: WrittenAi,
 }
 
 #[derive(Deserialize)]
@@ -73,6 +83,7 @@ struct WrittenWorkspace {
     missing_posting_dates: WrittenPostingDates,
     #[serde(default)]
     categories: Vec<String>,
+    ai: Option<WrittenAiChoice>,
 }
 
 #[derive(Deserialize, Default)]
@@ -106,6 +117,10 @@ impl Configuration {
         if written.workspaces.is_empty() {
             return Err(ConfigurationProblem::NoWorkspace);
         }
+        if let Some(file) = written.ai.key_file() {
+            full_path(file.clone())?;
+        }
+        let ai = written.ai;
         let workspaces = written
             .workspaces
             .into_iter()
@@ -113,7 +128,8 @@ impl Configuration {
                 if !is_plain_name(&name) {
                     return Err(ConfigurationProblem::WorkspaceName(name));
                 }
-                Ok((name, workspace.try_into()?))
+                let settings = workspace.read(&name, &ai)?;
+                Ok((name, settings))
             })
             .collect::<Result<_, _>>()?;
         let review = written
@@ -129,24 +145,32 @@ impl Configuration {
     }
 }
 
-impl TryFrom<WrittenWorkspace> for WorkspaceSettings {
-    type Error = ConfigurationProblem;
-
-    fn try_from(written: WrittenWorkspace) -> Result<Self, ConfigurationProblem> {
-        let statements = written.statements.into_iter().map(full_path);
+impl WrittenWorkspace {
+    fn read(self, name: &str, ai: &WrittenAi) -> Result<WorkspaceSettings, ConfigurationProblem> {
+        let statements = self.statements.into_iter().map(full_path);
         let folders = DeclaredFolders {
             statements: statements.collect::<Result<_, _>>()?,
-            outbox: full_path(written.outbox)?,
-            state: full_path(written.state)?,
+            outbox: full_path(self.outbox)?,
+            state: full_path(self.state)?,
         };
-        let categories = written
+        let categories = self
             .categories
             .into_iter()
             .map(|name| Category::new(&name).ok_or(ConfigurationProblem::CategoryName(name)))
             .collect::<Result<_, _>>()?;
-        Ok(Self {
+        let ai = self
+            .ai
+            .map(|choice| {
+                ai.chosen(choice).ok_or(ConfigurationProblem::AiNotSet {
+                    workspace: name.to_owned(),
+                    table: choice.table(),
+                })
+            })
+            .transpose()?;
+        Ok(WorkspaceSettings {
             folders,
-            retention: match written.retention {
+            ai,
+            retention: match self.retention {
                 WrittenRetention::Persistent => Retention::Persistent,
                 WrittenRetention::Hybrid { days_after_export } => {
                     Retention::Hybrid { days_after_export }
@@ -154,7 +178,7 @@ impl TryFrom<WrittenWorkspace> for WorkspaceSettings {
                 WrittenRetention::Stateless => Retention::Stateless,
             },
             policy: WorkspacePolicy {
-                missing_posting_dates: match written.missing_posting_dates {
+                missing_posting_dates: match self.missing_posting_dates {
                     WrittenPostingDates::BlockExport => MissingPostingDates::BlockExport,
                     WrittenPostingDates::UseTransactionDates => {
                         MissingPostingDates::UseTransactionDates
@@ -196,6 +220,10 @@ impl fmt::Display for ConfigurationProblem {
             Self::CategoryName(name) => write!(
                 formatter,
                 "the category {name:?} is empty, too long or reserved"
+            ),
+            Self::AiNotSet { workspace, table } => write!(
+                formatter,
+                "the workspace {workspace} uses AI, but the configuration has no {table} table"
             ),
         }
     }

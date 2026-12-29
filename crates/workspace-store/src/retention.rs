@@ -13,6 +13,15 @@ const FORGET: &str = "
 const DELETE_FORGOTTEN: &str = "
     DELETE FROM transaction_revisions
     WHERE statement IN (SELECT id FROM statements WHERE details_forgotten)";
+const DELETE_FORGOTTEN_READINGS: &str = "
+    DELETE FROM ai_page_readings
+    WHERE pdf_sha256 IN (
+        SELECT sha256
+        FROM job_item_sources
+        JOIN job_items USING (job, position)
+        JOIN statements ON statements.id = job_items.statement
+        WHERE details_forgotten
+    )";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Retention {
@@ -35,5 +44,6 @@ pub(crate) fn forget_old_details(
     let transaction = connection.transaction()?;
     transaction.execute(FORGET, params![seconds])?;
     transaction.execute(DELETE_FORGOTTEN, [])?;
+    transaction.execute(DELETE_FORGOTTEN_READINGS, [])?;
     transaction.commit()
 }

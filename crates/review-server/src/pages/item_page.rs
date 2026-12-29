@@ -41,6 +41,7 @@ struct Difference {
 pub(crate) fn item_page(
     workspace: &str,
     item: &ReviewItem,
+    uses_ai: bool,
     typed: &DecisionForm,
     notice: Option<Notice>,
 ) -> Html {
@@ -50,7 +51,10 @@ pub(crate) fn item_page(
         ItemResult::New(_) | ItemResult::Unchanged(_) | ItemResult::Corrected(_) => &no_causes,
     };
     let evidence = find_evidence(item);
-    let is_checked = matches!(item.group.plan, ExtractionPlan::Csv { .. });
+    let is_read_by_ai = item.assessment.proposed.is_some();
+    let is_pdf_alone = item.group.plan == ExtractionPlan::PdfOnly;
+    let is_checked = matches!(item.group.plan, ExtractionPlan::Csv { .. })
+        || (is_pdf_alone && (is_read_by_ai || asks_for_facts(causes)));
     let facts = if is_checked {
         let confirmed = &item.next_decision.statement;
         let no_pdf = ConfirmedStatement::default().as_evidence();
@@ -77,6 +81,9 @@ pub(crate) fn item_page(
                 @if asks { button { "Check and save" } }
             }
             (show_differences(item, evidence))
+            @if uses_ai && is_pdf_alone && !causes.is_empty() {
+                (offer_another_reading(workspace, item, is_checked))
+            }
         },
     )
 }
@@ -116,6 +123,18 @@ fn asks_for_facts(causes: &BTreeSet<ReviewCause>) -> bool {
                 | PeriodNotFound
         )
     })
+}
+
+fn offer_another_reading(workspace: &str, item: &ReviewItem, was_read: bool) -> Html {
+    let item = item_path(workspace, &item.next_decision.sources);
+    html! {
+        form method="post" action={ (item) "/read-again" } {
+            @if was_read {
+                p { "If AI read something wrong, let it read the PDF again. Another model may read it better." }
+            }
+            button { @if was_read { "Read again with AI" } @else { "Read with AI" } }
+        }
+    }
 }
 
 fn show_facts(facts: &[Fact<'_>], asks: bool) -> Html {
@@ -187,12 +206,15 @@ fn show_differences(item: &ReviewItem, evidence: Option<&StatementEvidence>) -> 
         .group
         .sources
         .iter()
-        .find_map(|source| source.content.statement());
+        .find_map(|source| source.content.statement())
+        .map(|statement| (statement, "CSV line"));
+    let proposed = item.assessment.proposed.as_ref();
+    let rows = statement.or(proposed.map(|proposed| (proposed, "Read by AI, number")));
     let differences: Vec<Difference> = item
         .assessment
         .blockers
         .iter()
-        .filter_map(|blocker| describe(*blocker, statement, evidence))
+        .filter_map(|blocker| describe(*blocker, rows, evidence))
         .collect();
     html! {
         @if !differences.is_empty() {
@@ -217,7 +239,7 @@ fn show_differences(item: &ReviewItem, evidence: Option<&StatementEvidence>) -> 
 
 fn describe(
     blocker: ExportBlocker,
-    statement: Option<&ParsedStatement>,
+    rows: Option<(&ParsedStatement, &str)>,
     evidence: Option<&StatementEvidence>,
 ) -> Option<Difference> {
     match blocker {
@@ -226,7 +248,10 @@ fn describe(
             Finding::UnreadRow { line }
             | Finding::RowNotOnStatement { line }
             | Finding::CurrencyDiffers { line },
-        ) => Some(describe_row(line, statement?)),
+        ) => {
+            let (statement, place) = rows?;
+            Some(describe_row(line, statement, place))
+        }
         ExportBlocker::Disagreement(Finding::EntryNotInRows { page, line }) => {
             let entry = evidence?
                 .entries
@@ -244,14 +269,14 @@ fn describe(
     }
 }
 
-fn describe_row(line: u64, statement: &ParsedStatement) -> Difference {
+fn describe_row(line: u64, statement: &ParsedStatement, place: &str) -> Difference {
     let transaction = statement
         .rows
         .iter()
         .find(|row| row.line == line)
         .and_then(|row| row.outcome.as_ref().ok());
     Difference {
-        place: format!("CSV line {line}"),
+        place: format!("{place} {line}"),
         date: transaction.and_then(|row| row.posting_date().or(row.transaction_date())),
         description: transaction.map_or_else(
             || "This row cannot be read.".to_owned(),

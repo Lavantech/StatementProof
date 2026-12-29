@@ -1,11 +1,12 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use syncengine_application::{
     DecisionStore, ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, OwnerDecision,
-    OwnerDecisions, PublishedFile, RecordedDetails, RecordedStatement, SourceSet, StatementHistory,
-    StatementRevision, StoreProblem, VerifiedStatement,
+    OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction, PublishedFile,
+    RecordedDetails, RecordedStatement, SourceSet, StatementHistory, StatementRevision,
+    StoreProblem, VerifiedStatement,
 };
-use syncengine_domain::{Currency, MaskedAccount};
+use syncengine_domain::{Currency, Fingerprint, MaskedAccount};
 
 pub(crate) const JOB: &str = "0123456789abcdef0123456789abcdef";
 
@@ -18,6 +19,7 @@ pub(crate) struct InMemoryStore {
     pub(crate) decisions: Vec<OwnerDecision>,
     pub(crate) decision_problem: Option<StoreProblem>,
     pub(crate) history_problem: Option<StoreProblem>,
+    pub(crate) proposed: BTreeMap<Fingerprint, ProposedPages>,
 }
 
 impl InMemoryStore {
@@ -91,6 +93,28 @@ impl DecisionStore for InMemoryStore {
             return Err(problem);
         }
         self.decisions.push(decision.clone());
+        Ok(())
+    }
+}
+
+impl ProposalStore for InMemoryStore {
+    fn proposals(&self, pdf: &Fingerprint) -> Result<ProposedPages, StoreProblem> {
+        Ok(self.proposed.get(pdf).cloned().unwrap_or_default())
+    }
+
+    fn record_proposals(
+        &mut self,
+        pdf: &Fingerprint,
+        page: usize,
+        proposals: &[ProposedTransaction],
+    ) -> Result<(), StoreProblem> {
+        let pages = self.proposed.entry(*pdf).or_default();
+        pages.insert(page, proposals.to_vec());
+        Ok(())
+    }
+
+    fn discard_proposals(&mut self, pdf: &Fingerprint) -> Result<(), StoreProblem> {
+        self.proposed.remove(pdf);
         Ok(())
     }
 }

@@ -1,0 +1,104 @@
+# Reading a PDF with AI
+
+SyncEngine reads a CSV itself. A PDF without a CSV has no rows it could trust, so an AI model reads the transactions from it. AI is off until you choose a model for a workspace, and it is only used for a PDF without a CSV. A CSV with its PDF never reaches a model.
+
+A model only proposes. SyncEngine checks every proposal and decides alone whether the statement is right.
+
+## Choose a model
+
+Add one line to the workspace and one table for the model to the [configuration file](../mcp/README.md#set-it-up). Then restart the program.
+
+| `ai` in the workspace | Who reads the PDF | What leaves your network |
+| --- | --- | --- |
+| Left out | Nobody. The PDF waits for its CSV. | Nothing |
+| `"local"` | A model in [Ollama](https://ollama.com/) on your computer or in your home network | Nothing |
+| `"cloud"` | The provider under `[ai.cloud]` | The pages with [most words hidden](#what-a-cloud-model-sees) |
+| `"cloud_with_full_text"` | The same provider | The full text of the pages |
+
+### On your computer
+
+```toml
+[workspaces.personal]
+statements = ["/Users/you/Private/statements"]
+outbox = "/Users/you/Private/exports"
+state = "/Users/you/Private/syncengine-state"
+ai = "local"
+
+[ai.local]
+model = "name-of-a-downloaded-model"
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `model` | Name of a model that you downloaded with Ollama. A model that Ollama runs in the cloud is refused. |
+| `address` | Where Ollama listens, `http://127.0.0.1:11434` by default. It must be this computer, a private network address, or a name that only exists in a home network, such as `ollama` or `nas.lan`. |
+
+Small models make more mistakes. A mistake does not get into an export, but the statement then waits for you.
+
+### In the cloud
+
+Save the API key alone in a file that your assistant cannot read. Then name the file.
+
+```toml
+[workspaces.personal]
+statements = ["/Users/you/Private/statements"]
+outbox = "/Users/you/Private/exports"
+state = "/Users/you/Private/syncengine-state"
+ai = "cloud"
+
+[ai.cloud]
+provider = "anthropic"
+model = "claude-opus-5-6"
+key_file = "/Users/you/Private/ai-key"
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `provider` | `"anthropic"` or `"openai"` |
+| `model` | Name of the model at that provider. It must support structured outputs. |
+| `key_file` | Full path of the file with the API key |
+
+The provider bills you for each page. SyncEngine asks once for a page, and a second time only when the first answer cannot be used.
+
+## What a cloud model sees
+
+Only the text of pages that show an amount is sent, never the PDF itself. With `ai = "cloud"`, SyncEngine replaces words before it sends a page.
+
+| On the page | Sent |
+| --- | --- |
+| Dates, years and numbers from 0 to 99 | As printed |
+| Words that every statement uses, such as `Payment`, `Interest` or `Previous balance`, and currency codes | As printed |
+| An amount, such as `$84.75` | A code such as `A12`, with a minus sign when it is negative |
+| Everything else, such as names, addresses, merchants and account numbers | A code such as `W13` |
+
+SyncEngine puts the printed words back on your computer. The provider still learns when you made transactions and how many. A merchant whose name is made of common statement words stays readable.
+
+`ai = "cloud_with_full_text"` sends the pages as they are, with your name, address and merchants. Choose it only if you accept that.
+
+OpenAI is told not to store the request. Every provider can still keep what it receives for a limited time under its own terms. Read them first.
+
+## What happens to an answer
+
+1. Every date, description and amount must be printed on the lines the model names. An amount on the page counts once. Otherwise the page is asked about once more, and then the statement waits.
+2. SyncEngine reads the printed dates and amounts itself. The model never supplies a number.
+3. The opening balance and the transactions must add up to the closing balance. The balances, the period and the account come from the PDF without AI, or from you.
+4. A transaction that SyncEngine finds on the PDF and the model left out blocks the statement.
+
+A statement that passes is recorded like any other. If it does not, it waits on the [review page](../review/README.md), which shows what is missing.
+
+These checks cannot find everything. Two errors that cancel each other out leave the total right, such as a purchase and a refund of the same amount with their directions swapped. A description from a neighbouring line can also pass when both lines belong to one transaction. Look at a statement that AI read before you rely on it.
+
+## When something goes wrong
+
+Pages the model already read are kept in the state folder, so an interruption costs only the page that was being read. They are forgotten together with the transactions of the statement.
+
+| The page says | What you can do |
+| --- | --- |
+| The model could not be reached or was too busy | Start the model, or wait. Then process the statements again. |
+| The model refused | Check the model name, the address and the key. |
+| The answer is not printed on the page | Process the statements again, or choose another model. |
+| The transactions do not add up, or one was left out | Choose another model, then use **Read again with AI** on the page of the statement. |
+
+An answer is kept until you ask for another reading, even when you change the model in between.
+
+A scanned PDF has no text, so it cannot be read. The same is true for a PDF that is not a credit card statement.

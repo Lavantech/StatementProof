@@ -1,39 +1,11 @@
 use std::fs;
 
-use rmcp::model::CallToolRequestParams;
-use rmcp::service::RunningService;
-use rmcp::transport::TokioChildProcess;
-use rmcp::{RoleClient, ServiceExt};
-use serde_json::Value;
-
+use crate::assistant::{ask, connect, process};
 use crate::bank_files::{BankFiles, pdf_of};
 use crate::file_names::file_names;
-use crate::program::{Configured, PROGRAM, start_problem};
+use crate::program::{Configured, start_problem};
 
 const MANY_MONTHS: usize = 60;
-
-async fn ask(assistant: &RunningService<RoleClient, ()>, tool: &'static str) -> Value {
-    let answer = assistant.call_tool(CallToolRequestParams::new(tool)).await;
-    answer.unwrap().structured_content.unwrap()
-}
-
-async fn process(assistant: &RunningService<RoleClient, ()>) -> Value {
-    ask(assistant, "process_statements").await;
-    loop {
-        let status = ask(assistant, "get_status").await;
-        if status["state"] != "running" {
-            return status;
-        }
-    }
-}
-
-async fn connect(configured: &Configured) -> RunningService<RoleClient, ()> {
-    let mut command = tokio::process::Command::new(PROGRAM);
-    command.arg("mcp").arg("--config").arg(&configured.path);
-    ().serve(TokioChildProcess::new(command).unwrap())
-        .await
-        .unwrap()
-}
 
 #[tokio::test]
 async fn an_assistant_processes_and_exports_statements_through_the_program() {

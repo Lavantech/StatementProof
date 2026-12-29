@@ -13,11 +13,14 @@ syncengine-pdf-statements.workspace = true
 syncengine-statement-files.workspace = true
 syncengine-ofx-export.workspace = true
 syncengine-workspace-store.workspace = true
+syncengine-ai-reading.workspace = true
+syncengine-language-models.workspace = true
 serde.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
 pdf-writer.workspace = true
+serde_json.workspace = true
 tempfile.workspace = true
 
 [lints]

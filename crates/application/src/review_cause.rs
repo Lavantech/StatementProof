@@ -1,7 +1,7 @@
 use strum::{EnumIter, EnumString, IntoStaticStr};
 use syncengine_domain::ReviewReason;
 
-use crate::{ExportBlocker, Finding, HistoryConflict, StatementFact};
+use crate::{AiProblem, ExportBlocker, Finding, HistoryConflict, StatementFact};
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, EnumIter, EnumString, IntoStaticStr,
@@ -16,6 +16,12 @@ pub enum ReviewCause {
     SourcesChanged,
     PdfMissing,
     AiNeeded,
+    AiReadingUnfinished,
+    AiUnavailable,
+    AiRefused,
+    AiAnswerUnusable,
+    AiRowUnread,
+    PdfEntryNotReadByAi,
     AccountNotFound,
     AccountConflicting,
     PeriodNotFound,
@@ -49,6 +55,17 @@ impl ReviewCause {
     #[must_use]
     pub fn from_code(code: &str) -> Option<Self> {
         code.parse().ok()
+    }
+
+    #[must_use]
+    pub fn waits_for_ai(self) -> bool {
+        matches!(
+            self,
+            Self::AiReadingUnfinished
+                | Self::AiUnavailable
+                | Self::AiRefused
+                | Self::AiAnswerUnusable
+        )
     }
 }
 
@@ -85,6 +102,16 @@ impl From<Finding> for ReviewCause {
             Finding::CurrencyDiffers { .. } => Self::CurrencyDiffers,
             Finding::BalanceDateOutsidePeriod => Self::BalanceDateOutsidePeriod,
             Finding::BalanceChangeDiffers => Self::BalanceChangeDiffers,
+        }
+    }
+}
+
+impl From<AiProblem> for ReviewCause {
+    fn from(problem: AiProblem) -> Self {
+        match problem {
+            AiProblem::Unavailable => Self::AiUnavailable,
+            AiProblem::Refused => Self::AiRefused,
+            AiProblem::AnswerUnusable => Self::AiAnswerUnusable,
         }
     }
 }

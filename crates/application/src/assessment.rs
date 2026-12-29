@@ -1,44 +1,55 @@
 use std::collections::BTreeSet;
 
-use syncengine_domain::ExtractionPlan;
+use syncengine_domain::{ExtractionPlan, Fingerprint};
 
+use crate::ai_reading::proposals_of_every_page;
+use crate::reconciliation::unusable_facts;
 use crate::{
-    ConfirmedStatement, ExportBlocker, HistoryComparison, ItemResult, MissingPostingDates,
-    ReviewCause, StatementGroup, StatementHistory, StoreProblem, VerifiedStatement,
-    compare_with_history,
+    ConfirmedStatement, Evidence, ExportBlocker, HistoryComparison, ItemResult,
+    MissingPostingDates, ParsedStatement, ProposalReader, ProposalStore, ReviewCause,
+    SourceContent, StatementEvidence, StatementGroup, StatementHistory, StoreProblem,
+    TransactionProposer, VerifiedStatement, compare_with_history,
 };
+
+#[derive(Clone, Copy)]
+pub struct AssessmentRules<'a> {
+    pub missing_posting_dates: MissingPostingDates,
+    pub proposals: &'a dyn ProposalReader,
+    pub ai: Option<&'a dyn TransactionProposer>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assessment {
     pub result: ItemResult,
     pub blockers: Vec<ExportBlocker>,
+    pub proposed: Option<ParsedStatement>,
 }
 
 pub fn assess_group(
     group: &StatementGroup,
     confirmed: &ConfirmedStatement,
-    missing_posting_dates: MissingPostingDates,
-    history: &impl StatementHistory,
+    rules: &AssessmentRules<'_>,
+    records: &(impl StatementHistory + ProposalStore),
 ) -> Result<Assessment, StoreProblem> {
-    let cause = match group.plan {
+    match group.plan {
         ExtractionPlan::Csv { has_pdf_evidence } => {
             let is_confirmed = *confirmed != ConfirmedStatement::default();
-            if has_pdf_evidence || is_confirmed {
-                return match verify(group, confirmed, missing_posting_dates) {
-                    Some(Ok(statement)) => record(statement, history),
-                    Some(Err(blockers)) => Ok(Assessment {
-                        result: needs_review(blockers.iter().copied().map(ReviewCause::from)),
-                        blockers,
-                    }),
-                    None => Ok(blocked(ReviewCause::SourceUnreadable)),
-                };
+            if !has_pdf_evidence && !is_confirmed {
+                return Ok(blocked(ReviewCause::PdfMissing));
             }
-            ReviewCause::PdfMissing
+            match verify(group, confirmed, rules.missing_posting_dates) {
+                Some(verified) => conclude(verified, ReviewCause::from, records),
+                None => Ok(blocked(ReviewCause::SourceUnreadable)),
+            }
         }
-        ExtractionPlan::PdfOnly => ReviewCause::AiNeeded,
-        ExtractionPlan::Review(reason) => reason.into(),
-    };
-    Ok(blocked(cause))
+        ExtractionPlan::PdfOnly => match group.pdf() {
+            Some((pdf, evidence)) => {
+                assess_pdf(pdf, &confirmed.fill_gaps(evidence), rules, records)
+            }
+            None => Ok(blocked(ReviewCause::SourceUnreadable)),
+        },
+        ExtractionPlan::Review(reason) => Ok(blocked(reason.into())),
+    }
 }
 
 fn verify(
@@ -46,17 +57,18 @@ fn verify(
     confirmed: &ConfirmedStatement,
     missing_posting_dates: MissingPostingDates,
 ) -> Option<Result<VerifiedStatement, Vec<ExportBlocker>>> {
-    let contents = || group.sources.iter().map(|source| &source.content);
-    let statement = contents().find_map(|content| content.statement())?;
-    let evidence = contents().find_map(|content| content.evidence());
+    let statement = group
+        .sources
+        .iter()
+        .find_map(|source| source.content.statement())?;
     let is_paired = matches!(
         group.plan,
         ExtractionPlan::Csv {
             has_pdf_evidence: true
         }
     );
-    match evidence {
-        Some(evidence) => Some(VerifiedStatement::verify(
+    match group.pdf() {
+        Some((_, evidence)) => Some(VerifiedStatement::verify(
             statement,
             &confirmed.fill_gaps(evidence),
             missing_posting_dates,
@@ -67,6 +79,80 @@ fn verify(
             confirmed,
             missing_posting_dates,
         )),
+    }
+}
+
+fn assess_pdf(
+    pdf: &Fingerprint,
+    evidence: &StatementEvidence,
+    rules: &AssessmentRules<'_>,
+    records: &(impl StatementHistory + ProposalStore),
+) -> Result<Assessment, StoreProblem> {
+    if are_details_forgotten(evidence, records)? {
+        return Ok(blocked(ReviewCause::DetailsForgotten));
+    }
+    let Some(proposals) = proposals_of_every_page(pdf, &evidence.text.pages, records)? else {
+        return Ok(blocked(match rules.ai {
+            Some(_) => ReviewCause::AiReadingUnfinished,
+            None => ReviewCause::AiNeeded,
+        }));
+    };
+    let Some(currency) = evidence.currency.found() else {
+        return conclude(Err(unusable_values(evidence)), about_proposals, records);
+    };
+    let proposed = rules
+        .proposals
+        .read_proposals(evidence, *currency, &proposals);
+    let verified =
+        VerifiedStatement::verify_proposals(&proposed, evidence, rules.missing_posting_dates);
+    Ok(Assessment {
+        proposed: Some(proposed),
+        ..conclude(verified, about_proposals, records)?
+    })
+}
+
+fn are_details_forgotten(
+    evidence: &StatementEvidence,
+    history: &impl StatementHistory,
+) -> Result<bool, StoreProblem> {
+    let is_same = |account, period| {
+        evidence.account.found() == Some(account) && evidence.period.found() == Some(period)
+    };
+    Ok(history.statements()?.iter().any(|recorded| {
+        let key = &recorded.revision.key;
+        recorded.details.is_none() && is_same(&key.account, &key.period)
+    }))
+}
+
+fn unusable_values(evidence: &StatementEvidence) -> Vec<ExportBlocker> {
+    let is_currency_missing = matches!(evidence.currency, Evidence::NotFound);
+    unusable_facts(evidence)
+        .into_iter()
+        .map(ExportBlocker::Disagreement)
+        .chain(is_currency_missing.then_some(ExportBlocker::CurrencyNotStated))
+        .collect()
+}
+
+fn about_proposals(blocker: ExportBlocker) -> ReviewCause {
+    match blocker.into() {
+        ReviewCause::CsvRowUnread => ReviewCause::AiRowUnread,
+        ReviewCause::PdfEntryNotInCsv => ReviewCause::PdfEntryNotReadByAi,
+        cause => cause,
+    }
+}
+
+fn conclude(
+    verified: Result<VerifiedStatement, Vec<ExportBlocker>>,
+    cause_of: fn(ExportBlocker) -> ReviewCause,
+    history: &impl StatementHistory,
+) -> Result<Assessment, StoreProblem> {
+    match verified {
+        Ok(statement) => record(statement, history),
+        Err(blockers) => Ok(Assessment {
+            result: needs_review(blockers.iter().copied().map(cause_of)),
+            blockers,
+            proposed: None,
+        }),
     }
 }
 
@@ -85,6 +171,7 @@ fn record(
     Ok(Assessment {
         result,
         blockers: Vec::new(),
+        proposed: None,
     })
 }
 
@@ -92,9 +179,21 @@ fn blocked(cause: ReviewCause) -> Assessment {
     Assessment {
         result: needs_review([cause]),
         blockers: Vec::new(),
+        proposed: None,
     }
 }
 
-fn needs_review(causes: impl IntoIterator<Item = ReviewCause>) -> ItemResult {
+pub(crate) fn needs_review(causes: impl IntoIterator<Item = ReviewCause>) -> ItemResult {
     ItemResult::NeedsReview(causes.into_iter().collect::<BTreeSet<_>>())
+}
+
+impl StatementGroup {
+    pub(crate) fn pdf(&self) -> Option<(&Fingerprint, &StatementEvidence)> {
+        self.sources
+            .iter()
+            .find_map(|source| match &source.content {
+                SourceContent::Pdf(Ok(evidence)) => Some((&source.fingerprint, evidence)),
+                _ => None,
+            })
+    }
 }

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/domain", "crates/application", "crates/statement-text", "crates/csv-statements", "crates/pdf-statements", "crates/statement-files", "crates/ofx-export", "crates/workspace-store", "crates/local-processor", "crates/mcp-server", "crates/review-server", "crates/program", "tests"]
+members = ["crates/domain", "crates/application", "crates/statement-text", "crates/csv-statements", "crates/pdf-statements", "crates/statement-files", "crates/ofx-export", "crates/workspace-store", "crates/ai-reading", "crates/language-models", "crates/local-processor", "crates/mcp-server", "crates/review-server", "crates/program", "tests"]
 resolver = "3"
 
 [workspace.package]
@@ -17,6 +17,8 @@ syncengine-pdf-statements = { path = "crates/pdf-statements" }
 syncengine-statement-files = { path = "crates/statement-files" }
 syncengine-ofx-export = { path = "crates/ofx-export" }
 syncengine-workspace-store = { path = "crates/workspace-store" }
+syncengine-ai-reading = { path = "crates/ai-reading" }
+syncengine-language-models = { path = "crates/language-models" }
 syncengine-local-processor = { path = "crates/local-processor" }
 syncengine-mcp-server = { path = "crates/mcp-server" }
 syncengine-review-server = { path = "crates/review-server" }
@@ -50,6 +52,7 @@ toml = "1.2"
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["csrf", "set-header"] }
 tower-sessions = "0.15"
+ureq = { version = "3.6", default-features = false, features = ["json", "rustls"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

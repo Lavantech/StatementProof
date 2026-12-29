@@ -1,0 +1,148 @@
+use std::fs;
+
+use syncengine_application::{
+    Direction, ProposalStore, ProposedPages, ProposedTransaction, StoreProblem,
+};
+use syncengine_domain::Fingerprint;
+use syncengine_workspace_store::Retention::{Hybrid, Stateless};
+
+use crate::exports::export;
+use crate::state::{State, cafe, key, record, sources, statement};
+
+fn pdf(number: u8) -> Fingerprint {
+    Fingerprint::from_sha256([number; 32])
+}
+
+fn purchase() -> ProposedTransaction {
+    ProposedTransaction {
+        first_line: 4,
+        last_line: 5,
+        transaction_date: Some("Mar 4".to_owned()),
+        posting_date: Some("Mar 5".to_owned()),
+        description: "SYNTHETIC CAFÉ 'NORTH'".to_owned(),
+        amount: "$4.50".to_owned(),
+        direction: Direction::IncreasesDebt,
+    }
+}
+
+fn payment() -> ProposedTransaction {
+    ProposedTransaction {
+        first_line: 6,
+        last_line: 6,
+        transaction_date: None,
+        posting_date: None,
+        description: "SYNTHETIC PAYMENT".to_owned(),
+        amount: "$1.00".to_owned(),
+        direction: Direction::ReducesDebt,
+    }
+}
+
+#[test]
+fn proposals_come_back_as_they_were_kept_for_each_page() {
+    let state = State::new();
+    let mut store = state.open();
+    store
+        .record_proposals(&pdf(1), 3, &[purchase(), payment()])
+        .unwrap();
+    store.record_proposals(&pdf(1), 4, &[]).unwrap();
+    store.record_proposals(&pdf(2), 1, &[payment()]).unwrap();
+    drop(store);
+
+    let store = state.open();
+
+    assert_eq!(
+        store.proposals(&pdf(1)).unwrap(),
+        ProposedPages::from([(3, vec![purchase(), payment()]), (4, Vec::new())])
+    );
+    assert_eq!(
+        store.proposals(&pdf(2)).unwrap(),
+        ProposedPages::from([(1, vec![payment()])])
+    );
+    assert_eq!(store.proposals(&pdf(3)).unwrap(), ProposedPages::new());
+}
+
+#[test]
+fn a_page_is_only_kept_once() {
+    let state = State::new();
+    let mut store = state.open();
+    store.record_proposals(&pdf(1), 1, &[purchase()]).unwrap();
+
+    assert_eq!(
+        store.record_proposals(&pdf(1), 1, &[payment()]),
+        Err(StoreProblem::ChangedMeanwhile)
+    );
+
+    assert_eq!(
+        store.proposals(&pdf(1)).unwrap(),
+        ProposedPages::from([(1, vec![purchase()])])
+    );
+}
+
+#[test]
+fn discarding_removes_every_page_of_one_pdf() {
+    let state = State::new();
+    let mut store = state.open();
+    for page in [1, 2] {
+        store
+            .record_proposals(&pdf(1), page, &[purchase()])
+            .unwrap();
+    }
+    store.record_proposals(&pdf(2), 1, &[payment()]).unwrap();
+
+    store.discard_proposals(&pdf(1)).unwrap();
+
+    assert_eq!(store.proposals(&pdf(1)).unwrap(), ProposedPages::new());
+    assert_eq!(store.proposals(&pdf(2)).unwrap().len(), 1);
+    assert_eq!(state.count("ai_proposals"), 1);
+}
+
+#[test]
+fn an_unknown_direction_is_reported_as_damage() {
+    let state = State::new();
+    let mut store = state.open();
+    store.record_proposals(&pdf(1), 1, &[purchase()]).unwrap();
+    let raw = state.raw();
+    raw.pragma_update(None, "ignore_check_constraints", true)
+        .unwrap();
+    raw.execute("UPDATE ai_proposals SET direction = 'sideways'", [])
+        .unwrap();
+
+    assert_eq!(store.proposals(&pdf(1)), Err(StoreProblem::Damaged));
+}
+
+#[test]
+fn proposals_are_forgotten_with_the_details_of_their_statement() {
+    let state = State::new();
+    let mut store = state.open();
+    let of_the_statement = *sources(1).first().unwrap();
+    store
+        .record_proposals(&of_the_statement, 1, &[purchase()])
+        .unwrap();
+    store.record_proposals(&pdf(9), 1, &[payment()]).unwrap();
+    record(&mut store, &statement(key("1234", 3), vec![cafe()]));
+    let kept = |store: &dyn ProposalStore| {
+        [of_the_statement, pdf(9)].map(|pdf| store.proposals(&pdf).unwrap().len())
+    };
+    let right_after_export = Hybrid {
+        days_after_export: 0,
+    };
+    assert_eq!(kept(&state.open_with(right_after_export)), [1, 1]);
+
+    export(&mut store, 1, &[0]).unwrap();
+
+    assert_eq!(kept(&state.open_with(right_after_export)), [0, 1]);
+    let file = fs::read(state.file()).unwrap();
+    let amount = b"$4.50";
+    assert!(!file.windows(amount.len()).any(|part| part == amount));
+}
+
+#[test]
+fn nothing_is_written_without_storage() {
+    let state = State::new();
+    let mut store = state.open_with(Stateless);
+
+    store.record_proposals(&pdf(1), 1, &[purchase()]).unwrap();
+
+    assert_eq!(store.proposals(&pdf(1)).unwrap().len(), 1);
+    assert!(!state.file().exists());
+}

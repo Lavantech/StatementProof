@@ -4,9 +4,9 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use syncengine_application::{
-    ExportScope, ExportTools, ItemOutcome, Job, JobProgress, JobStore, MissingPostingDates,
-    StatementExport, StatementIntake, StatementReaders, export_statements, run_job, start_job,
-    take_in_statements,
+    AssessmentRules, ExportScope, ExportTools, ItemOutcome, Job, JobProgress, JobStore,
+    MissingPostingDates, StatementExport, StatementIntake, StatementReaders, export_statements,
+    run_job, start_job, take_in_statements,
 };
 use syncengine_csv_statements::CsvStatementReader;
 use syncengine_ofx_export::{OfxReader, OfxWriter};
@@ -73,7 +73,11 @@ impl Processor {
         run_job(
             &job.id,
             &self.take_in(),
-            MissingPostingDates::BlockExport,
+            &AssessmentRules {
+                missing_posting_dates: MissingPostingDates::BlockExport,
+                proposals: &PdfStatementReader,
+                ai: None,
+            },
             &mut self.store(),
             on_progress,
         )

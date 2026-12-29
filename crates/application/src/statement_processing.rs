@@ -1,9 +1,12 @@
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 
+use crate::ai_reading::read_missing_pages;
+use crate::assessment::needs_review;
 use crate::{
-    DecisionStore, ItemResult, Job, JobId, JobStore, MissingPostingDates, ReviewCause, SourceSet,
-    StatementGroup, StatementHistory, StatementIntake, StoreProblem, assess_group,
+    AiProblem, AssessmentRules, ConfirmedStatement, DecisionStore, ItemResult, Job, JobId,
+    JobStore, ProposalStore, ReviewCause, SourceSet, StatementGroup, StatementHistory,
+    StatementIntake, StoreProblem, assess_group,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,10 +33,10 @@ pub fn start_job(
     jobs.start_job(&items)
 }
 
-pub fn run_job<S: JobStore + StatementHistory + DecisionStore>(
+pub fn run_job<S: JobStore + StatementHistory + DecisionStore + ProposalStore>(
     id: &JobId,
     intake: &StatementIntake,
-    missing_posting_dates: MissingPostingDates,
+    rules: &AssessmentRules<'_>,
     store: &mut S,
     on_progress: &mut dyn FnMut(JobProgress) -> ControlFlow<()>,
 ) -> Result<ControlFlow<()>, JobProblem> {
@@ -43,6 +46,7 @@ pub fn run_job<S: JobStore + StatementHistory + DecisionStore>(
         .ok_or(JobProblem::UnknownJob)?;
     let decisions = store.decisions().map_err(JobProblem::Store)?;
     let total = job.items.len();
+    let mut outage = None;
     for (position, item) in job.items.iter().enumerate() {
         if item.outcome.is_some() {
             continue;
@@ -52,16 +56,11 @@ pub fn run_job<S: JobStore + StatementHistory + DecisionStore>(
             .iter()
             .find(|group| group.source_set() == item.sources);
         let result = match group {
-            Some(group) => assess_group(
-                group,
-                &decisions.statement_facts(&item.sources),
-                missing_posting_dates,
-                store,
-            )
-            .map(|assessment| assessment.result),
-            None => Ok(ItemResult::NeedsReview(BTreeSet::from([
-                ReviewCause::SourcesChanged,
-            ]))),
+            Some(group) => {
+                let confirmed = decisions.statement_facts(&item.sources);
+                process_group(group, &confirmed, rules, store, &mut outage)
+            }
+            None => Ok(needs_review([ReviewCause::SourcesChanged])),
         };
         result
             .and_then(|result| store.finish_item(id, position, &result))
@@ -85,6 +84,32 @@ impl Job {
             .groups
             .iter()
             .all(|group| sources.contains(&group.source_set()))
+    }
+}
+
+fn process_group(
+    group: &StatementGroup,
+    confirmed: &ConfirmedStatement,
+    rules: &AssessmentRules<'_>,
+    store: &mut (impl StatementHistory + ProposalStore),
+    outage: &mut Option<AiProblem>,
+) -> Result<ItemResult, StoreProblem> {
+    let result = assess_group(group, confirmed, rules, store)?.result;
+    let (Some(ai), Some((pdf, evidence))) = (rules.ai, group.pdf()) else {
+        return Ok(result);
+    };
+    if result != needs_review([ReviewCause::AiReadingUnfinished]) {
+        return Ok(result);
+    }
+    if let Some(problem) = *outage {
+        return Ok(needs_review([problem.into()]));
+    }
+    match read_missing_pages(pdf, &evidence.text.pages, ai, store)? {
+        Ok(()) => Ok(assess_group(group, confirmed, rules, store)?.result),
+        Err(problem) => {
+            *outage = (problem != AiProblem::AnswerUnusable).then_some(problem);
+            Ok(needs_review([problem.into()]))
+        }
     }
 }
 

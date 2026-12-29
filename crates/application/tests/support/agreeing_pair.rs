@@ -1,5 +1,6 @@
 use syncengine_application::{
-    Evidence, ParsedRow, ParsedStatement, PrintedDates, StatementEntry, StatementEvidence,
+    Evidence, ParsedRow, ParsedStatement, PrintedDates, PrintedText, StatementEntry,
+    StatementEvidence,
 };
 use syncengine_domain::{
     AmountOwed, Currency, Date, EntryDates, MaskedAccount, Money, SourceSign, StatementPeriod,
@@ -57,6 +58,7 @@ pub(crate) fn agreeing_pair(entries: &[Entry]) -> (ParsedStatement, StatementEvi
         balance_date: found(march(31)),
         currency: found(Currency::Cad),
         entries: printed.collect(),
+        text: PrintedText::default(),
     };
     (statement, evidence)
 }

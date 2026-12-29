@@ -31,6 +31,24 @@ fn every_cause_has_its_own_stable_code() {
 }
 
 #[test]
+fn only_an_unfinished_ai_reading_waits_for_ai() {
+    let waiting: Vec<&str> = ReviewCause::iter()
+        .filter(|cause| cause.waits_for_ai())
+        .map(ReviewCause::code)
+        .collect();
+
+    assert_eq!(
+        waiting,
+        [
+            "ai_reading_unfinished",
+            "ai_unavailable",
+            "ai_refused",
+            "ai_answer_unusable",
+        ]
+    );
+}
+
+#[test]
 fn every_reason_to_stop_keeps_its_meaning() {
     let causes: [ReviewCause; 13] = [
         ReviewReason::MissingSource.into(),

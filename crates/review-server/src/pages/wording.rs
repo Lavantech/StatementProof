@@ -48,7 +48,26 @@ pub(crate) fn explain(cause: ReviewCause) -> &'static str {
             "There is no PDF to check this CSV. \
             Add the PDF, or copy a few values from your statement."
         }
-        ReviewCause::AiNeeded => "There is no CSV. Only AI can read the transactions of a PDF.",
+        ReviewCause::AiNeeded => {
+            "There is no CSV, and only AI can read the transactions of a PDF. \
+            Choose an AI model in the configuration, or add the CSV."
+        }
+        ReviewCause::AiReadingUnfinished => "AI has not read every page of this PDF yet.",
+        ReviewCause::AiUnavailable => {
+            "The AI model could not be reached or was too busy. Pages it already read are kept."
+        }
+        ReviewCause::AiRefused => {
+            "The AI model refused to read this PDF. \
+            Check the model, the address and the key in the configuration."
+        }
+        ReviewCause::AiAnswerUnusable => {
+            "The AI model answered with something that is not printed on the page. \
+            Try again or choose another model."
+        }
+        ReviewCause::AiRowUnread => {
+            "The date or the amount of a transaction read by AI is not clear."
+        }
+        ReviewCause::PdfEntryNotReadByAi => "The PDF shows a transaction that AI left out.",
         ReviewCause::AccountNotFound => "The PDF does not show the account number.",
         ReviewCause::AccountConflicting => "The PDF shows several account numbers.",
         ReviewCause::PeriodNotFound => "The PDF does not show the statement period.",

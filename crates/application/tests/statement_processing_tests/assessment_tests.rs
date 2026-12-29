@@ -1,11 +1,11 @@
 use std::collections::BTreeSet;
 
 use syncengine_application::ExportBlocker::Disagreement;
-use syncengine_application::MissingPostingDates::{BlockExport, UseTransactionDates};
+use syncengine_application::MissingPostingDates::UseTransactionDates;
 use syncengine_application::{
-    Assessment, Candidate, ConfirmedStatement, Evidence, ExportBlocker, Finding, ItemResult,
-    ReviewCause, SourceContent, StatementContents, StatementFact, StatementGroup, StoreProblem,
-    assess_group,
+    Assessment, AssessmentRules, Candidate, ConfirmedStatement, Evidence, ExportBlocker, Finding,
+    ItemResult, ReviewCause, SourceContent, StatementContents, StatementFact, StatementGroup,
+    StoreProblem, assess_group,
 };
 use syncengine_domain::{
     AmountOwed, Currency, Date, EntryDates, ExtractionPlan, ReviewReason, SourceFormat,
@@ -15,9 +15,10 @@ use syncengine_domain::{
 use crate::agreeing_pair::{Entry, agreeing_pair, march};
 use crate::groups::{CLOSING_CENTS, OPENING_CENTS, PAIR, confirmed, csv_alone, key, pair, source};
 use crate::in_memory_store::InMemoryStore;
+use crate::scripted_ai::{WITHOUT_AI, printed_pages};
 
 fn assess(group: &StatementGroup, confirmed: &ConfirmedStatement) -> Assessment {
-    assess_group(group, confirmed, BlockExport, &InMemoryStore::default()).unwrap()
+    assess_group(group, confirmed, &WITHOUT_AI, &InMemoryStore::default()).unwrap()
 }
 
 fn accepted(group: &StatementGroup, confirmed: &ConfirmedStatement) -> StatementContents {
@@ -31,6 +32,7 @@ fn refused(blockers: Vec<ExportBlocker>, causes: &[ReviewCause]) -> Assessment {
     Assessment {
         result: ItemResult::NeedsReview(causes.iter().copied().collect()),
         blockers,
+        proposed: None,
     }
 }
 
@@ -193,7 +195,9 @@ fn a_pdf_alone_waits_for_ai_whatever_the_owner_confirmed() {
     ] {
         let group = StatementGroup {
             plan,
-            ..pair([1, 2], "CAFE", |_| {})
+            ..pair([1, 2], "CAFE", |evidence| {
+                evidence.text = printed_pages(&["5 CAFE 450"]);
+            })
         };
 
         assert_eq!(assess(&group, &confirmed()), refused(Vec::new(), &[cause]));
@@ -235,7 +239,10 @@ fn rows_without_a_posting_date_count_by_the_day_they_were_made() {
     let assessment = assess_group(
         &group,
         &confirmed(),
-        UseTransactionDates,
+        &AssessmentRules {
+            missing_posting_dates: UseTransactionDates,
+            ..WITHOUT_AI
+        },
         &InMemoryStore::default(),
     );
 
@@ -258,7 +265,7 @@ fn a_history_that_cannot_be_read_stops_the_assessment() {
     };
 
     assert_eq!(
-        assess_group(&csv_alone(1), &confirmed(), BlockExport, &store),
+        assess_group(&csv_alone(1), &confirmed(), &WITHOUT_AI, &store),
         Err(StoreProblem::Unavailable)
     );
 }

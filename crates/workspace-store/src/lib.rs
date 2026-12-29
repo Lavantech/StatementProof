@@ -1,3 +1,4 @@
+mod ai_records;
 mod category_records;
 mod decision_records;
 mod job_records;

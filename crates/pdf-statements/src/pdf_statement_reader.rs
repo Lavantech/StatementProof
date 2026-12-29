@@ -1,5 +1,6 @@
 use syncengine_application::{
-    DateOrder, Evidence, EvidenceProblem, EvidenceReader, FormatDetector, StatementEvidence,
+    DateOrder, Evidence, EvidenceProblem, EvidenceReader, FormatDetector, PrintedText,
+    StatementEvidence,
 };
 use syncengine_domain::{AmountOwed, Currency, Date, SourceFormat, StatementPeriod};
 
@@ -11,6 +12,7 @@ use crate::labels::{Reading, settle};
 use crate::layout::Page;
 use crate::page_text::read_pages;
 use crate::period::find_period;
+use crate::proposals::pages_with_amounts;
 
 const HEADER: &[u8] = b"%PDF-";
 const BYTES_SEARCHED_FOR_THE_HEADER: usize = 1024;
@@ -62,6 +64,10 @@ impl EvidenceReader for PdfStatementReader {
                 currencies_of_amounts(&pages),
             ]),
             entries: find_entries(&pages, period.evidence.found().copied(), &period.orders),
+            text: PrintedText {
+                pages: pages_with_amounts(&pages),
+                date_orders: period.orders,
+            },
             period: period.evidence,
         })
     }

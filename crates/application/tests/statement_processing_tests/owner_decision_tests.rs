@@ -7,13 +7,14 @@ use syncengine_application::DecisionProblem::{
 use syncengine_application::MissingFact::{Columns, Currency as CsvCurrency, DateOrder as Order};
 use syncengine_application::{
     ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionProblem, ItemResult, MissingFact,
-    MissingPostingDates, OwnerDecision, OwnerDecisions, ReviewCause, SourceContent, SourceSet,
-    StatementGroup, StatementProblem, StoreProblem, TooManyFiles, decide, review_statements,
+    OwnerDecision, OwnerDecisions, ReviewCause, SourceContent, SourceSet, StatementGroup,
+    StatementProblem, StoreProblem, TooManyFiles, decide, review_statements,
 };
 use syncengine_domain::{AmountOwed, Currency, ExtractionPlan, Fingerprint, ReviewReason};
 
 use crate::groups::{CLOSING_CENTS, confirmed, csv_alone, intake, pair, source};
 use crate::in_memory_store::InMemoryStore;
+use crate::scripted_ai::WITHOUT_AI;
 
 fn decision(group: &StatementGroup) -> OwnerDecision {
     OwnerDecisions::default().next(&group.source_set())
@@ -57,12 +58,7 @@ fn save(
     groups: Vec<StatementGroup>,
     store: &mut InMemoryStore,
 ) -> Result<(), DecisionProblem> {
-    decide(
-        decision,
-        |_| Ok(intake(groups)),
-        MissingPostingDates::BlockExport,
-        store,
-    )
+    decide(decision, |_| Ok(intake(groups)), &WITHOUT_AI, store)
 }
 
 fn refuse(decision: &OwnerDecision, groups: Vec<StatementGroup>) -> DecisionProblem {
@@ -184,7 +180,7 @@ fn the_csv_is_read_again_with_the_new_answer() {
             seen.replace(facts.clone());
             Ok(intake(vec![csv_alone(1)]))
         },
-        MissingPostingDates::BlockExport,
+        &WITHOUT_AI,
         &mut store,
     );
 
@@ -256,7 +252,7 @@ fn too_many_files_keep_nothing() {
     let refusal = decide(
         &about_the_statement(&csv_alone(1)),
         |_| Err(TooManyFiles),
-        MissingPostingDates::BlockExport,
+        &WITHOUT_AI,
         &mut store,
     );
 
@@ -293,7 +289,7 @@ fn a_review_shows_each_statement_with_what_was_decided() {
 
     let items = review_statements(
         intake(vec![csv_alone(1), csv_alone(2)]),
-        MissingPostingDates::BlockExport,
+        &WITHOUT_AI,
         &store,
     )
     .unwrap();

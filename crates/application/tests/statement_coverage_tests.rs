@@ -2,8 +2,8 @@ use syncengine_application::Finding::{
     BalanceChangeDiffers, CurrencyDiffers, EntryNotInRows, NotFound, RowNotOnStatement, UnreadRow,
 };
 use syncengine_application::{
-    Evidence, ParsedRow, ParsedStatement, PrintedDates, Reconciliation, RowProblem, StatementEntry,
-    StatementEvidence, StatementFact, reconcile,
+    Evidence, ParsedRow, ParsedStatement, PrintedDates, PrintedText, Reconciliation, RowProblem,
+    StatementEntry, StatementEvidence, StatementFact, reconcile,
 };
 use syncengine_domain::{
     AmountOwed, Currency, Date, EntryDates, MaskedAccount, Money, SourceSign, StatementPeriod,
@@ -65,6 +65,7 @@ fn march_pdf(purchases: &[(Date, i64)]) -> StatementEvidence {
         balance_date: found(date(3, 31)),
         currency: Evidence::NotFound,
         entries: entries.collect(),
+        text: PrintedText::default(),
     }
 }
 

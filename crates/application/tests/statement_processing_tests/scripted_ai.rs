@@ -1,0 +1,113 @@
+use std::cell::RefCell;
+use std::collections::VecDeque;
+
+use syncengine_application::{
+    AiProblem, AssessmentRules, Direction, MissingPostingDates, ParsedRow, ParsedStatement,
+    PrintedPage, PrintedText, ProposalReader, ProposedTransaction, RowProblem, StatementEvidence,
+    TransactionProposer,
+};
+use syncengine_domain::{Currency, EntryDates, Money, SourceSign, Transaction};
+
+use crate::agreeing_pair::march;
+
+pub(crate) type Answer = Result<Vec<ProposedTransaction>, AiProblem>;
+
+pub(crate) const WITHOUT_AI: AssessmentRules<'static> = AssessmentRules {
+    missing_posting_dates: MissingPostingDates::BlockExport,
+    proposals: &CentsReader,
+    ai: None,
+};
+
+pub(crate) struct CentsReader;
+
+pub(crate) struct ScriptedAi {
+    answers: RefCell<VecDeque<Answer>>,
+    asked: RefCell<Vec<usize>>,
+}
+
+impl ScriptedAi {
+    pub(crate) fn answering(answers: impl IntoIterator<Item = Answer>) -> Self {
+        Self {
+            answers: RefCell::new(answers.into_iter().collect()),
+            asked: RefCell::default(),
+        }
+    }
+
+    pub(crate) fn asked(&self) -> Vec<usize> {
+        self.asked.borrow().clone()
+    }
+
+    pub(crate) fn rules(&self) -> AssessmentRules<'_> {
+        AssessmentRules {
+            ai: Some(self),
+            ..WITHOUT_AI
+        }
+    }
+}
+
+impl TransactionProposer for ScriptedAi {
+    fn propose(&self, page: &PrintedPage) -> Answer {
+        self.asked.borrow_mut().push(page.number);
+        self.answers.borrow_mut().pop_front().unwrap()
+    }
+}
+
+impl ProposalReader for CentsReader {
+    fn read_proposals(
+        &self,
+        _: &StatementEvidence,
+        currency: Currency,
+        proposals: &[ProposedTransaction],
+    ) -> ParsedStatement {
+        let rows = (1..).zip(proposals).map(|(line, proposal)| ParsedRow {
+            line,
+            outcome: read_cents(proposal, currency),
+        });
+        ParsedStatement {
+            header_line: None,
+            unused_columns: Vec::new(),
+            rows: rows.collect(),
+        }
+    }
+}
+
+pub(crate) fn printed_pages(pages: &[&str]) -> PrintedText {
+    let pages = (1..).zip(pages).map(|(number, text)| PrintedPage {
+        number,
+        lines: text.lines().map(str::to_owned).collect(),
+    });
+    PrintedText {
+        pages: pages.collect(),
+        date_orders: Vec::new(),
+    }
+}
+
+pub(crate) fn proposed(line: usize, printed: [&str; 3]) -> ProposedTransaction {
+    let [day, description, amount] = printed;
+    ProposedTransaction {
+        first_line: line,
+        last_line: line,
+        transaction_date: None,
+        posting_date: Some(day.to_owned()),
+        description: description.to_owned(),
+        amount: amount.to_owned(),
+        direction: Direction::IncreasesDebt,
+    }
+}
+
+fn read_cents(
+    proposal: &ProposedTransaction,
+    currency: Currency,
+) -> Result<Transaction, RowProblem> {
+    let day = proposal.posting_date.as_ref().unwrap().parse().unwrap();
+    let cents = proposal.amount.parse();
+    Ok(Transaction::new(
+        None,
+        EntryDates::Posted(march(day)),
+        proposal.description.clone(),
+        None,
+        Money::from_cents(cents.map_err(|_| RowProblem::InvalidAmount)?, currency),
+        SourceSign::PurchasesPositive,
+    )
+    .unwrap())
+}

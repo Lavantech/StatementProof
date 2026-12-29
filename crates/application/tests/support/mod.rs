@@ -1,5 +1,6 @@
 use syncengine_application::{
-    Evidence, ParsedRow, ParsedStatement, PrintedDates, StatementEntry, StatementEvidence,
+    Evidence, ParsedRow, ParsedStatement, PrintedDates, PrintedText, StatementEntry,
+    StatementEvidence,
 };
 use syncengine_domain::{
     Currency, Date, EntryDates, Money, SourceSign, StatementPeriod, Transaction,
@@ -58,5 +59,6 @@ pub(crate) fn pdf_between(first: i8, last: i8, purchases: &[Purchase]) -> Statem
         balance_date: Evidence::NotFound,
         currency: Evidence::NotFound,
         entries: entries.collect(),
+        text: PrintedText::default(),
     }
 }

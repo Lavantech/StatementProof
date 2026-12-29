@@ -38,7 +38,7 @@ The application port `StatementSource` lists the statement files of one workspac
 - **A smaller overlap** goes to review when neither file has a better match. So does a PDF without clear dates or without readable entries that may cover the same dates. One purchase that two cards happen to share does not disturb two clear pairs.
 - **A CSV without a match** is planned alone, without PDF evidence.
 - **A PDF without a match** is planned as PDF only, unless a file in the workspace could not be read. That file may be its CSV, so the PDF goes to review as `PossibleCsvNotRead`.
-- **A CSV that needs a confirmed fact, and a PDF the reader refused,** go to review as `UnreadableSource`. A scanned PDF is one of these until the AI stage handles it.
+- **A CSV that needs a confirmed fact, and a PDF the reader refused,** go to review as `UnreadableSource`. A scanned PDF is one of these.
 
 A CSV that covers half of a PDF or less goes to review.
 
@@ -95,7 +95,7 @@ The application port `EvidenceReader::read_evidence` takes the bytes of a PDF an
 | `Conflicting` | The PDF states different values. Each one is listed with its page, and no value is chosen. |
 | `Confirmed` | The PDF leaves a gap, and the owner filled it on the review page. The reader never returns this. |
 
-`PdfStatementReader` knows no bank by name. It places words by their position on the page and works from common labels. It uses no AI.
+`PdfStatementReader` knows no bank by name. It places words by their position on the page and works from common labels. It uses no AI. It also returns the text of every page that shows an amount, for [a PDF without a CSV](#a-pdf-without-a-csv).
 
 - **Balances** follow a label such as `Previous balance` or `New balance`, beside it or below it. A balance in the customer's favour is negative. An amount without cents is not read.
 - **The period** follows a label such as `Statement period`, or stands alone as a range of two dates. A numeric period that reads as two different ranges is conflicting.
@@ -162,6 +162,26 @@ A CSV without a PDF goes through `VerifiedStatement::verify_without_pdf` once th
 
 A `Category` is a name from the owner's list. It belongs to one revision of one transaction, so a corrected transaction is Unknown again. `Unknown` is the absence of a category and cannot be used as a name.
 
+### A PDF without a CSV
+
+A PDF alone has no trusted rows, so its transactions are proposals until they pass every check. Three application ports divide the work.
+
+| Port | Task |
+| --- | --- |
+| `TransactionProposer` | Takes one `PrintedPage` and returns `ProposedTransaction`s, or an `AiProblem`. `PageReader` implements it with any `LanguageModel`. |
+| `ProposalStore` | Keeps the proposals of each page, so no page is read twice. |
+| `ProposalReader` | Turns proposals into rows. `PdfStatementReader` implements it with the same code that reads dates and amounts elsewhere on the PDF. |
+
+A `ProposedTransaction` holds text as printed, the lines it is printed on, and whether it increases or reduces the debt. It holds no number and no parsed date.
+
+- **A page is accepted** when every text is printed on the named lines and no printed amount is used twice. After two unusable answers the statement goes to review.
+- **Amounts** take their value from the print and their meaning from the direction. A printed minus or `CR` on something that increases the debt makes the row unreadable.
+- **Dates** without a year take it from the period. When the order of day and month is not certain, the order that makes more rows readable is used. If both read the same number of rows, the rows whose dates differ are unreadable.
+- **`VerifiedStatement::verify_proposals`** then needs the same facts and balances as a CSV with a PDF. Every row counts. An entry that `PdfStatementReader` found and no row matches is a finding.
+- **The bank's transaction IDs** are not taken from a PDF, so these transactions have none.
+
+`run_job` asks the proposer only about pages without kept proposals. After an outage or a refusal it asks no more in that job, and the other PDFs without a CSV get the same cause. `discard_wrong_reading` forgets the kept proposals of a statement that needs review, so that the next job reads it again.
+
 ### Remembering statements
 
 A statement is identified by its account digits, currency and period. `compare_with_history` decides what a verified statement means next to the recorded ones.
@@ -194,7 +214,13 @@ The application ports `StatementHistory` and `JobStore` describe the storage, an
 | `csv_possibly_not_read` | Another file could not be read, and it may be the CSV of this PDF. |
 | `sources_changed` | The files changed after the job started. The next job reads them again. |
 | `pdf_missing` | A CSV has no PDF to check it, and the owner has not copied the values yet. |
-| `ai_needed` | A PDF has no CSV. Only AI can read its transactions. |
+| `ai_needed` | A PDF has no CSV. Only AI can read its transactions, and the workspace has not chosen a model. |
+| `ai_reading_unfinished` | AI has not read every page of the PDF yet. |
+| `ai_unavailable` | The model could not be reached, was too busy or took too long. Pages it already read are kept. |
+| `ai_refused` | The model or its service refused the question, for example because of a wrong key or an unknown model name. |
+| `ai_answer_unusable` | The model answered twice with something that is not printed on the page, or that is not in the required form. |
+| `ai_row_unread` | The date or the amount of a transaction read by AI is not clear, or its sign contradicts what AI says it is. |
+| `pdf_entry_not_read_by_ai` | SyncEngine sees a transaction on the PDF that AI left out. |
 | `account_not_found`, `period_not_found`, `opening_balance_not_found`, `closing_balance_not_found`, `balance_date_not_found`, `currency_not_found` | The PDF does not state this in a form SyncEngine recognizes. |
 | `account_conflicting`, `period_conflicting`, `opening_balance_conflicting`, `closing_balance_conflicting`, `balance_date_conflicting`, `currency_conflicting` | The PDF states this more than once, with different values. |
 | `balance_date_outside_period` | The balance date is not in the statement period. |
@@ -248,7 +274,7 @@ The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `
 
 | Port | Input and guarantee |
 | --- | --- |
-| DocumentReader, AiProvider | XLSX inputs or permitted document chunks yield candidates with provenance. Unsupported or failed reads cannot yield verified records. |
+| DocumentReader | XLSX inputs yield candidates with provenance. Unsupported or failed reads cannot yield verified records. |
 | TransactionNormalizer, VerificationRule | Source fields yield exact normalized values and per-field checks. Preserve unknowns and contradictions. |
 | IdentityResolver, CategoryProvider | Evidence yields identities or review items. Optional categories use an approved vocabulary and may remain Unknown. |
 

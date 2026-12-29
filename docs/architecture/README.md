@@ -25,20 +25,25 @@ tests/ (contract tests across crates)
     │     └── depends on application and domain
     ├── syncengine-workspace-store (WorkspaceStore, Retention)
     │     └── depends on application and domain
+    ├── syncengine-language-models (OllamaModel, OpenAiModel, AnthropicModel, ApiKey)
+    │     └── depends on ai-reading and application
+    ├── syncengine-ai-reading (LanguageModel, Question, PageReader, Disclosure)
+    │     └── depends on application and domain
     ├── syncengine-statement-text (parse_cents, parse_date, establish_date_order)
     │     └── depends on application and domain
     ├── syncengine-application (StatementSource, FormatDetector, StatementParser,
     │   EvidenceReader, ExportWriter, ExportReader, Outbox, StatementHistory,
-    │   JobStore, DecisionStore, CategoryStore, take_in_statements, match_statements, plan_extraction, reconcile,
+    │   JobStore, DecisionStore, CategoryStore, TransactionProposer, ProposalReader,
+    │   ProposalStore, take_in_statements, match_statements, plan_extraction, reconcile,
     │   VerifiedStatement, compare_with_history, assess_group, start_job, run_job,
-    │   review_statements, decide, export_statements)
+    │   review_statements, discard_wrong_reading, decide, export_statements)
     │     └── depends on domain
     └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason, Money,
         Currency, Date, EntryDates, Transaction, StatementPeriod, MaskedAccount,
         AmountOwed, Fingerprint, Category)
 ```
 
-Production behavior today is an MCP server over standard input and output, a local review page behind a password, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, checked decisions of the owner, and the export of recorded statements as OFX. The readers and the OFX writer work on bytes. `syncengine-statement-files` opens and writes files, and `syncengine-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is an MCP server over standard input and output, a local review page behind a password, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, checked decisions of the owner, PDFs read by an AI model the owner chose, and the export of recorded statements as OFX. `syncengine-language-models` is the only crate that opens a connection to another service. The readers and the OFX writer work on bytes. `syncengine-statement-files` opens and writes files, and `syncengine-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 
@@ -50,7 +55,8 @@ flowchart TD
   Review[Authenticated review] --> App
   App --> Domain[Domain rules and evidence]
   Readers[Bank readers] --> Ports[Application ports]
-  Providers[Document AI providers] --> Ports
+  Providers[AI models] --> Reading[Page reading and hidden words]
+  Reading --> Ports
   Storage[SQLite and local files] --> Ports
   Writer[OFX writer and validator] --> Ports
   App --> Ports
@@ -78,7 +84,7 @@ One owner can keep separate personal and business workspaces. Each has its own d
 
 Old details are forgotten when the store is opened. Switching from Persistent to Hybrid forgets right away what is already old enough, and that cannot be undone. Switching back keeps new details from then on.
 
-A job lists its statements when it starts and processes them in that order. Each result is saved in the same database transaction as the mark that the statement is finished, so an interruption leaves both or neither. The job continues at its first unfinished statement and skips none. A statement whose files changed in the meantime goes to review as `sources_changed`, and the next job picks up the new files. A provider outage pauses affected work. Resume at page or chunk boundaries with context and verify the whole statement. Never switch to cloud processing without explicit policy.
+A job lists its statements when it starts and processes them in that order. Each result is saved in the same database transaction as the mark that the statement is finished, so an interruption leaves both or neither. The job continues at its first unfinished statement and skips none. A statement whose files changed in the meantime goes to review as `sources_changed`, and the next job picks up the new files. When an AI model cannot be reached, its PDFs wait and the other statements continue. The next job starts at the first page that was not read. SyncEngine never switches to another model by itself.
 
 A job runs on a background thread, and the assistant asks for its status. When the assistant disconnects, the program stops and the job is interrupted. The next `process_statements` continues it. In a stateless workspace the job is lost, and its statements are processed again.
 
@@ -106,7 +112,7 @@ Stages are listed in planned order.
 Some limits follow from this order.
 
 - Export needs account identity, a statement period and a verified balance. A CSV statement rarely has all of these, so they come from the paired PDF. For a CSV alone, the owner copies them from the statement on the review page.
-- PDF-only statements cannot be processed until the AI stage.
+- A PDF without a CSV needs an [AI model](../ai/README.md) that the owner chose.
 - A transaction that differs between a CSV and its PDF stays blocked. The owner downloads the files again.
 
 Performance targets for later measurement on two cores and 4 GB RAM include under 100 MB idle memory, under 1% idle CPU, startup under five seconds and 100,000 CSV rows in under ten seconds with peak memory below 512 MB. Measure external inference separately. Test installation on a clean host against a ten-minute target.
