@@ -8,8 +8,8 @@ publish.workspace = true
 [dependencies]
 syncengine-domain.workspace = true
 syncengine-application.workspace = true
+syncengine-statement-text.workspace = true
 csv.workspace = true
-rust_decimal.workspace = true
 
 [lints]
 workspace = true

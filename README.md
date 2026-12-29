@@ -2,11 +2,11 @@
 
 A self-hosted statement processor for people who want to import verified transactions into their financial software.
 
-**Current stage: CSV statements.** The workspace reads CSV statements from any bank whose columns it can identify and turns them into transactions. It asks the owner for what a file leaves unclear. It also selects an extraction route for an already identified group of documents. It cannot open files itself, read PDFs, run an MCP server, call an AI provider or produce financial exports yet. Use synthetic inputs only.
+**Current stage: PDF evidence.** The workspace reads CSV statements from any bank whose columns it can identify and turns them into transactions. It asks the owner for what a file leaves unclear. It reads balances, the statement period and the masked account number from the paired PDF without AI, then lists every point where the CSV and the PDF disagree. It cannot open files itself, read transactions from a PDF alone, run an MCP server, call an AI provider or produce financial exports yet. Use synthetic inputs only.
 
 ## Develop on macOS or Linux
 
-Use a POSIX shell and the pinned Rust version. The external Rust libraries so far are [jiff](https://crates.io/crates/jiff) for dates, [csv](https://crates.io/crates/csv) for CSV fields and [rust_decimal](https://crates.io/crates/rust_decimal) for exact decimal amounts.
+Use a POSIX shell and the pinned Rust version. The external Rust libraries so far are [jiff](https://crates.io/crates/jiff) for dates, [csv](https://crates.io/crates/csv) for CSV fields, [rust_decimal](https://crates.io/crates/rust_decimal) for exact decimal amounts and [pdf_oxide](https://crates.io/crates/pdf_oxide) for the text of a PDF. The tests build their PDFs with [pdf-writer](https://crates.io/crates/pdf-writer).
 
 1. Install the native build tools. On macOS run `xcode-select --install`. On Ubuntu or Debian install `build-essential`.
 2. Install [rustup](https://rustup.rs/). `rust-toolchain.toml` pins the Rust version, rustfmt and Clippy for local development and CI. To upgrade Rust, change the version there.
@@ -22,11 +22,14 @@ The script checks formatting, runs Clippy, builds the workspace, runs every test
 
 | Path | Responsibility |
 | --- | --- |
-| [Domain](crates/domain/src/lib.rs) | Money, currencies, dates, transactions, source formats, routing outcomes and review reasons |
-| [Application](crates/application/src/lib.rs) | Format detection and statement parsing contracts, and source selection |
+| [Domain](crates/domain/src/lib.rs) | Money, currencies, dates, transactions, statement periods, masked accounts, source formats, routing outcomes and review reasons |
+| [Application](crates/application/src/lib.rs) | Format detection, statement parsing and PDF evidence contracts, source selection and reconciliation |
 | [CSV statements](crates/csv-statements/src/lib.rs) | Detecting and reading CSV statements from any bank |
+| [PDF statements](crates/pdf-statements/src/lib.rs) | Reading evidence from the PDF statement of any bank |
+| [Statement text](crates/statement-text/src/lib.rs) | Amounts and dates as statements write them, shared by both readers |
 | [Source selection contract tests](tests/source_selection_contract.rs) | Synthetic adapter and public API checks |
 | [CSV statement contract tests](tests/csv_statement_contract.rs) | Detection, routing and reading together |
+| [PDF evidence contract tests](tests/pdf_evidence_contract.rs) | A CSV checked against its paired PDF |
 | [Architecture](docs/architecture/README.md) | Component boundaries, processing flow and roadmap |
 | [Domain and contracts](docs/domain/README.md) | Vocabulary, verification rules and evolution of interfaces |
 | [Decision register](docs/decisions/README.md) | Approved architecture decisions and tradeoffs |

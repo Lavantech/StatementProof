@@ -4,10 +4,9 @@ use syncengine_application::{
     StatementParser, StatementProblem,
 };
 use syncengine_domain::{Currency, EntryDates, Money, SourceFormat, SourceSign, Transaction};
+use syncengine_statement_text::{establish_date_order, parse_cents, parse_date};
 
-use crate::amount::parse_cents;
 use crate::columns::{AmountColumns, Columns, CurrencySource, DateColumns};
-use crate::date_order::{establish_date_order, parse_date};
 use crate::source_sign::{establish_source_sign, sign_contradicts_type};
 
 const DELIMITERS: [u8; 3] = *b",;\t";

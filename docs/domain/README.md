@@ -4,7 +4,7 @@
 
 A **source** is one document. A **statement** groups evidence for an account and period. A **format** is the result of a trusted content detector. A routing plan only selects the next extraction step.
 
-The application port `FormatDetector::detect` takes bytes and returns a `SourceFormat`. It must return `Unknown` for a layout it does not recognize, and it must not do I/O or call a model. `CsvStatementReader` implements it. `SourceFormat` names `Csv`, `Xlsx`, `Pdf` and `Unknown`. Naming a format does not mean a reader exists for it. Only CSV has one, so any group containing an XLSX file goes to review. The caller of `plan_extraction` is responsible for account and period association and exact file deduplication. The function is pure and independent of discovery order.
+The application port `FormatDetector::detect` takes bytes and returns a `SourceFormat`. It must return `Unknown` for a layout it does not recognize, and it must not do I/O or call a model. `CsvStatementReader` and `PdfStatementReader` implement it. `SourceFormat` names `Csv`, `Xlsx`, `Pdf` and `Unknown`. Naming a format does not mean a reader exists for it. XLSX has none, so any group containing an XLSX file goes to review. The caller of `plan_extraction` is responsible for account and period association and exact file deduplication. The function is pure and independent of discovery order.
 
 | Sources after association | Plan |
 | --- | --- |
@@ -25,11 +25,14 @@ If an expected CSV changes layout, report the unknown format. Do not silently se
 | `Currency` | CAD, USD or AUD, which all have 100 cents to the unit. Any other code is an error. |
 | `Date` | A real calendar date without a time or time zone, from the `jiff` library. An impossible date is an error. |
 | `EntryDates` | A posting date, a transaction date or both. An entry without any date cannot be created. |
+| `StatementPeriod` | A first and a last day, never in the wrong order. |
+| `MaskedAccount` | The last four digits of an account number. The rest is dropped as soon as it is read. |
+| `AmountOwed` | A statement balance in whole cents. Positive means the customer owes the bank. |
 | `Transaction` | The bank's own transaction ID when there is one, the entry's dates, the source description, the bank's own type text when there is one, the source amount and the customer-perspective amount. |
 
 The reader establishes whether purchases are positive or negative in the source. `Transaction` keeps the source amount and derives the customer amount from it, where purchases are negative and payments and refunds are positive. A missing date stays missing and is never filled from the other one. A missing transaction ID stays missing too, and SyncEngine never makes one up. Transactions cannot be compared with `==`, because two genuine purchases can match in every field.
 
-A `Transaction` is not verified. Debug output for `Money` and `Transaction` hides amounts, dates, descriptions and IDs, and error messages never contain them. Exchange rates, evidence and account identity are not modeled yet.
+A `Transaction` is not verified. Debug output for these types and for PDF evidence hides amounts, dates, descriptions, account digits and IDs, and error messages never contain them. Exchange rates are not modeled yet.
 
 ### Reading a statement
 
@@ -55,6 +58,45 @@ A `ParsedRow` holds the line number and either a `Transaction` or a `RowProblem`
 - **The currency** comes from a currency column or the amount's column name. Otherwise the owner confirms it.
 - **Each line is one row**, read on its own, so a damaged row cannot hide the next one. Repeated identical rows are all kept.
 - **A type that contradicts the sign** is a problem for that row, even after the owner confirms the sign. Here `Payment` counts as money in.
+
+### Reading evidence from a PDF
+
+The application port `EvidenceReader::read_evidence` takes the bytes of a PDF and returns `StatementEvidence` or an `EvidenceProblem`, which says why the file was refused. Each fact is one of these.
+
+| Evidence | Meaning |
+| --- | --- |
+| `Found` | One value, with the page it came from. |
+| `NotFound` | The PDF does not state it in a form the reader understands. |
+| `Conflicting` | The PDF states different values. The pages are listed and no value is chosen. |
+
+`PdfStatementReader` knows no bank by name. It places words by their position on the page and works from common labels. It uses no AI.
+
+- **Balances** follow a label such as `Previous balance` or `New balance`, beside it or below it. A balance in the customer's favour is negative. An amount without cents is not read.
+- **The period** follows a label such as `Statement period`, or stands alone as a range of two dates. A numeric period that reads as two different ranges is conflicting.
+- **The balance date** is the date printed with the closing balance, and otherwise the last day of the period.
+- **The account** follows an account label. Without one, a card label or a masked number is used. A long number without a label or a mask is ignored.
+- **The currency** comes from a balance or the heading of the amount column. A PDF often leaves it out, which is not a problem.
+- **Entries** are lines that start with one or two dates and end with an amount. A date without a year takes it from the period.
+- **Only credit card statements are read.** The PDF must mention a minimum payment, a credit limit or available credit.
+
+[Security](../../SECURITY.md#reading-a-pdf) lists the limits on size and work.
+
+### Comparing a CSV with its PDF
+
+`reconcile` takes a `ParsedStatement` and the `StatementEvidence` of its PDF, and returns a list of `Finding`s. An empty list means everything agrees. It changes nothing in either source and never picks a side.
+
+| Finding | Meaning |
+| --- | --- |
+| `NotFound`, `Conflicting` | A fact that export needs is missing from the PDF or contradicts itself. A missing currency is allowed. |
+| `UnreadRow` | A CSV row could not be read, so the statement is incomplete. |
+| `RowNotOnStatement`, `EntryNotInRows` | A row and an entry have no partner with the same amount and dates. This also covers different counts. |
+| `RowOutsidePeriod`, `BalanceDateOutsidePeriod` | A posting date or the balance date falls outside the period. |
+| `CurrencyDiffers` | A row uses another currency than the PDF, or than the first row when the PDF names none. |
+| `BalanceChangeDiffers` | The opening balance plus every row does not give the closing balance. |
+
+Banks print charges as positive or negative amounts, and a single date may be the transaction date or the posting date. The comparison tries each reading for the whole statement and keeps the one with the fewest differences. When a PDF prints no negative amount at all, amounts are compared without their sign and the balance check settles the direction. Descriptions are not compared, because banks shorten them differently.
+
+An empty list still does not approve an export. It only means the two documents agree.
 
 ## Planned financial vocabulary
 

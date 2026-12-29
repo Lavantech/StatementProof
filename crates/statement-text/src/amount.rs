@@ -1,6 +1,7 @@
 use rust_decimal::{Decimal, prelude::ToPrimitive};
 
-pub(crate) fn parse_cents(text: &str) -> Option<i64> {
+#[must_use]
+pub fn parse_cents(text: &str) -> Option<i64> {
     let text = text.trim();
     if let Some(inside) = text
         .strip_prefix('(')
