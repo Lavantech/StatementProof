@@ -39,5 +39,9 @@ These decisions describe the approved design. Implementation status is tracked s
 | 033 | Report differences between a CSV and its PDF, never resolve them | Refines 007. Either source can be wrong, so choosing one would hide the contradiction. |
 | 034 | Keep only the last four digits of an account number | They are enough to tell the owner's accounts apart, and a full number would be sensitive to store. Two accounts that share four digits need the owner's decision. |
 | 035 | Keep the foreign amount, its currency and the exchange rate as printed | Refines 006. Some PDF statements print all three, and a CSV may have none of them. A printed rate is rounded, so multiplying by it can miss the real charge. SyncEngine never calculates with it, and the charged amount stays the one the bank states. The reader does not collect these details yet. That waits for the OFX stage, if the export needs them. |
+| 036 | Open files with cap-std | Refines 017. It resolves paths and links from an open folder, so a file swapped for a link after a check is still refused. A check on the path text alone would miss that. `pathrs` and `openat2` only work on Linux. The cost is about 12 more crates. |
+| 037 | Fingerprint files with SHA-256 | The sha2 library was already a dependency of the PDF reader. Only byte-for-byte copies count as duplicates. A PDF downloaded twice can differ in bytes, and then both go to review. |
+| 038 | Pair a CSV with a PDF that shares most of its transactions | A perfect match would hide a contradiction as a missing PDF. Any single shared purchase would confuse two cards of one owner. A file name never counts. |
+| 039 | Hold back a PDF while a possible CSV is unread | Refines 024. Otherwise a new CSV layout would send its PDF to a model and the same transactions could be read twice. |
 
 The repository remains private pending license selection and contributor terms. The first release targets credit card statements from any bank.

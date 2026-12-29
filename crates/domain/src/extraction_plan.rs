@@ -10,4 +10,6 @@ pub enum ReviewReason {
     MissingSource,
     UnsupportedFormat,
     AmbiguousSources,
+    UnreadableSource,
+    PossibleCsvNotRead,
 }

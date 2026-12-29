@@ -4,7 +4,7 @@
 
 A **source** is one document. A **statement** groups evidence for an account and period. A **format** is the result of a trusted content detector. A routing plan only selects the next extraction step.
 
-The application port `FormatDetector::detect` takes bytes and returns a `SourceFormat`. It must return `Unknown` for a layout it does not recognize, and it must not do I/O or call a model. `CsvStatementReader` and `PdfStatementReader` implement it. `SourceFormat` names `Csv`, `Xlsx`, `Pdf` and `Unknown`. Naming a format does not mean a reader exists for it. XLSX has none, so any group containing an XLSX file goes to review. The caller of `plan_extraction` is responsible for account and period association and exact file deduplication. The function is pure and independent of discovery order.
+The application port `FormatDetector::detect` takes bytes and returns a `SourceFormat`. It must return `Unknown` for a layout it does not recognize, and it must not do I/O or call a model. `CsvStatementReader` and `PdfStatementReader` implement it. `SourceFormat` names `Csv`, `Xlsx`, `Pdf` and `Unknown`. Naming a format does not mean a reader exists for it. XLSX has none, so any group containing an XLSX file goes to review. File intake associates the files and removes exact copies before it calls `plan_extraction`. The function is pure and independent of discovery order.
 
 | Sources after association | Plan |
 | --- | --- |
@@ -15,7 +15,31 @@ The application port `FormatDetector::detect` takes bytes and returns a `SourceF
 | One PDF only | PDF route subject to separate privacy authorization |
 | More than one CSV, or more than one PDF | Review ambiguous sources |
 
-If an expected CSV changes layout, report the unknown format. Do not silently select PDF or send data to a model. Approval to attempt extraction never establishes verification.
+If an expected CSV changes layout, report the unknown format. Do not silently select PDF or send data to a model. File intake adds two review reasons for this, listed [below](#taking-in-files). Approval to attempt extraction never establishes verification.
+
+### Taking in files
+
+The application port `StatementSource` lists the statement files of one workspace and reads one of them. `WorkspaceFolders` implements it for local folders, and `Workspaces` holds one for each workspace. [Security](../../SECURITY.md#opening-files) describes what is refused.
+
+`take_in_statements` takes a source, the readers and the facts the owner has confirmed for each file. It returns a `StatementIntake`.
+
+| Field | Meaning |
+| --- | --- |
+| `groups` | Files that belong together, each with its plan and what the readers found. |
+| `duplicates` | Files with the same SHA-256 fingerprint as an earlier one. They are not read further. |
+| `refused` | Files that could not be opened, with the reason. |
+| `other_files` | How many files were left alone because they are hidden or not named as statements. |
+
+`match_statements` decides what belongs together. It never sees a file name.
+
+- **A CSV and a PDF match** when more than half of the CSV rows and more than half of the PDF entries are the same transactions, with the same date and amount. They do not have to agree fully. The comparison below reports what differs, so a contradiction never looks like a missing PDF.
+- **Several matches** for one CSV or one PDF put all of them in one group, which goes to review.
+- **A smaller overlap** goes to review when neither file has a better match. So does a PDF without clear dates or without readable entries that may cover the same dates. One purchase that two cards happen to share does not disturb two clear pairs.
+- **A CSV without a match** is planned alone, without PDF evidence.
+- **A PDF without a match** is planned as PDF only, unless a file in the workspace could not be read. That file may be its CSV, so the PDF goes to review as `PossibleCsvNotRead`.
+- **A CSV that needs a confirmed fact, and a PDF the reader refused,** go to review as `UnreadableSource`. A scanned PDF is one of these until the AI stage handles it.
+
+A CSV that covers several PDFs, or half of one or less, goes to review for now.
 
 ### Financial types
 
@@ -112,7 +136,6 @@ An empty list still does not approve an export. It only means the two documents 
 
 | Port | Input and guarantee |
 | --- | --- |
-| StatementSource, BankAdapter | Authorized directory and contents yield document candidates with evidence. Reject unauthorized access or ambiguous association. |
 | DocumentReader, AiProvider | XLSX inputs or permitted document chunks yield candidates with provenance. Unsupported or failed reads cannot yield verified records. |
 | TransactionNormalizer, VerificationRule | Source fields yield exact normalized values and per-field checks. Preserve unknowns and contradictions. |
 | IdentityResolver, CategoryProvider | Evidence yields identities or review items. Optional categories use an approved vocabulary and may remain Unknown. |

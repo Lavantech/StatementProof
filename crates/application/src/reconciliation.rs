@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use syncengine_domain::{AmountOwed, Date, Transaction};
 
 use crate::{Evidence, ParsedStatement, PrintedDates, StatementEntry, StatementEvidence};
@@ -26,9 +28,9 @@ pub enum Finding {
 }
 
 #[derive(Clone, Copy)]
-struct Row<'a> {
+pub(crate) struct Row<'a> {
     line: u64,
-    transaction: &'a Transaction,
+    pub(crate) transaction: &'a Transaction,
 }
 
 #[derive(Clone, Copy)]
@@ -47,21 +49,53 @@ enum SingleDate {
 #[must_use]
 pub fn reconcile(statement: &ParsedStatement, evidence: &StatementEvidence) -> Vec<Finding> {
     let mut findings = unusable_facts(evidence);
-    let mut rows = Vec::new();
-    for row in &statement.rows {
-        match &row.outcome {
-            Ok(transaction) => rows.push(Row {
-                line: row.line,
-                transaction,
-            }),
-            Err(_) => findings.push(Finding::UnreadRow { line: row.line }),
-        }
-    }
+    let rows = readable_rows(statement);
+    findings.extend(
+        statement
+            .rows
+            .iter()
+            .filter(|row| row.outcome.is_err())
+            .map(|row| Finding::UnreadRow { line: row.line }),
+    );
     findings.extend(compare_entries(&rows, &evidence.entries));
     findings.extend(rows_outside_period(&rows, evidence));
     findings.extend(rows_in_another_currency(&rows, evidence));
     findings.extend(compare_balances(&rows, evidence));
     findings
+}
+
+pub(crate) fn readable_rows(statement: &ParsedStatement) -> Vec<Row<'_>> {
+    statement
+        .rows
+        .iter()
+        .filter_map(|row| {
+            let transaction = row.outcome.as_ref().ok()?;
+            Some(Row {
+                line: row.line,
+                transaction,
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn count_shared_entries(rows: &[Row<'_>], entries: &[StatementEntry]) -> usize {
+    let printed: BTreeSet<u64> = entries
+        .iter()
+        .map(|entry| entry.printed_cents.unsigned_abs())
+        .collect();
+    let candidates: Vec<Row<'_>> = rows
+        .iter()
+        .filter(|row| {
+            let customer = row.transaction.customer_amount().cents();
+            printed.contains(&customer.unsigned_abs())
+        })
+        .copied()
+        .collect();
+    let unmatched = compare_entries(&candidates, entries)
+        .iter()
+        .filter(|finding| matches!(finding, Finding::RowNotOnStatement { .. }))
+        .count();
+    candidates.len().saturating_sub(unmatched)
 }
 
 fn unusable_facts(evidence: &StatementEvidence) -> Vec<Finding> {
