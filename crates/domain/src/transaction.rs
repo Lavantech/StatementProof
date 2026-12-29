@@ -8,20 +8,29 @@ pub enum SourceSign {
     PurchasesNegative,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum EntryDates {
+    Posted(Date),
+    Transacted(Date),
+    Both { transacted: Date, posted: Date },
+}
+
 #[derive(Clone)]
 pub struct Transaction {
-    transaction_date: Option<Date>,
-    posting_date: Date,
+    source_id: Option<String>,
+    dates: EntryDates,
     description: String,
+    source_type: Option<String>,
     source_amount: Money,
     customer_amount: Money,
 }
 
 impl Transaction {
     pub fn new(
-        transaction_date: Option<Date>,
-        posting_date: Date,
+        source_id: Option<String>,
+        dates: EntryDates,
         description: String,
+        source_type: Option<String>,
         source_amount: Money,
         source_sign: SourceSign,
     ) -> Result<Self, MoneyError> {
@@ -30,27 +39,47 @@ impl Transaction {
             SourceSign::PurchasesNegative => source_amount,
         };
         Ok(Self {
-            transaction_date,
-            posting_date,
+            source_id,
+            dates,
             description,
+            source_type,
             source_amount,
             customer_amount,
         })
     }
 
     #[must_use]
-    pub fn transaction_date(&self) -> Option<Date> {
-        self.transaction_date
+    pub fn source_id(&self) -> Option<&str> {
+        self.source_id.as_deref()
     }
 
     #[must_use]
-    pub fn posting_date(&self) -> Date {
-        self.posting_date
+    pub fn transaction_date(&self) -> Option<Date> {
+        match self.dates {
+            EntryDates::Posted(_) => None,
+            EntryDates::Transacted(date)
+            | EntryDates::Both {
+                transacted: date, ..
+            } => Some(date),
+        }
+    }
+
+    #[must_use]
+    pub fn posting_date(&self) -> Option<Date> {
+        match self.dates {
+            EntryDates::Transacted(_) => None,
+            EntryDates::Posted(date) | EntryDates::Both { posted: date, .. } => Some(date),
+        }
     }
 
     #[must_use]
     pub fn description(&self) -> &str {
         &self.description
+    }
+
+    #[must_use]
+    pub fn source_type(&self) -> Option<&str> {
+        self.source_type.as_deref()
     }
 
     #[must_use]

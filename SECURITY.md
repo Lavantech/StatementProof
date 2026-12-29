@@ -1,6 +1,6 @@
 # Security and privacy
 
-**Development only.** The current code is a Rust library with a pure routing function. File permissions, sensitive storage, provider integrations, review authentication and export controls are planned. Do not use this checkout as a financial data store.
+**Development only.** The current code is a set of Rust libraries that route and parse documents already in memory. They open no files. File permissions, sensitive storage, provider integrations, review authentication and export controls are planned. Do not use this checkout as a financial data store.
 
 Report concerns privately to a project owner. Include a minimal synthetic reproducer and the affected revision. Never attach real statements, tokens, account identifiers or raw logs. Public disclosure and release procedures must be established before publication.
 

@@ -1,19 +1,20 @@
 # Architecture
 
-SyncEngine is a private Rust Cargo workspace. The first supported workflow will convert local Wealthsimple Canada credit card statements to verified OFX through MCP. Browser acquisition is a separate future package. Users will be able to use the processor without it.
+SyncEngine is a private Rust Cargo workspace. The first supported workflow will convert local credit card statements from any bank to verified OFX through MCP. Browser acquisition is a separate future package. Users will be able to use the processor without it.
 
 ## What runs today
 
 ```text
-tests/source_selection_contract.rs (synthetic adapter)
-    ├── syncengine-application (FormatDetector, plan_extraction)
+tests/ (contract tests across crates)
+    ├── syncengine-csv-statements (CsvStatementReader)
+    │     └── depends on application and domain
+    ├── syncengine-application (FormatDetector, StatementParser, plan_extraction)
+    │     └── depends on domain
     └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason,
-        Money, Currency, Date, Transaction)
-          ▲
-          └── syncengine-application depends on domain
+        Money, Currency, Date, EntryDates, Transaction)
 ```
 
-Production behavior today is deterministic source selection and the financial types, which no reader fills in yet. A future bank adapter will implement the detection port. Source selection accepts an already associated and deduplicated group of formats. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is deterministic source selection, the financial types and a reader for CSV statements from any bank. The reader takes bytes. Opening files belongs to File intake. Source selection accepts an already associated and deduplicated group of formats. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 
@@ -57,10 +58,10 @@ Stages are listed in planned order.
 | --- | --- |
 | Foundation | Cargo workspace, synthetic routing contract, build, format, tests, Rustdoc and CI configuration |
 | Financial model | Exact money, currency, signed direction, dates and tested invariants |
-| Wealthsimple CSV | Deterministic versioned reader and independently checked expected transactions |
+| CSV statements | One deterministic reader for any bank's column layout, checked against independently calculated transactions. Anything a file leaves unclear is confirmed by the owner, never guessed |
 | PDF evidence | Read balances, period and masked account identity from a paired PDF without AI. Reconcile them with the CSV and flag contradictions without silent changes |
 | File intake | Workspaces, authorized folders, exact duplicate filtering and matching each CSV to its PDF by content |
-| OFX | Validated credit card exports with transaction IDs that stay the same on every export, tested against independent readers and a manual Actual Budget import of synthetic data |
+| OFX | Validated credit card exports that keep the bank's own transaction IDs and never invent one, tested against independent readers and a manual Actual Budget import of synthetic data |
 | Persistence | SQLite migrations, revisions, deduplication, checkpoints and recovery tests |
 | MCP | Bulk job, preview, review status and export workflow |
 | Review | Authenticated resolution, revalidation and optional categorization |
@@ -70,7 +71,7 @@ Stages are listed in planned order.
 
 Some limits follow from this order.
 
-- Export needs account identity, a statement period and a verified balance. The Wealthsimple CSV has none of these, so they come from the paired PDF. Once Review exists, a person can also confirm them. A CSV alone cannot be exported before then.
+- Export needs account identity, a statement period and a verified balance. A CSV statement rarely has all of these, so they come from the paired PDF. Once Review exists, a person can also confirm them. A CSV alone cannot be exported before then.
 - PDF-only statements cannot be processed until the AI stage.
 - The OFX stage exports one statement at a time. Incremental exports wait for Persistence.
 - An account blocked by uncertainty stays blocked until Review exists.
