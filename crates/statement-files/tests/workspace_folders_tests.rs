@@ -11,7 +11,7 @@ use syncengine_application::{
     FileListing, FileProblem, RefusedFile, StatementFile, StatementSource, TooManyFiles,
 };
 use syncengine_domain::Fingerprint;
-use syncengine_statement_files::Workspaces;
+use syncengine_statement_files::{DeclaredFolders, WorkspaceFolders, Workspaces};
 use tempfile::TempDir;
 
 const SHA256_OF_ABC: [u8; 32] = [
@@ -26,11 +26,16 @@ struct Owner {
     inbox: PathBuf,
 }
 
+fn statements(workspaces: &Workspaces) -> &WorkspaceFolders {
+    workspaces.get("personal").unwrap().statements()
+}
+
 impl Owner {
     fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         let inbox = root.path().join("inbox");
         fs::create_dir(&inbox).unwrap();
+        fs::create_dir(root.path().join("outbox")).unwrap();
         Self { root, inbox }
     }
 
@@ -43,22 +48,23 @@ impl Owner {
     fn workspaces(&self) -> Workspaces {
         Workspaces::open(&BTreeMap::from([(
             "personal".to_owned(),
-            vec![self.inbox.clone()],
+            DeclaredFolders {
+                statements: vec![self.inbox.clone()],
+                outbox: self.root.path().join("outbox"),
+            },
         )]))
         .unwrap()
     }
 
     fn list(&self) -> FileListing {
-        let mut listing = self.workspaces().get("personal").unwrap().list().unwrap();
+        let mut listing = statements(&self.workspaces()).list().unwrap();
         listing.files.sort();
         listing.refused.sort_by(|a, b| a.file.cmp(&b.file));
         listing
     }
 
     fn read(&self, path: impl AsRef<Path>) -> Result<Vec<u8>, FileProblem> {
-        self.workspaces()
-            .get("personal")
-            .unwrap()
+        statements(&self.workspaces())
             .read(&self.file(path))
             .map(|document| document.bytes)
     }
@@ -173,7 +179,7 @@ fn a_file_swapped_for_an_outside_link_after_listing_is_refused() {
     owner.write("march.csv", "inside");
     fs::write(owner.root.path().join("secret.csv"), "outside").unwrap();
     let workspaces = owner.workspaces();
-    let personal = workspaces.get("personal").unwrap();
+    let personal = statements(&workspaces);
     let listed = personal.list().unwrap().files.remove(0);
 
     fs::remove_file(owner.inbox.join("march.csv")).unwrap();
@@ -194,7 +200,7 @@ fn a_file_swapped_for_an_outside_link_during_reading_never_leaks() {
     let secret = owner.root.path().join("secret.csv");
     fs::write(&secret, "outside").unwrap();
     let workspaces = owner.workspaces();
-    let personal = workspaces.get("personal").unwrap();
+    let personal = statements(&workspaces);
     let file = owner.file("march.csv");
     let is_done = AtomicBool::new(false);
 
@@ -248,7 +254,7 @@ fn a_folder_that_was_not_declared_is_refused() {
     let owner = Owner::new();
     owner.write("card/march.csv", "inside");
     let workspaces = owner.workspaces();
-    let personal = workspaces.get("personal").unwrap();
+    let personal = statements(&workspaces);
 
     for folder in [owner.root.path().to_path_buf(), owner.inbox.join("card")] {
         let file = StatementFile::new(folder, PathBuf::from("march.csv"));
@@ -309,10 +315,7 @@ fn a_folder_with_too_many_files_is_refused_as_a_whole() {
 
     owner.write("march.csv", "synthetic");
     let workspaces = owner.workspaces();
-    assert_eq!(
-        workspaces.get("personal").unwrap().list(),
-        Err(TooManyFiles)
-    );
+    assert_eq!(statements(&workspaces).list(), Err(TooManyFiles));
 }
 
 #[test]
@@ -323,7 +326,7 @@ fn the_fingerprint_is_the_sha_256_of_the_content() {
     owner.write("c.csv", "abd");
     let workspaces = owner.workspaces();
     let fingerprint = |path| {
-        let personal = workspaces.get("personal").unwrap();
+        let personal = statements(&workspaces);
         personal.read(&owner.file(path)).unwrap().fingerprint
     };
 

@@ -128,7 +128,37 @@ Many banks let the owner pick any dates for a CSV, so it may cover more than its
 
 Banks print charges as positive or negative amounts, and a single date may be the transaction date or the posting date. The comparison tries each reading for the whole statement and keeps the one with the fewest differences. When a PDF prints no negative amount at all, amounts are compared without their sign and the balance check settles the direction. Descriptions are not compared, because banks shorten them differently.
 
-No findings still does not approve an export. It only means the two documents agree.
+No findings only means the two documents agree. An export needs a little more, as described next.
+
+### Exporting a statement
+
+`VerifiedStatement::verify` runs the comparison itself and returns either a `VerifiedStatement` or every reason why there is none. Nothing else can create one, so a writer never receives unverified data.
+
+| Blocker | Meaning |
+| --- | --- |
+| `Disagreement` | The comparison has a finding. This includes a missing account, period, balance or balance date. |
+| `CurrencyNotStated` | The PDF names no currency and there is no covered row to take it from. |
+| `PostingDateMissing` | A row has only a transaction date. |
+
+- **Rows the PDF does not cover** are left out.
+- **A missing posting date** blocks the export until the owner agrees to use transaction dates as posting dates. The choice applies to the whole statement and is off by default.
+- **Descriptions** keep their first 255 characters. A control character becomes a space, because XML cannot hold it.
+
+`export_statement` writes the file, reads it back through `ExportReader`, compares every field with the verified statement and then hands the file to the `Outbox`. The first problem stops it, and nothing is published.
+
+`OfxWriter` writes OFX 2.1.1 for one credit card statement.
+
+| OFX field | Value |
+| --- | --- |
+| `ACCTID` | `XXXX` and the last four digits. The full number is never known. |
+| `DTPOSTED`, `DTUSER` | The posting date, and the transaction date when there is one. Every time is noon UTC, so no time zone from UTC-12 to UTC+11 moves the day. |
+| `TRNAMT`, `TRNTYPE` | Purchases are negative with `DEBIT`. Payments and refunds are positive with `CREDIT`. |
+| `FITID` | The bank's own transaction ID. It is left out when there is none. |
+| `NAME`, `MEMO` | The description. OFX allows 32 characters in a name, so a longer one is shortened there and kept whole in the memo. |
+| `LEDGERBAL` | The closing balance, negative when the customer owes money, with its date. |
+| `DTSERVER` | The balance date, not the current time, so the same statement always gives the same file. |
+
+The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `card-1234-2026-12-14-139eeb3b.ofx`. The same statement exported twice is one file, and a corrected statement gets a new one. A foreign amount and its exchange rate are not exported.
 
 ## Planned financial vocabulary
 
@@ -148,7 +178,6 @@ No findings still does not approve an export. It only means the two documents ag
 | TransactionNormalizer, VerificationRule | Source fields yield exact normalized values and per-field checks. Preserve unknowns and contradictions. |
 | IdentityResolver, CategoryProvider | Evidence yields identities or review items. Optional categories use an approved vocabulary and may remain Unknown. |
 | TransactionRepository, CheckpointStore | Workspace-scoped revisions and job progress must be retry-safe. Report durability limits for each mode. |
-| ExportWriter, ExportValidator | Eligible revisions yield a candidate OFX artifact. Independently check structure, counts, signs, dates and balances before publishing. |
 
 ## Statement reference
 

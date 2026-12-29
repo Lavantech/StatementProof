@@ -4,7 +4,6 @@ mod support;
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::path::PathBuf;
 
 use support::statement_pdf;
 use syncengine_application::{
@@ -14,7 +13,7 @@ use syncengine_application::{
 use syncengine_csv_statements::CsvStatementReader;
 use syncengine_domain::{ExtractionPlan, ReviewReason};
 use syncengine_pdf_statements::PdfStatementReader;
-use syncengine_statement_files::Workspaces;
+use syncengine_statement_files::{DeclaredFolders, Workspaces};
 use tempfile::TempDir;
 
 const CSV: &str = "\
@@ -60,8 +59,8 @@ struct Owner {
 impl Owner {
     fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
-        for workspace in ["personal", "business"] {
-            fs::create_dir(root.path().join(workspace)).unwrap();
+        for folder in ["personal", "business", "personal-outbox", "business-outbox"] {
+            fs::create_dir(root.path().join(folder)).unwrap();
         }
         Self { root }
     }
@@ -71,9 +70,14 @@ impl Owner {
     }
 
     fn take_in(&self, workspace: &str) -> StatementIntake {
-        let folders = |name: &str| (name.to_owned(), vec![self.root.path().join(name)]);
-        let declared: BTreeMap<String, Vec<PathBuf>> =
-            BTreeMap::from([folders("personal"), folders("business")]);
+        let folders = |name: &str| {
+            let declared = DeclaredFolders {
+                statements: vec![self.root.path().join(name)],
+                outbox: self.root.path().join(format!("{name}-outbox")),
+            };
+            (name.to_owned(), declared)
+        };
+        let declared = BTreeMap::from([folders("personal"), folders("business")]);
         let workspaces = Workspaces::open(&declared).unwrap();
         let readers = StatementReaders {
             detectors: &[&CsvStatementReader, &PdfStatementReader],
@@ -81,7 +85,7 @@ impl Owner {
             pdf: &PdfStatementReader,
         };
         take_in_statements(
-            workspaces.get(workspace).unwrap(),
+            workspaces.get(workspace).unwrap().statements(),
             &readers,
             &BTreeMap::new(),
         )

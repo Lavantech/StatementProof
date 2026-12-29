@@ -12,6 +12,7 @@ syncengine-application.workspace = true
 syncengine-csv-statements.workspace = true
 syncengine-pdf-statements.workspace = true
 syncengine-statement-files.workspace = true
+syncengine-ofx-export.workspace = true
 pdf-writer.workspace = true
 tempfile.workspace = true
 
@@ -30,6 +31,10 @@ path = "pdf_evidence_contract.rs"
 [[test]]
 name = "file_intake_contract"
 path = "file_intake_contract.rs"
+
+[[test]]
+name = "ofx_export_contract"
+path = "ofx_export_contract.rs"
 
 [lints]
 workspace = true
