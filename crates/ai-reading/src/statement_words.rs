@@ -1,6 +1,6 @@
 use syncengine_domain::Currency;
 
-use crate::date_words::{is_a_month, is_part_of_a_date};
+use crate::date_words::{is_a_month, is_beside_a_number, is_part_of_a_date};
 
 const WORDS: &str = include_str!("statement_words.txt");
 const DIGITS_OF_CENTS: usize = 2;
@@ -12,9 +12,10 @@ pub(crate) enum Meaning {
     Private,
 }
 
-pub(crate) fn meaning_of(before: &[&str], word: &str, next: Option<&str>) -> Meaning {
+pub(crate) fn meaning_of(before: &[&str], word: &str, after: &[&str]) -> Meaning {
     let is_symbol = !word.contains(char::is_alphanumeric);
-    if is_symbol || is_statement_word(word) || is_part_of_a_date(before, word, next) {
+    let is_month = is_a_month(word) && is_beside_a_number(before, after);
+    if is_symbol || is_month || is_statement_word(word) || is_part_of_a_date(before, word, after) {
         Meaning::PartOfEveryStatement
     } else if is_amount(word) {
         Meaning::Amount {
@@ -27,9 +28,7 @@ pub(crate) fn meaning_of(before: &[&str], word: &str, next: Option<&str>) -> Mea
 
 fn is_statement_word(word: &str) -> bool {
     let word = word.trim_matches(|letter: char| !letter.is_alphanumeric());
-    let is_known = |part: &str| {
-        Currency::from_code(part).is_ok() || is_listed(WORDS, part) || is_a_month(part)
-    };
+    let is_known = |part: &str| Currency::from_code(part).is_ok() || is_listed(WORDS, part);
     word.split('/').all(is_known)
 }
 

@@ -1,4 +1,5 @@
-use syncengine_application::{ReviewCause, StatementKey};
+use syncengine_application::{Confirmation, FileProblem, ReviewCause, StatementKey, StoreProblem};
+use syncengine_local_processor::JobFailure;
 
 const CENTS_IN_A_UNIT: u64 = 100;
 const DIGITS_IN_A_GROUP: usize = 3;
@@ -24,6 +25,43 @@ pub(crate) fn statement_name(key: &StatementKey) -> String {
         key.period.first(),
         key.period.last()
     )
+}
+
+pub(crate) fn confirm(confirmation: Confirmation) -> &'static str {
+    match confirmation {
+        Confirmation::Direction => "The amounts are the right way round",
+        Confirmation::NoBankIds => "Export this statement without the bank's IDs",
+        Confirmation::AnotherAccount => {
+            "Record it under this account number. \
+            I will not import the file with the other number, or I will delete its transactions"
+        }
+    }
+}
+
+pub(crate) fn explain_failure(failure: JobFailure) -> &'static str {
+    match failure {
+        JobFailure::Store(StoreProblem::Unavailable) => {
+            "SyncEngine could not write to the database of this workspace. The disk may be full."
+        }
+        JobFailure::Store(StoreProblem::Damaged) => {
+            "The database of this workspace holds something SyncEngine cannot understand."
+        }
+        JobFailure::Store(StoreProblem::ChangedMeanwhile) => {
+            "Another program changed the database at the same time. Try again."
+        }
+        JobFailure::Internal => "Something went wrong in SyncEngine.",
+    }
+}
+
+pub(crate) fn explain_refusal(problem: FileProblem) -> &'static str {
+    match problem {
+        FileProblem::UndeclaredFolder | FileProblem::OutsideFolder => {
+            "This leads outside the statement folders, so SyncEngine does not open it."
+        }
+        FileProblem::NotAFile => "This is not a file.",
+        FileProblem::TooLarge => "The file is too large.",
+        FileProblem::Unreadable => "SyncEngine cannot open the file. Check who may read it.",
+    }
 }
 
 pub(crate) fn explain(cause: ReviewCause) -> &'static str {
@@ -64,12 +102,20 @@ pub(crate) fn explain(cause: ReviewCause) -> &'static str {
             "The AI model refused to read this file. \
             Check the model, the address and the key in the configuration."
         }
+        ReviewCause::AiDeclined => {
+            "The AI model declined to read a page of this file. Try again, choose another model, \
+            or add the CSV."
+        }
         ReviewCause::AiAnswerUnusable => {
             "The AI model gave an answer that does not fit the file. \
             Try again or choose another model."
         }
         ReviewCause::AiRowUnread => {
             "The date or the amount of a transaction read by AI is not clear."
+        }
+        ReviewCause::AiRowNotOnPdf => {
+            "AI read transactions that cancel each other out, and SyncEngine cannot find them \
+            on the PDF."
         }
         ReviewCause::PdfEntryNotReadByAi => "The PDF shows a transaction that AI left out.",
         ReviewCause::AccountNotFound => "The PDF does not show the account number.",
@@ -99,6 +145,22 @@ pub(crate) fn explain(cause: ReviewCause) -> &'static str {
         ReviewCause::PostingDateMissing => {
             "A transaction has no posting date. \
             The setting missing_posting_dates can allow the transaction date instead."
+        }
+        ReviewCause::NoRowInPeriod => {
+            "The CSV has transactions, but none in the statement period you wrote. \
+            Check the period."
+        }
+        ReviewCause::DirectionUnproven => {
+            "The two balances are the same, so they cannot show whether your answer about the \
+            CSV has purchases and payments the right way round. Check the amounts."
+        }
+        ReviewCause::BankIdsRepeat => {
+            "The bank gave the same ID to different transactions. \
+            A finance app may skip all but one of them."
+        }
+        ReviewCause::RecordedForAnotherAccount => {
+            "The same CSV was recorded before under another account number. \
+            A second statement would repeat all its transactions."
         }
         ReviewCause::OverlapsAnotherStatement => {
             "The statement shares days with another recorded statement of this account."

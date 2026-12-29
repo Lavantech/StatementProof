@@ -55,6 +55,7 @@ input, select {
     color: inherit;
     font: inherit;
 }
+input[type="checkbox"] { display: inline; width: auto; margin: 0; }
 td select { margin: 0; padding: 0.25rem; }
 small { display: block; color: var(--quiet); }
 

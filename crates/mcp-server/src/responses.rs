@@ -1,11 +1,13 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 use syncengine_application::{
-    ExportProblem, ItemOutcome, OutboxProblem, RecordedStatement, StatementExport, StatementIntake,
-    StatementKey,
+    ExportProblem, ItemOutcome, LeftOut, OutboxProblem, RecordedStatement, StatementExport,
+    StatementIntake, StatementKey,
 };
 use syncengine_domain::ExtractionPlan;
 use syncengine_local_processor::{JobState, JobStatus, StartedJob};
+
+use crate::tool_problem::ToolProblem;
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub(crate) struct StatementList {
@@ -58,6 +60,7 @@ pub(crate) struct Status {
     unchanged: usize,
     corrected: usize,
     needs_review: usize,
+    stopped_by: Option<&'static str>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -73,6 +76,8 @@ pub(crate) struct ReviewList {
     workspace: String,
     job_id: String,
     items: Vec<ReviewItem>,
+    rows_left_out: usize,
+    files_not_opened: usize,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -196,12 +201,15 @@ impl Status {
             unchanged: count(|outcome| matches!(outcome, ItemOutcome::Unchanged(_))),
             corrected: count(|outcome| matches!(outcome, ItemOutcome::Corrected(_))),
             needs_review: count(|outcome| matches!(outcome, ItemOutcome::NeedsReview(_))),
+            stopped_by: status
+                .stopped_by
+                .map(|failure| ToolProblem::from(failure).into()),
         }
     }
 }
 
 impl ReviewList {
-    pub(crate) fn new(workspace: String, status: &JobStatus) -> Self {
+    pub(crate) fn new(workspace: String, status: &JobStatus, left_out: &LeftOut) -> Self {
         let items =
             (1..)
                 .zip(&status.job.items)
@@ -216,6 +224,8 @@ impl ReviewList {
             workspace,
             job_id: status.job.id.to_string(),
             items: items.collect(),
+            rows_left_out: left_out.rows.iter().map(|rows| rows.count).sum(),
+            files_not_opened: left_out.refused.len(),
         }
     }
 }

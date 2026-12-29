@@ -38,7 +38,7 @@ impl BankFiles {
     }
 
     pub(crate) fn add_month(&self, workspace: &str, month: usize) {
-        let name = format!("synthetic-visa-1234-{month}");
+        let name = format!("synthetic-card-1234-{month}");
         self.write(workspace, &format!("{name}.csv"), csv_of(month));
         self.write(workspace, &format!("{name}.pdf"), pdf_of(month));
     }

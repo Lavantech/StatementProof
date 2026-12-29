@@ -56,7 +56,9 @@ pub(crate) async fn save_decision(
                 Ok(Redirect::to("/").into_response())
             }
             Err(DecisionProblem::NothingDecided) => refused(Notice::NothingDecided),
-            Err(DecisionProblem::StillBlocked(causes)) => refused(Notice::StillBlocked(causes)),
+            Err(DecisionProblem::StillBlocked { causes, blockers }) => {
+                refused(Notice::StillBlocked { causes, blockers })
+            }
             Err(DecisionProblem::Outdated) => Err(Failure::Outdated),
             Err(DecisionProblem::TooManyFiles) => Err(Failure::TooManyFiles),
             Err(DecisionProblem::Store(problem)) => Err(problem.into()),
@@ -148,6 +150,7 @@ fn find_item(workspace: &LocalWorkspace, sources: &str) -> Result<ReviewItem, Fa
     let sources = read_sources(sources)?;
     workspace
         .review()?
+        .items
         .into_iter()
         .find(|item| item.next_decision.sources == sources)
         .ok_or(Failure::NotFound)

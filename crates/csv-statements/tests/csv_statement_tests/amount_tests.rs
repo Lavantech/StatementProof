@@ -77,3 +77,18 @@ fn an_unclear_or_inexact_amount_is_a_problem() {
         );
     }
 }
+
+#[test]
+fn every_amount_is_found_in_a_file_that_cannot_be_read() {
+    let amounts = |document: &str| {
+        let amounts = CsvStatementReader.amounts_in(document.as_bytes());
+        amounts.into_iter().collect::<Vec<u64>>()
+    };
+
+    assert_eq!(
+        amounts("Datum;Bedrag\n2026-03-05;-4.50\r\n2026-03-06;\"1,100.25\"\n\n"),
+        [450, 110_025]
+    );
+    assert_eq!(amounts("a\tb\n5 March\t$4.50\n6 March\t(3.00)"), [300, 450]);
+    assert_eq!(amounts("a shopping list\n"), []);
+}

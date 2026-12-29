@@ -4,10 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use syncengine_application::DecisionProblem::{
     NothingDecided, Outdated, StillBlocked, Store, TooManyFiles as TooMany,
 };
+use syncengine_application::ExportBlocker::Disagreement;
 use syncengine_application::MissingFact::{Columns, Currency as CsvCurrency, DateOrder as Order};
 use syncengine_application::{
-    ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionProblem, ItemResult,
-    MissingFact, OwnerDecision, OwnerDecisions, ReviewCause, SourceContent, SourceSet,
+    ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionProblem, Finding,
+    ItemResult, MissingFact, OwnerDecision, OwnerDecisions, ReviewCause, SourceContent, SourceSet,
     StatementGroup, StatementProblem, StoreProblem, TooManyFiles, decide, review_statements,
 };
 use syncengine_domain::{AmountOwed, Currency, ExtractionPlan, Fingerprint, ReviewReason};
@@ -86,7 +87,10 @@ fn a_decision_that_leaves_the_statement_wrong_is_not_kept() {
 
     assert_eq!(
         refuse(&decision, vec![csv_alone(1)]),
-        StillBlocked(BTreeSet::from([ReviewCause::BalanceChangeDiffers]))
+        StillBlocked {
+            causes: BTreeSet::from([ReviewCause::BalanceChangeDiffers]),
+            blockers: vec![Disagreement(Finding::BalanceChangeDiffers)],
+        }
     );
 }
 
@@ -209,7 +213,10 @@ fn an_answer_the_csv_contradicts_is_not_kept() {
         date_order: Some(DateOrder::DayFirst),
         ..in_canadian_dollars()
     });
-    let unreadable = StillBlocked(BTreeSet::from([ReviewCause::SourceUnreadable]));
+    let unreadable = StillBlocked {
+        causes: BTreeSet::from([ReviewCause::SourceUnreadable]),
+        blockers: Vec::new(),
+    };
 
     for content in [
         SourceContent::Csv(Err(StatementProblem::UnrecognizedLayout)),
@@ -292,7 +299,8 @@ fn a_review_shows_each_statement_with_what_was_decided() {
         &WITHOUT_AI,
         &store,
     )
-    .unwrap();
+    .unwrap()
+    .items;
 
     assert!(matches!(items[0].assessment.result, ItemResult::New(_)));
     assert_eq!(items[0].next_decision.revision, 2);

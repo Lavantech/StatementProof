@@ -1,36 +1,47 @@
 use maud::{Html, html};
-use syncengine_application::{ItemResult, RecordedStatement, ReviewItem};
+use syncengine_application::{
+    ItemResult, LeftOut, RecordedStatement, ReviewItem, RowsLeftOut, StatementReview,
+};
 use syncengine_local_processor::{JobState, JobStatus, LocalProcessor, LocalWorkspace};
 
 use super::item_page::file_names;
 use super::layout::owner_page;
-use super::wording::{explain, statement_name};
+use super::wording::{explain, explain_failure, explain_refusal, statement_name};
 use crate::review_server::Failure;
 use crate::statement_routes::item_path;
 
-pub(crate) fn home_page(processor: &LocalProcessor) -> Result<Html, Failure> {
-    let sections = processor
-        .workspaces()
-        .iter()
-        .map(|(name, workspace)| show_workspace(name, workspace))
-        .collect::<Result<Vec<Html>, Failure>>()?;
-    Ok(owner_page(
+pub(crate) fn home_page(processor: &LocalProcessor) -> Html {
+    let sections = processor.workspaces().iter().map(|(name, workspace)| {
+        show_workspace(name, workspace).unwrap_or_else(|failure| {
+            let (_, reason) = failure.describe();
+            html! {
+                section {
+                    h2 { (name) }
+                    p.notice role="alert" { (reason) }
+                }
+            }
+        })
+    });
+    owner_page(
         "Your statements",
         &html! { @for section in sections { (section) } },
-    ))
+    )
 }
 
 fn show_workspace(name: &str, workspace: &LocalWorkspace) -> Result<Html, Failure> {
-    let running = workspace
-        .job(None)?
-        .filter(|status| status.state == JobState::Running);
-    let items = workspace.review()?;
+    let job = workspace.job(None)?;
+    let failure = job.as_ref().and_then(|status| status.stopped_by);
+    let running = job.filter(|status| status.state == JobState::Running);
+    let StatementReview { items, left_out } = workspace.review()?;
     let recorded = workspace.statements()?;
     let ready = items.iter().filter(|item| is_ready(item)).count();
     let unread = items.iter().filter(|item| waits_for_ai(item)).count();
     Ok(html! {
         section {
             h2 { (name) }
+            @if let Some(failure) = failure {
+                p.notice role="alert" { "The last job stopped early. " (explain_failure(failure)) }
+            }
             @if let Some(status) = running {
                 (show_progress(&status))
             } @else if let Some(work) = name_work(ready, unread) {
@@ -41,6 +52,7 @@ fn show_workspace(name: &str, workspace: &LocalWorkspace) -> Result<Html, Failur
                 }
             }
             (show_waiting(name, &items))
+            (show_left_out(&left_out))
             (show_recorded(name, &recorded))
         }
     })
@@ -101,6 +113,44 @@ fn show_waiting(workspace: &str, items: &[ReviewItem]) -> Html {
             }
         }
     }
+}
+
+fn show_left_out(left_out: &LeftOut) -> Html {
+    html! {
+        @if *left_out != LeftOut::default() {
+            h3 { "Left out" }
+            ul.items {
+                @for rows in &left_out.rows {
+                    li {
+                        (rows.file.path().display())
+                        p { (describe_rows(rows)) }
+                    }
+                }
+                @for refused in &left_out.refused {
+                    li {
+                        (refused.file.path().display())
+                        p { (explain_refusal(refused.problem)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn describe_rows(rows: &RowsLeftOut) -> String {
+    let days = rows.days.map_or_else(String::new, |(first, last)| {
+        if first == last {
+            format!(" of {first}")
+        } else {
+            format!(" from {first} to {last}")
+        }
+    });
+    let count = if rows.count == 1 {
+        "1 row".to_owned()
+    } else {
+        format!("{} rows", rows.count)
+    };
+    format!("No statement covers {count}{days}. Add the PDF for these days.")
 }
 
 fn show_recorded(workspace: &str, recorded: &[RecordedStatement]) -> Html {

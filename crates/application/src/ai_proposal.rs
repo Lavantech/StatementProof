@@ -37,7 +37,17 @@ pub trait ProposalStore {
 pub enum AiProblem {
     Unavailable,
     Refused,
+    Declined,
     AnswerUnusable,
+}
+
+impl AiProblem {
+    pub(crate) fn is_the_same_for_every_file(self) -> bool {
+        match self {
+            Self::Unavailable | Self::Refused => true,
+            Self::Declined | Self::AnswerUnusable => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

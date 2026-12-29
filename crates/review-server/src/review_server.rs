@@ -134,7 +134,7 @@ pub fn review_router(
 
 async fn show_home(State(review): State<Review>) -> Result<Response, Failure> {
     let processor = Arc::clone(&review.processor);
-    let page = run_blocking(move || home_page(&processor)).await?;
+    let page = run_blocking(move || Ok(home_page(&processor))).await?;
     Ok(page.into_response())
 }
 
@@ -181,9 +181,9 @@ impl From<ProcessingProblem> for Failure {
     }
 }
 
-impl IntoResponse for Failure {
-    fn into_response(self) -> Response {
-        let (status, reason) = match self {
+impl Failure {
+    pub(crate) fn describe(&self) -> (StatusCode, &'static str) {
+        match self {
             Self::NotFound => (
                 StatusCode::NOT_FOUND,
                 "This page does not exist any more. The files may have changed.",
@@ -205,7 +205,13 @@ impl IntoResponse for Failure {
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Something went wrong in SyncEngine.",
             ),
-        };
+        }
+    }
+}
+
+impl IntoResponse for Failure {
+    fn into_response(self) -> Response {
+        let (status, reason) = self.describe();
         (status, failure_page(reason)).into_response()
     }
 }

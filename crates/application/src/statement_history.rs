@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use syncengine_domain::{AmountOwed, Currency, MaskedAccount};
 
 use crate::transaction_pairing::merge_into_recorded;
-use crate::{PublishedFile, StatementContents, StatementKey, VerifiedStatement};
+use crate::{PublishedFile, SourceSet, StatementContents, StatementKey, VerifiedStatement};
 
 pub trait StatementHistory {
     fn statements(&self) -> Result<Vec<RecordedStatement>, StoreProblem>;
@@ -13,6 +13,8 @@ pub trait StatementHistory {
         account: &MaskedAccount,
         currency: Currency,
     ) -> Result<Vec<RecordedStatement>, StoreProblem>;
+
+    fn recorded_from(&self, sources: &SourceSet) -> Result<Vec<StatementKey>, StoreProblem>;
 
     fn record_export(
         &mut self,
@@ -92,6 +94,26 @@ pub fn compare_with_history(
     same_statement.map_or(HistoryComparison::New, |statement| {
         compare_same_statement(statement, contents)
     })
+}
+
+pub(crate) fn repeats_a_bank_id(
+    incoming: &StatementContents,
+    recorded: &[RecordedStatement],
+) -> bool {
+    let mut seen: BTreeSet<&str> = recorded
+        .iter()
+        .filter(|statement| statement.revision.key != incoming.key)
+        .filter_map(|statement| statement.details.as_ref())
+        .flat_map(|details| bank_ids(details.statement.contents()))
+        .collect();
+    bank_ids(incoming).any(|id| !seen.insert(id))
+}
+
+fn bank_ids(contents: &StatementContents) -> impl Iterator<Item = &str> {
+    contents
+        .transactions
+        .iter()
+        .filter_map(|transaction| transaction.bank_id.as_deref())
 }
 
 fn shares_unexplained_days(recorded: &RecordedStatement, incoming: &StatementContents) -> bool {

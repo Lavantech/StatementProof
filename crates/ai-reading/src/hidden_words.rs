@@ -15,8 +15,10 @@ impl HiddenWords {
             .enumerate()
             .map(|(position, word)| {
                 let before = printed.get(..position).unwrap_or_default();
-                let next = printed.get(position.saturating_add(1)).copied();
-                (*word, meaning_of(before, word, next))
+                let after = printed
+                    .get(position.saturating_add(1)..)
+                    .unwrap_or_default();
+                (*word, meaning_of(before, word, after))
             })
             .map(|(word, meaning)| match meaning {
                 Meaning::PartOfEveryStatement => word.to_owned(),

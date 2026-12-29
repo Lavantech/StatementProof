@@ -92,7 +92,7 @@ impl LanguageModel for OpenAiModel {
             .flatten()
             .find_map(|content| match content {
                 Content::OutputText { text } => Some(Ok(text)),
-                Content::Refusal => Some(Err(AiProblem::Refused)),
+                Content::Refusal => Some(Err(AiProblem::Declined)),
                 Content::Other => None,
             })
             .unwrap_or(Err(AiProblem::AnswerUnusable))

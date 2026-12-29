@@ -94,7 +94,13 @@ impl VerifiedStatement {
         missing_posting_dates: MissingPostingDates,
         reconciliation: Reconciliation,
     ) -> Result<Self, Vec<ExportBlocker>> {
-        let rows: Vec<Row<'_>> = readable_rows(statement)
+        let every_row = readable_rows(statement);
+        let currency = evidence.currency.found().copied().or_else(|| {
+            every_row
+                .first()
+                .map(|row| row.transaction.customer_amount().currency())
+        });
+        let rows: Vec<Row<'_>> = every_row
             .into_iter()
             .filter(|row| {
                 reconciliation
@@ -103,10 +109,6 @@ impl VerifiedStatement {
                     .is_err()
             })
             .collect();
-        let currency = evidence.currency.found().copied().or_else(|| {
-            rows.first()
-                .map(|row| row.transaction.customer_amount().currency())
-        });
         let mut blockers: Vec<ExportBlocker> = reconciliation
             .findings
             .into_iter()
@@ -117,7 +119,8 @@ impl VerifiedStatement {
         }
         let mut transactions = Vec::new();
         for row in rows {
-            match PostedTransaction::from_row(row.transaction, missing_posting_dates) {
+            let is_proven = !reconciliation.unproven_posting_dates.contains(&row.line);
+            match PostedTransaction::from_row(row.transaction, is_proven, missing_posting_dates) {
                 Some(transaction) => transactions.push(transaction),
                 None => blockers.push(ExportBlocker::PostingDateMissing { line: row.line }),
             }
@@ -148,6 +151,13 @@ impl VerifiedStatement {
     pub fn contents(&self) -> &StatementContents {
         &self.contents
     }
+
+    pub(crate) fn without_bank_ids(mut self) -> Self {
+        for transaction in &mut self.contents.transactions {
+            transaction.bank_id = None;
+        }
+        self
+    }
 }
 
 fn contents(
@@ -169,12 +179,21 @@ fn contents(
 }
 
 impl PostedTransaction {
-    fn from_row(transaction: &Transaction, missing: MissingPostingDates) -> Option<Self> {
-        let transacted = transaction.transaction_date();
-        let posted = transaction.posting_date().or(match missing {
-            MissingPostingDates::BlockExport => None,
-            MissingPostingDates::UseTransactionDates => transacted,
-        })?;
+    fn from_row(
+        transaction: &Transaction,
+        is_posting_date_proven: bool,
+        missing: MissingPostingDates,
+    ) -> Option<Self> {
+        let posting_date = transaction.posting_date();
+        let transacted = transaction
+            .transaction_date()
+            .or(posting_date.filter(|_| !is_posting_date_proven));
+        let posted = posting_date
+            .filter(|_| is_posting_date_proven)
+            .or(match missing {
+                MissingPostingDates::BlockExport => None,
+                MissingPostingDates::UseTransactionDates => transacted,
+            })?;
         Some(Self {
             posted,
             transacted,

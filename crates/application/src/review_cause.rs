@@ -20,8 +20,10 @@ pub enum ReviewCause {
     AiReadingUnfinished,
     AiUnavailable,
     AiRefused,
+    AiDeclined,
     AiAnswerUnusable,
     AiRowUnread,
+    AiRowNotOnPdf,
     PdfEntryNotReadByAi,
     AccountNotFound,
     AccountConflicting,
@@ -39,9 +41,13 @@ pub enum ReviewCause {
     CurrencyDiffers,
     CsvRowUnread,
     CsvRowNotOnPdf,
+    NoRowInPeriod,
     PdfEntryNotInCsv,
     BalanceChangeDiffers,
+    DirectionUnproven,
     PostingDateMissing,
+    BankIdsRepeat,
+    RecordedForAnotherAccount,
     OverlapsAnotherStatement,
     DiffersFromRecorded,
     DetailsForgotten,
@@ -65,6 +71,7 @@ impl ReviewCause {
             Self::AiReadingUnfinished
                 | Self::AiUnavailable
                 | Self::AiRefused
+                | Self::AiDeclined
                 | Self::AiAnswerUnusable
         )
     }
@@ -103,6 +110,7 @@ impl From<Finding> for ReviewCause {
             Finding::CurrencyDiffers { .. } => Self::CurrencyDiffers,
             Finding::BalanceDateOutsidePeriod => Self::BalanceDateOutsidePeriod,
             Finding::BalanceChangeDiffers => Self::BalanceChangeDiffers,
+            Finding::NoRowInPeriod => Self::NoRowInPeriod,
         }
     }
 }
@@ -112,6 +120,7 @@ impl From<AiProblem> for ReviewCause {
         match problem {
             AiProblem::Unavailable => Self::AiUnavailable,
             AiProblem::Refused => Self::AiRefused,
+            AiProblem::Declined => Self::AiDeclined,
             AiProblem::AnswerUnusable => Self::AiAnswerUnusable,
         }
     }

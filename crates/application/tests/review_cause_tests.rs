@@ -43,6 +43,7 @@ fn only_an_unfinished_ai_reading_waits_for_ai() {
             "ai_reading_unfinished",
             "ai_unavailable",
             "ai_refused",
+            "ai_declined",
             "ai_answer_unusable",
         ]
     );

@@ -2,6 +2,8 @@
 mod bank_files;
 #[path = "support/file_names.rs"]
 mod file_names;
+#[path = "support/full_disk.rs"]
+mod full_disk;
 #[path = "../../pdf-statements/tests/support/mod.rs"]
 mod pdf;
 #[path = "support/synthetic_statement.rs"]
@@ -13,15 +15,18 @@ use std::time::{Duration, Instant};
 
 use bank_files::BankFiles;
 use file_names::file_names;
+use full_disk::{accept_results, refuse_results};
 use syncengine_application::ExportScope::{Everything, NewAndCorrected};
 use syncengine_application::{
-    ConfirmedStatement, DecisionProblem, ItemOutcome, JobId, ReviewCause, start_job,
+    ConfirmedStatement, DecisionProblem, ExportBlocker, Finding, ItemOutcome, JobId, ReviewCause,
+    StoreProblem, start_job,
 };
 use syncengine_domain::{
     AmountOwed, Category, Currency, Date, ExtractionPlan, MaskedAccount, StatementPeriod,
 };
 use syncengine_local_processor::{
-    Configuration, JobState, JobStatus, LocalProcessor, LocalWorkspace, ProcessingProblem,
+    Configuration, JobFailure, JobState, JobStatus, LocalProcessor, LocalWorkspace,
+    ProcessingProblem,
 };
 use syncengine_workspace_store::{Retention, WorkspaceStore};
 use synthetic_statement::{csv_of, pdf_of};
@@ -189,12 +194,32 @@ fn an_interrupted_job_continues_with_the_same_id() {
     let interrupted = interrupted_job(&home);
     let before = home.workspace().job(Some(&interrupted)).unwrap().unwrap();
     assert_eq!(before.state, JobState::Interrupted);
+    assert_eq!(before.stopped_by, None);
 
     let continued = home.workspace().process().unwrap();
 
     assert_eq!(continued.id, interrupted);
     assert_eq!((continued.total, continued.is_continued), (2, true));
     assert_eq!(home.wait().state, JobState::Finished);
+}
+
+#[test]
+fn a_job_that_cannot_save_its_results_says_why_and_can_go_on() {
+    let home = Home::new(with_months(2), "");
+    refuse_results(&home.files, "home");
+    let started = home.workspace().process().unwrap();
+
+    let stopped = home.wait();
+
+    assert_eq!(stopped.state, JobState::Interrupted);
+    let failure = JobFailure::Store(StoreProblem::Unavailable);
+    assert_eq!(stopped.stopped_by, Some(failure));
+    accept_results(&home.files, "home");
+    let continued = home.workspace().process().unwrap();
+    assert_eq!((continued.id, continued.is_continued), (started.id, true));
+    let finished = home.wait();
+    assert_eq!(finished.state, JobState::Finished);
+    assert_eq!(finished.stopped_by, None);
 }
 
 #[test]
@@ -225,7 +250,7 @@ fn a_decision_is_checked_remembered_and_used_by_the_next_job() {
     let files = BankFiles::new(&["home"]);
     files.write("home", "alone.csv", csv_of(0));
     let home = Home::new(files, "");
-    let [item] = &home.workspace().review().unwrap()[..] else {
+    let [item] = &home.workspace().review().unwrap().items[..] else {
         panic!("one statement waits");
     };
     let mut decision = item.next_decision.clone();
@@ -237,15 +262,17 @@ fn a_decision_is_checked_remembered_and_used_by_the_next_job() {
             closing_balance: Some(AmountOwed::from_cents(closing_cents)),
             balance_date: Some(january(28)),
             currency: None,
+            confirmations: BTreeSet::new(),
         };
         home.workspace().decide(&decision)
     };
 
     assert_eq!(
         confirm(699_76),
-        Err(DecisionProblem::StillBlocked(BTreeSet::from([
-            ReviewCause::BalanceChangeDiffers
-        ])))
+        Err(DecisionProblem::StillBlocked {
+            causes: BTreeSet::from([ReviewCause::BalanceChangeDiffers]),
+            blockers: vec![ExportBlocker::Disagreement(Finding::BalanceChangeDiffers)],
+        })
     );
     assert_eq!(confirm(699_75), Ok(()));
 
@@ -261,11 +288,53 @@ fn a_decision_is_checked_remembered_and_used_by_the_next_job() {
 }
 
 #[test]
+fn a_csv_recorded_for_a_mistyped_account_is_not_recorded_again_with_its_pdf() {
+    let files = BankFiles::new(&["home"]);
+    files.write("home", "january.csv", csv_of(0));
+    let home = Home::new(files, "");
+    let mut decision = home.workspace().review().unwrap().items[0]
+        .next_decision
+        .clone();
+    decision.statement = ConfirmedStatement {
+        account: MaskedAccount::from_printed("4321"),
+        period: StatementPeriod::new(january(1), january(28)),
+        opening_balance: Some(AmountOwed::from_cents(80_00)),
+        closing_balance: Some(AmountOwed::from_cents(699_75)),
+        balance_date: Some(january(28)),
+        ..ConfirmedStatement::default()
+    };
+    assert_eq!(home.workspace().decide(&decision), Ok(()));
+    assert!(matches!(home.outcomes()[..], [ItemOutcome::Recorded(_)]));
+
+    home.files.write("home", "january.pdf", pdf_of(0));
+
+    let another =
+        ItemOutcome::NeedsReview(BTreeSet::from([ReviewCause::RecordedForAnotherAccount]));
+    assert_eq!(home.outcomes(), [another]);
+    assert_eq!(home.workspace().statements().unwrap().len(), 1);
+}
+
+#[test]
+fn a_csv_row_without_a_pdf_is_reported_as_left_out() {
+    let files = with_months(1);
+    let two_months = csv_of(0) + csv_of(1).split_once('\n').unwrap().1;
+    files.write("home", "synthetic-card-1234-0.csv", two_months);
+    let home = Home::new(files, "");
+
+    let left_out = home.workspace().left_out().unwrap();
+
+    let counts: Vec<usize> = left_out.rows.iter().map(|rows| rows.count).collect();
+    assert_eq!((counts, left_out.refused.len()), (vec![2], 0));
+}
+
+#[test]
 fn an_answer_about_a_csv_is_used_when_the_files_are_read_again() {
     let files = BankFiles::new(&["home"]);
     files.write("home", "alone.csv", csv_of(0).replace(" (CAD)", ""));
     let home = Home::new(files, "");
-    let mut decision = home.workspace().review().unwrap()[0].next_decision.clone();
+    let mut decision = home.workspace().review().unwrap().items[0]
+        .next_decision
+        .clone();
     decision.csv.currency = Some(Currency::Usd);
 
     assert_eq!(home.workspace().decide(&decision), Ok(()));

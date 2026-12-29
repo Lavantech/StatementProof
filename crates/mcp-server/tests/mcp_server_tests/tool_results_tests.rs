@@ -4,6 +4,7 @@ use std::os::unix::fs::symlink;
 use crate::assistant::Assistant;
 use crate::bank_files::BankFiles;
 use crate::file_names::file_names;
+use crate::full_disk::{accept_results, refuse_results};
 use crate::synthetic_statement::{csv_of, pdf_of};
 use serde_json::{Value, json};
 
@@ -47,6 +48,25 @@ fn january(problem: Option<&str>) -> Value {
             "problem": problem
         }]
     })
+}
+
+#[tokio::test]
+async fn a_job_that_cannot_save_its_results_says_why() {
+    let files = BankFiles::new(&["home"]);
+    files.add_month("home", 0);
+    let assistant = assistant(&files).await;
+    refuse_results(&files, "home");
+    assistant.ask("process_statements", json!({})).await;
+
+    let stopped = assistant.finish_job().await;
+
+    assert_eq!(stopped["state"], "interrupted");
+    assert_eq!(stopped["stopped_by"], "state_unavailable");
+    accept_results(&files, "home");
+    assistant.ask("process_statements", json!({})).await;
+    let finished = assistant.finish_job().await;
+    assert_eq!(finished["state"], "finished");
+    assert_eq!(finished["stopped_by"], Value::Null);
 }
 
 #[tokio::test]
@@ -125,7 +145,8 @@ async fn a_bulk_job_reports_counts_and_a_blocked_statement_stops_nothing() {
             "recorded": 1,
             "unchanged": 0,
             "corrected": 0,
-            "needs_review": 3
+            "needs_review": 3,
+            "stopped_by": null
         })
     );
     assert_eq!(assistant.ask("export_ofx", json!({})).await, january(None));
@@ -150,9 +171,34 @@ async fn a_statement_that_waits_for_the_user_is_listed_with_its_reasons() {
             "items": [{
                 "item": 1,
                 "causes": ["csv_row_not_on_pdf", "balance_change_differs"]
-            }]
+            }],
+            "rows_left_out": 0,
+            "files_not_opened": 0
         })
     );
+}
+
+#[tokio::test]
+async fn rows_and_files_that_no_statement_holds_are_counted() {
+    let files = BankFiles::new(&["home"]);
+    let february = csv_of(1);
+    let (_, its_rows) = february.split_once('\n').unwrap();
+    files.write("home", "two-months.csv", csv_of(0) + its_rows);
+    files.write("home", "january.pdf", pdf_of(0));
+    let elsewhere = files.folder("home", "state").join("elsewhere.csv");
+    fs::write(&elsewhere, csv_of(2)).unwrap();
+    symlink(
+        &elsewhere,
+        files.folder("home", "statements").join("link.csv"),
+    )
+    .unwrap();
+    let assistant = processed(&files).await;
+
+    let listed = assistant.ask("list_review_items", json!({})).await;
+
+    assert_eq!(listed["items"], json!([]));
+    assert_eq!(listed["rows_left_out"], json!(2));
+    assert_eq!(listed["files_not_opened"], json!(1));
 }
 
 #[tokio::test]
@@ -189,7 +235,7 @@ async fn later_jobs_count_unchanged_and_corrected_statements() {
     let first = assistant.ask("get_status", json!({})).await["job_id"].clone();
     files.write(
         "home",
-        "synthetic-visa-1234-1.csv",
+        "synthetic-card-1234-1.csv",
         csv_of(1).replace("SYNTHETIC SHOP", "SYNTHETIC SHOP NORTH"),
     );
 

@@ -24,6 +24,7 @@ You cannot approve, correct or see a transaction. \
 A PDF without a CSV is read by the AI model the user chose in the configuration, never by you. \
 When a statement needs review, tell the user the reason and that only they can resolve it, \
 on the review page of SyncEngine. \
+When rows are left out or files cannot be opened, tell the user that the review page lists them. \
 Never open that page, and never open, read or ask for the statement files, the outbox, the database, \
 the configuration or the password yourself.";
 
@@ -135,7 +136,8 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Report the progress and the results of a job as counts.",
+        description = "Report the progress and the results of a job as counts. When stopped_by has a \
+            value, tell the user that reason before you continue the job.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_status(
@@ -153,7 +155,8 @@ impl McpServer {
 
     #[tool(
         description = "List the statements of a job that wait for the user, with reason codes. \
-            Only the user can resolve them.",
+            Only the user can resolve them. rows_left_out counts the CSV rows that no statement \
+            covers now, and files_not_opened the files SyncEngine cannot open.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_review_items(
@@ -161,10 +164,8 @@ impl McpServer {
         Parameters(request): Parameters<JobRequest>,
     ) -> Result<Json<ReviewList>, ToolProblem> {
         self.in_workspace(request.workspace, move |name, workspace| {
-            Ok(ReviewList::new(
-                name,
-                &find_job(workspace, request.job_id.as_deref())?,
-            ))
+            let job = find_job(workspace, request.job_id.as_deref())?;
+            Ok(ReviewList::new(name, &job, &workspace.left_out()?))
         })
         .await
     }

@@ -1,9 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 use syncengine_application::{
-    ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, MatchedColumn, OwnerDecision,
-    ReviewItem, StatementField, UnknownColumns,
+    Confirmation, ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, MatchedColumn,
+    OwnerDecision, ReviewItem, StatementField, UnknownColumns,
 };
 use syncengine_domain::{AmountOwed, Currency, Date, MaskedAccount, SourceSign, StatementPeriod};
 use syncengine_statement_text::parse_cents;
@@ -47,6 +47,11 @@ impl DecisionForm {
             .map(String::as_str)
     }
 
+    pub(crate) fn confirms(&self, confirmation: Confirmation) -> bool {
+        self.chosen_fields
+            .contains_key(&confirmation_input(confirmation))
+    }
+
     pub(crate) fn read(&self, item: &ReviewItem) -> Result<OwnerDecision, Unreadable> {
         let next = item.next_decision.clone();
         let columns = match item.group.unknown_columns() {
@@ -84,9 +89,20 @@ impl DecisionForm {
                     field,
                 })
             });
-        columns
-            .collect::<Result<_, _>>()
-            .map(|columns| Some(ConfirmedColumns::Matched(columns)))
+        let columns: Vec<MatchedColumn> = columns.collect::<Result<_, _>>()?;
+        let mut used = BTreeSet::new();
+        let is_used_twice =
+            |field: StatementField| field != StatementField::Amount && !used.insert(field);
+        if columns
+            .iter()
+            .filter_map(|column| column.field)
+            .any(is_used_twice)
+        {
+            return Err(Unreadable {
+                reason: "Two columns cannot hold the same, unless both hold an amount.",
+            });
+        }
+        Ok(Some(ConfirmedColumns::Matched(columns)))
     }
 
     fn read_names(&self) -> Result<Option<ConfirmedColumns>, Unreadable> {
@@ -153,6 +169,11 @@ impl DecisionForm {
                 .or(known.balance_date)
                 .or(last_day),
             currency: read_currency(&self.currency)?.or(known.currency),
+            confirmations: Confirmation::ALL
+                .into_iter()
+                .filter(|confirmation| self.confirms(*confirmation))
+                .chain(known.confirmations)
+                .collect(),
         })
     }
 
@@ -175,6 +196,10 @@ impl DecisionForm {
 
 pub(crate) fn column_input(position: usize) -> String {
     format!("column-{position}")
+}
+
+pub(crate) fn confirmation_input(confirmation: Confirmation) -> String {
+    format!("confirm-{}", confirmation.code())
 }
 
 fn read_balance(text: &str) -> Result<Option<AmountOwed>, Unreadable> {

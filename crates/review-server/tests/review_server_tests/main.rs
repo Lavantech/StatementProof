@@ -9,6 +9,8 @@ mod decision_tests;
 mod fake_ollama;
 #[path = "../../../language-models/tests/support/fake_server.rs"]
 mod fake_server;
+#[path = "../../../local-processor/tests/support/full_disk.rs"]
+mod full_disk;
 mod owner_password_tests;
 #[path = "../../../pdf-statements/tests/support/mod.rs"]
 mod pdf;

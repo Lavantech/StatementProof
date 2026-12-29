@@ -31,6 +31,10 @@ fn a_row_that_cannot_be_read_says_why() {
             InvalidPostingDate,
         ),
         (
+            "2026-03-03,2026-03-02,Purchase,SYNTHETIC,1.00,CAD",
+            PostedBeforeTransacted,
+        ),
+        (
             "2026-03-02,2026-03-03,Purchase,  ,1.00,CAD",
             MissingDescription,
         ),

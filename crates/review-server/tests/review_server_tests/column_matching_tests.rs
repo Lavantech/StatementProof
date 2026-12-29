@@ -250,6 +250,15 @@ async fn a_choice_that_is_not_on_the_list_is_refused() {
         let page = browser.post(&item, &form).await;
         assert!(page.has("Nothing was saved. Choose what each column holds."));
     }
+    let twice = [
+        "transaction_date",
+        "description",
+        "description",
+        "debit",
+        "credit",
+    ];
+    let page = browser.post(&item, &choices(1, &twice)).await;
+    assert!(page.has("Nothing was saved. Two columns cannot hold the same"));
     let page = browser.post(&item, "revision=1").await;
     assert!(page.has("because you changed nothing"));
     let page = browser.post(&item, &choices(1, &["not_used"; 5])).await;

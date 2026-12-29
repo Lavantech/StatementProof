@@ -44,19 +44,26 @@ You stay signed in until you have done nothing for 15 minutes, sign out, or stop
 | A PDF that does not show a value, or shows several | That value. When there are several, the page lists each one with its page number. |
 | A CSV that is unclear | The currency, the order of day and month, how a purchase is written, or the names of the columns when the file has none |
 | A CSV with [unknown column names](#a-csv-with-unknown-column-names) | What each column holds |
+| Equal balances at the start and the end, after you said how the CSV writes a purchase | Whether the amounts are the right way round. The page shows some of them. |
+| One bank ID for several transactions | Whether to export the statement without the bank's IDs. A finance app skips a transaction whose ID it already has. |
+| A CSV that was recorded before under another account number | Whether to record it again. The earlier statement stays, so do not import its file, or delete its transactions if you did. |
 
 The page checks your answer before it saves anything. The opening balance and the transactions must add up to the closing balance. When they do not, nothing is saved and the page says why. When they do, the statement is recorded, and it is part of the next export.
 
 An answer belongs to exactly the files you looked at, in one workspace. A new download of the same statement has to be answered again. If something changed after you opened the page, your answer is refused and you see the current version.
 
+## What was left out
+
+The start page lists what no statement holds. It names each file that SyncEngine cannot open, and each CSV with rows that no statement covers, with the days of those rows. A CSV often covers more days than its PDF. Add the PDF for the other days, and the rows are used.
+
 ## What you cannot answer
 
-- **A value the PDF states clearly** cannot be replaced.
+- **A value the PDF states clearly** cannot be replaced. When it shows several account numbers, you can choose only one of those.
 - **A transaction that differs between the CSV and the PDF** is shown, but cannot be approved. Download both files again.
 - **A transaction that AI read from a PDF** cannot be edited. Let AI [read the PDF again](#a-pdf-that-ai-reads), or add the CSV.
 - **A missing posting date** is decided for the whole workspace by the setting `missing_posting_dates`.
 
-An answer about the values of a statement cannot be taken back, so compare it with your statement first. The check finds one wrong balance, because the values no longer add up. It cannot find wrong account digits, wrong days that cover the same transactions, or two balances that are wrong by the same amount.
+An answer about the values of a statement cannot be taken back, so compare it with your statement first. The check finds one wrong balance, because the values no longer add up. It cannot find wrong account digits before the PDF is there, wrong days that cover the same transactions, or two balances that are wrong by the same amount.
 
 ## A CSV with unknown column names
 
@@ -64,7 +71,7 @@ Every bank names its columns differently, and in its own language. When SyncEngi
 
 Some choices are already made. They come from a file with the same names that you matched before, from an [AI model](../ai/README.md) if you chose one, or from names SyncEngine knows. They are only suggestions, and nothing is read with them until you select **Check and save**. Compare each one with its example.
 
-A statement needs a date, a description, and either one amount or a debit and a credit. A match is refused when no row can be read with it. Afterwards the CSV goes through the same checks as any other, so two swapped columns show up as a difference from the PDF or as a balance that does not add up.
+A statement needs a date, a description, and either one amount or a debit and a credit. A match is refused when no row can be read with it. Afterwards the CSV goes through the same checks as any other. Swapped amounts show up as a balance that does not add up. Swapped dates show up as rows that were posted before they were made, or as a posting date that the PDF does not prove.
 
 If a match was wrong, open the statement and select **Answer again**. That takes back your answers about the CSV, including the currency and the order of day and month. It works as long as the statement is not recorded.
 

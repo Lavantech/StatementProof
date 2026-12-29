@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use syncengine_domain::{ExtractionPlan, Fingerprint};
 
+use crate::printed_text::Place;
 use crate::{
     AiProblem, AiReaders, AssessmentRules, ColumnMatch, ColumnMatchStore, ColumnMatcher,
     ItemResult, PrintedPage, ProposalStore, ProposedTransaction, SourceSet, StatementField,
@@ -10,6 +11,7 @@ use crate::{
 };
 
 const TRIES_FOR_A_USABLE_ANSWER: usize = 2;
+const SEPARATE_SIGNS: [&str; 5] = ["CR", "Cr", "-", "–", "−"];
 
 pub fn discard_wrong_reading<S: StatementRecords>(
     sources: &SourceSet,
@@ -118,18 +120,39 @@ fn ask_until_usable<T>(
 }
 
 fn are_printed(proposals: &[ProposedTransaction], page: &PrintedPage) -> bool {
-    let mut used_amounts = BTreeSet::new();
-    proposals.iter().all(|proposal| {
-        let lines = proposal.first_line..=proposal.last_line;
-        let dates = [&proposal.transaction_date, &proposal.posting_date];
-        let mut texts = dates
-            .into_iter()
-            .flatten()
-            .chain([&proposal.description, &proposal.amount]);
-        texts.all(|text| !page.places_of(text, &lines).is_empty())
-            && page
-                .places_of(&proposal.amount, &lines)
-                .into_iter()
-                .any(|place| used_amounts.insert(place))
-    })
+    let mut lines: Vec<(usize, usize)> = proposals
+        .iter()
+        .map(|proposal| (proposal.first_line, proposal.last_line))
+        .collect();
+    lines.sort_unstable();
+    let share_no_line = lines
+        .iter()
+        .zip(lines.iter().skip(1))
+        .all(|((_, last), (next, _))| last < next);
+    share_no_line && proposals.iter().all(|proposal| is_printed(proposal, page))
+}
+
+fn is_printed(proposal: &ProposedTransaction, page: &PrintedPage) -> bool {
+    let lines = proposal.first_line..=proposal.last_line;
+    let places = |text: &String| page.places_of(text, &lines);
+    let dates: Vec<Vec<Place>> = [&proposal.transaction_date, &proposal.posting_date]
+        .into_iter()
+        .flatten()
+        .map(places)
+        .collect();
+    let are_dates_printed = match dates.as_slice() {
+        [first, second] => first
+            .iter()
+            .any(|date| second.iter().any(|other| date != other)),
+        _ => dates.iter().all(|date| !date.is_empty()),
+    };
+    let amount = places(&proposal.amount);
+    let beside: Vec<Place> = dates.into_iter().flatten().chain(amount.clone()).collect();
+    let is_description_near = places(&proposal.description)
+        .into_iter()
+        .any(|place| beside.iter().any(|other| place.is_beside(*other)));
+    let keeps_its_sign = SEPARATE_SIGNS
+        .iter()
+        .all(|sign| places(&format!("{} {sign}", proposal.amount)).is_empty());
+    are_dates_printed && !amount.is_empty() && is_description_near && keeps_its_sign
 }

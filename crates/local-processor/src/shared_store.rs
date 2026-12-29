@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use syncengine_application::{
     CategoryStore, ColumnMatch, ColumnMatchStore, DecisionStore, ItemResult, Job, JobId, JobStore,
     OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction,
-    PublishedFile, RecordedStatement, SourceSet, StatementHistory, StatementRevision, StoreProblem,
+    PublishedFile, RecordedStatement, SourceSet, StatementHistory, StatementKey, StatementRevision,
+    StoreProblem,
 };
 use syncengine_domain::{Category, Currency, Fingerprint, MaskedAccount};
 use syncengine_workspace_store::WorkspaceStore;
@@ -60,6 +61,10 @@ impl StatementHistory for SharedStore {
         currency: Currency,
     ) -> Result<Vec<RecordedStatement>, StoreProblem> {
         self.lock().statements_of(account, currency)
+    }
+
+    fn recorded_from(&self, sources: &SourceSet) -> Result<Vec<StatementKey>, StoreProblem> {
+        self.lock().recorded_from(sources)
     }
 
     fn record_export(

@@ -1,8 +1,9 @@
+use std::collections::BTreeSet;
 use std::fmt;
 
 use syncengine_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
 
-use crate::{Evidence, PrintedText, StatementEvidence};
+use crate::{Confirmation, Evidence, PrintedText, StatementEvidence};
 
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct ConfirmedStatement {
@@ -12,13 +13,14 @@ pub struct ConfirmedStatement {
     pub closing_balance: Option<AmountOwed>,
     pub balance_date: Option<Date>,
     pub currency: Option<Currency>,
+    pub confirmations: BTreeSet<Confirmation>,
 }
 
 impl ConfirmedStatement {
     #[must_use]
     pub fn fill_gaps(&self, evidence: &StatementEvidence) -> StatementEvidence {
         StatementEvidence {
-            account: fill_gap(&evidence.account, self.account.as_ref()),
+            account: fill_gap(&evidence.account, self.account_printed_in(evidence)),
             period: fill_gap(&evidence.period, self.period.as_ref()),
             opening_balance: fill_gap(&evidence.opening_balance, self.opening_balance.as_ref()),
             closing_balance: fill_gap(&evidence.closing_balance, self.closing_balance.as_ref()),
@@ -27,6 +29,17 @@ impl ConfirmedStatement {
             entries: evidence.entries.clone(),
             text: evidence.text.clone(),
         }
+    }
+
+    fn account_printed_in(&self, evidence: &StatementEvidence) -> Option<&MaskedAccount> {
+        self.account.as_ref().filter(|account| {
+            let Evidence::Conflicting { candidates } = &evidence.account else {
+                return true;
+            };
+            candidates
+                .iter()
+                .any(|candidate| candidate.value == **account)
+        })
     }
 
     #[must_use]

@@ -1,6 +1,8 @@
 #[path = "../crates/pdf-statements/tests/support/mod.rs"]
 mod support;
 
+use std::collections::BTreeSet;
+
 use support::statement_pdf;
 use syncengine_application::{
     ConfirmedFacts, EvidenceReader, Finding, FormatDetector, Reconciliation, StatementFact,
@@ -113,6 +115,7 @@ fn a_csv_with_an_extra_month_agrees_with_the_pdf_of_one_month() {
         Reconciliation {
             findings: Vec::new(),
             rows_not_covered: vec![6],
+            unproven_posting_dates: BTreeSet::new(),
         }
     );
 }

@@ -1,6 +1,6 @@
 mod support;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use support::{Purchase, csv_with, march, pdf_between, pdf_with};
@@ -123,6 +123,13 @@ impl StatementParser for SyntheticReader {
         }
         Ok(statement)
     }
+
+    fn amounts_in(&self, document: &[u8]) -> BTreeSet<u64> {
+        purchases(document)
+            .into_iter()
+            .map(|(_, cents)| cents.unsigned_abs())
+            .collect()
+    }
 }
 
 impl EvidenceReader for SyntheticReader {
@@ -172,8 +179,8 @@ fn group(names: &[&str], plan: ExtractionPlan) -> (Vec<String>, ExtractionPlan) 
 #[test]
 fn files_are_grouped_by_content_even_when_their_names_mislead() {
     let intake = take_in(&[
-        ("march-visa.csv", "csv 3=1250 9=335"),
-        ("march-visa.pdf", "pdf 4=777 8=9100"),
+        ("march-card.csv", "csv 3=1250 9=335"),
+        ("march-card.pdf", "pdf 4=777 8=9100"),
         ("scan-0042.pdf", "pdf 3=1250 9=335"),
         ("travel.csv", "csv 4=777 8=9100"),
     ]);
@@ -181,8 +188,8 @@ fn files_are_grouped_by_content_even_when_their_names_mislead() {
     assert_eq!(
         plans(&intake),
         [
-            group(&["march-visa.csv", "scan-0042.pdf"], CSV_WITH_PDF),
-            group(&["march-visa.pdf", "travel.csv"], CSV_WITH_PDF),
+            group(&["march-card.csv", "scan-0042.pdf"], CSV_WITH_PDF),
+            group(&["march-card.pdf", "travel.csv"], CSV_WITH_PDF),
         ]
     );
     assert_eq!(intake.other_files, 3);
@@ -291,16 +298,13 @@ fn files_without_a_reader_go_to_review_alone() {
 }
 
 #[test]
-fn a_pdf_waits_while_its_csv_may_be_among_the_files_that_were_not_read() {
+fn a_pdf_waits_while_an_unread_file_holds_most_of_its_amounts() {
     for unread in [
-        "csv unclear 3=1250",
-        "csv broken 3=1250",
-        "xls",
-        "a new layout",
-        "locked",
-        "outside",
+        "csv unclear 3=1250 9=335",
+        "csv broken 3=1250 9=335 12=777",
+        "a new layout 3=1250 9=335",
     ] {
-        let intake = take_in(&[("a.csv", unread), ("b.pdf", "pdf 3=1250")]);
+        let intake = take_in(&[("a.csv", unread), ("b.pdf", "pdf 3=1250 9=335")]);
 
         assert_eq!(
             plans(&intake).last().unwrap(),
@@ -308,6 +312,37 @@ fn a_pdf_waits_while_its_csv_may_be_among_the_files_that_were_not_read() {
             "{unread}"
         );
     }
+}
+
+#[test]
+fn an_unread_file_with_other_amounts_does_not_hold_back_a_pdf() {
+    for unread in [
+        "csv unclear 4=777",
+        "csv broken 3=1250",
+        "a shopping list",
+        "xls",
+        "locked",
+        "outside",
+    ] {
+        let intake = take_in(&[("a.csv", unread), ("b.pdf", "pdf 3=1250 9=335")]);
+
+        assert_eq!(
+            plans(&intake).last().unwrap(),
+            &group(&["b.pdf"], PdfOnly),
+            "{unread}"
+        );
+    }
+}
+
+#[test]
+fn a_pdf_without_readable_entries_waits_for_every_file_with_amounts() {
+    let next_to = |unread| {
+        let intake = take_in(&[("a.csv", unread), ("b.pdf", "pdf")]);
+        plans(&intake).last().unwrap().1
+    };
+
+    assert_eq!(next_to("csv unclear 4=777"), Review(PossibleCsvNotRead));
+    assert_eq!(next_to("a shopping list"), PdfOnly);
 }
 
 #[test]

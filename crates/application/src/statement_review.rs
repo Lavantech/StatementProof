@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
 use crate::{
-    AiProblem, Assessment, AssessmentRules, ItemOutcome, ItemResult, Job, JobStore, OwnerDecision,
-    ReviewCause, SourceSet, StatementGroup, StatementIntake, StatementRecords, StoreProblem,
-    assess_group,
+    AiProblem, Assessment, AssessmentRules, ItemOutcome, ItemResult, Job, JobStore, LeftOut,
+    OwnerDecision, ReviewCause, SourceSet, StatementGroup, StatementIntake, StatementRecords,
+    StoreProblem, assess_group, left_out,
 };
 
 #[derive(Debug, Clone)]
@@ -14,14 +14,21 @@ pub struct ReviewItem {
     pub has_csv_answers: bool,
 }
 
+#[derive(Debug, Clone)]
+pub struct StatementReview {
+    pub items: Vec<ReviewItem>,
+    pub left_out: LeftOut,
+}
+
 pub fn review_statements<S: StatementRecords + JobStore>(
     intake: StatementIntake,
     rules: &AssessmentRules<'_>,
     store: &S,
-) -> Result<Vec<ReviewItem>, StoreProblem> {
+) -> Result<StatementReview, StoreProblem> {
     let decisions = store.decisions()?;
     let latest_job = store.latest_job()?;
-    intake
+    let left_out = left_out(&intake, &decisions);
+    let items = intake
         .groups
         .into_iter()
         .map(|group| {
@@ -35,7 +42,8 @@ pub fn review_statements<S: StatementRecords + JobStore>(
                 group,
             })
         })
-        .collect()
+        .collect::<Result<_, StoreProblem>>()?;
+    Ok(StatementReview { items, left_out })
 }
 
 pub(crate) fn name_problem(causes: &mut BTreeSet<ReviewCause>, problem: ReviewCause) {
@@ -55,6 +63,7 @@ fn name_ai_problem(
     let known_problems = [
         AiProblem::Unavailable,
         AiProblem::Refused,
+        AiProblem::Declined,
         AiProblem::AnswerUnusable,
     ]
     .map(ReviewCause::from);

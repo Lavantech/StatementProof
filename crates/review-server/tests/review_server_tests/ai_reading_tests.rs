@@ -94,7 +94,7 @@ async fn a_transaction_the_ai_left_out_is_shown_and_read_again() {
     let page = browser.get(&item).await;
 
     assert!(page.has("The PDF shows a transaction that AI left out."));
-    assert!(page.has("PDF page 1") && page.has("-615.50"));
+    assert!(page.has("PDF page 1") && page.has(">615.50<"));
     assert!(page.has("Values of the statement") && page.has("699.75, on page 1"));
     assert!(page.has(">Read again with AI<") && !page.has("Check and save"));
     ollama.set(Mood::Right);

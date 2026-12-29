@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use syncengine_application::Finding::{
     BalanceChangeDiffers, CurrencyDiffers, EntryNotInRows, NotFound, RowNotOnStatement, UnreadRow,
 };
@@ -82,6 +84,7 @@ fn agrees_except(rows_not_covered: &[u64]) -> Reconciliation {
     Reconciliation {
         findings: Vec::new(),
         rows_not_covered: rows_not_covered.to_vec(),
+        unproven_posting_dates: BTreeSet::new(),
     }
 }
 
@@ -109,6 +112,7 @@ fn a_shorter_csv_is_flagged_because_the_pdf_has_more() {
         Reconciliation {
             findings: vec![EntryNotInRows { page: 1, line: 2 }, BalanceChangeDiffers],
             rows_not_covered: Vec::new(),
+            unproven_posting_dates: BTreeSet::new(),
         }
     );
 }
@@ -123,6 +127,7 @@ fn a_csv_that_overlaps_part_of_the_period_is_flagged_and_lists_the_rest() {
         Reconciliation {
             findings: vec![EntryNotInRows { page: 1, line: 1 }, BalanceChangeDiffers],
             rows_not_covered: vec![3],
+            unproven_posting_dates: BTreeSet::new(),
         }
     );
 }
@@ -136,6 +141,7 @@ fn a_csv_without_dates_in_the_period_covers_nothing() {
         Reconciliation {
             findings: vec![EntryNotInRows { page: 1, line: 1 }, BalanceChangeDiffers],
             rows_not_covered: vec![2],
+            unproven_posting_dates: BTreeSet::new(),
         }
     );
 }
@@ -207,6 +213,7 @@ fn a_transaction_date_with_time_left_to_post_must_be_in_the_pdf() {
             Reconciliation {
                 findings: vec![RowNotOnStatement { line: 3 }, BalanceChangeDiffers],
                 rows_not_covered: Vec::new(),
+                unproven_posting_dates: BTreeSet::new(),
             }
         );
     }
@@ -227,6 +234,7 @@ fn a_transaction_date_after_the_period_is_never_covered() {
         Reconciliation {
             findings: vec![EntryNotInRows { page: 1, line: 2 }, BalanceChangeDiffers],
             rows_not_covered: vec![3],
+            unproven_posting_dates: BTreeSet::new(),
         }
     );
 }
@@ -253,6 +261,7 @@ fn a_row_that_could_not_be_read_is_flagged_because_its_date_is_unknown() {
         Reconciliation {
             findings: vec![UnreadRow { line: 3 }],
             rows_not_covered: Vec::new(),
+            unproven_posting_dates: BTreeSet::new(),
         }
     );
 }
@@ -279,6 +288,7 @@ fn the_currency_is_only_compared_on_covered_rows() {
         Reconciliation {
             findings: vec![CurrencyDiffers { line: 4 }],
             rows_not_covered: Vec::new(),
+            unproven_posting_dates: BTreeSet::new(),
         }
     );
 }
@@ -296,6 +306,7 @@ fn a_missing_fact_is_still_flagged_when_rows_are_not_covered() {
         Reconciliation {
             findings: vec![NotFound(StatementFact::Account)],
             rows_not_covered: vec![3],
+            unproven_posting_dates: BTreeSet::new(),
         }
     );
 }

@@ -13,7 +13,9 @@ pub use configuration::{
     Configuration, ConfigurationProblem, ReviewSettings, WorkspacePolicy, WorkspaceSettings,
 };
 pub use local_processor::{LocalProcessor, SetupProblem};
-pub use local_workspace::{JobState, JobStatus, LocalWorkspace, ProcessingProblem, StartedJob};
+pub use local_workspace::{
+    JobFailure, JobState, JobStatus, LocalWorkspace, ProcessingProblem, StartedJob,
+};
 pub use private_file::write_private_file;
 pub use private_panics::hide_panic_messages;
 pub use server_settings::{HomeAddress, ServerSettings, known_hosts};

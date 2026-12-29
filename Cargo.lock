@@ -2636,6 +2636,7 @@ version = "0.1.0"
 dependencies = [
  "http",
  "pdf-writer",
+ "rusqlite",
  "serde",
  "serde_json",
  "syncengine-ai-reading",
@@ -2660,6 +2661,7 @@ dependencies = [
  "getrandom 0.4.4",
  "pdf-writer",
  "rmcp",
+ "rusqlite",
  "schemars",
  "serde",
  "serde_json",
@@ -2724,6 +2726,7 @@ dependencies = [
  "axum",
  "maud",
  "pdf-writer",
+ "rusqlite",
  "serde",
  "serde_json",
  "strum",

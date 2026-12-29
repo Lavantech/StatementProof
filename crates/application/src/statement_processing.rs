@@ -108,7 +108,7 @@ fn process_group(
             Err(problem) => problem,
         },
     };
-    *outage = (problem != AiProblem::AnswerUnusable).then_some(problem);
+    *outage = problem.is_the_same_for_every_file().then_some(problem);
     name_problem(causes, problem.into());
     Ok(result)
 }

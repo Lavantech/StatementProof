@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use maud::{Html, html};
 use syncengine_application::{
-    ConfirmedStatement, ExportBlocker, Finding, ItemResult, ParsedStatement, PrintedDates,
-    ReviewCause, ReviewItem, StatementEntry, StatementEvidence,
+    Confirmation, ConfirmedStatement, ExportBlocker, Finding, ItemResult, ParsedStatement,
+    PrintedDates, ReviewCause, ReviewItem, StatementEntry, StatementEvidence,
 };
 use syncengine_domain::{Date, ExtractionPlan};
 
@@ -11,14 +11,19 @@ use super::column_table::column_table;
 use super::csv_questions::csv_questions;
 use super::facts::{Fact, statement_facts};
 use super::layout::owner_page;
-use super::wording::{amount, explain};
-use crate::decision_form::{DecisionForm, Unreadable};
+use super::wording::{amount, confirm, explain};
+use crate::decision_form::{DecisionForm, Unreadable, confirmation_input};
 use crate::statement_routes::item_path;
+
+const TRANSACTIONS_TO_COMPARE: usize = 5;
 
 pub(crate) enum Notice {
     Unreadable(Unreadable),
     NothingDecided,
-    StillBlocked(BTreeSet<ReviewCause>),
+    StillBlocked {
+        causes: BTreeSet<ReviewCause>,
+        blockers: Vec<ExportBlocker>,
+    },
 }
 
 struct Difference {
@@ -54,25 +59,40 @@ pub(crate) fn item_page(
     };
     let questions = csv_questions(item, typed);
     let columns = item.group.unknown_columns();
-    let asks = columns.is_some() || !questions.is_empty() || (is_checked && asks_for_facts(causes));
+    let (still_open, blockers) = match &notice {
+        Some(Notice::StillBlocked { causes, blockers }) => (causes, blockers),
+        _ => (causes, &item.assessment.blockers),
+    };
+    let confirmations = open_confirmations(&[causes, still_open]);
+    let asks = columns.is_some()
+        || !questions.is_empty()
+        || !confirmations.is_empty()
+        || (is_checked && asks_for_facts(causes));
     owner_page(
         &file_names(item),
         &html! {
             @if causes.is_empty() {
                 p { "Nothing is open here. The statement is recorded the next time you process." }
             } @else {
-                p { "This statement is not exported until this is resolved. Your other statements are not held back." }
+                p {
+                    "SyncEngine records nothing from these files until this is resolved. "
+                    "A version recorded before stays as it is. "
+                    "Your other statements are not held back."
+                }
                 ul.causes { @for cause in causes { li { (explain(*cause)) } } }
             }
-            @if let Some(notice) = notice { (show_notice(&notice)) }
+            @if let Some(notice) = &notice { (show_notice(notice)) }
             form method="post" action=(item_path(workspace, &item.next_decision.sources)) {
                 input type="hidden" name="revision" value=(item.next_decision.revision);
                 @if !facts.is_empty() { (show_facts(&facts, asks)) }
                 @if let Some(columns) = columns { (column_table(columns, item, typed)) }
                 @for question in &questions { (question.show()) }
+                @for confirmation in &confirmations {
+                    (ask_to_confirm(*confirmation, item, typed))
+                }
                 @if asks { button { "Check and save" } }
             }
-            (show_differences(item, evidence))
+            (show_differences(item, evidence, blockers))
             @if uses_ai && is_pdf_alone && !causes.is_empty() {
                 (offer_another_reading(workspace, item, is_checked))
             }
@@ -120,6 +140,62 @@ fn asks_for_facts(causes: &BTreeSet<ReviewCause>) -> bool {
     })
 }
 
+fn open_confirmations(causes: &[&BTreeSet<ReviewCause>]) -> Vec<Confirmation> {
+    Confirmation::ALL
+        .into_iter()
+        .filter(|confirmation| {
+            causes
+                .iter()
+                .any(|causes| causes.contains(&confirmation.resolves()))
+        })
+        .collect()
+}
+
+fn ask_to_confirm(confirmation: Confirmation, item: &ReviewItem, typed: &DecisionForm) -> Html {
+    let statement = item
+        .group
+        .sources
+        .iter()
+        .find_map(|source| source.content.statement());
+    html! {
+        @if confirmation == Confirmation::Direction
+            && let Some(statement) = statement
+        {
+            (show_signed_amounts(statement))
+        }
+        label {
+            input type="checkbox" name=(confirmation_input(confirmation)) value="yes"
+                checked[typed.confirms(confirmation)];
+            " " (confirm(confirmation))
+        }
+    }
+}
+
+fn show_signed_amounts(statement: &ParsedStatement) -> Html {
+    let transactions = statement
+        .rows
+        .iter()
+        .filter_map(|row| row.outcome.as_ref().ok())
+        .filter(|transaction| transaction.customer_amount().cents() != 0)
+        .take(TRANSACTIONS_TO_COMPARE);
+    html! {
+        h2 { "How SyncEngine reads the amounts" }
+        table {
+            thead { tr { th { "Description" } th { "Meaning" } th.amount { "Amount" } } }
+            tbody {
+                @for transaction in transactions {
+                    @let cents = transaction.customer_amount().cents();
+                    tr {
+                        td { (transaction.description()) }
+                        td { @if cents.is_negative() { "You owe more" } @else { "You owe less" } }
+                        td.amount { (amount(cents)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn offer_another_reading(workspace: &str, item: &ReviewItem, was_read: bool) -> Html {
     let item = item_path(workspace, &item.next_decision.sources);
     html! {
@@ -155,7 +231,7 @@ fn show_notice(notice: &Notice) -> Html {
             @match notice {
                 Notice::Unreadable(unreadable) => p { "Nothing was saved. " (unreadable.reason) },
                 Notice::NothingDecided => p { "Nothing was saved, because you changed nothing." },
-                Notice::StillBlocked(causes) => {
+                Notice::StillBlocked { causes, .. } => {
                     p { "Nothing was saved. With these values:" }
                     ul { @for cause in causes { li { (explain(*cause)) } } }
                 }
@@ -164,25 +240,29 @@ fn show_notice(notice: &Notice) -> Html {
     }
 }
 
-fn show_differences(item: &ReviewItem, evidence: Option<&StatementEvidence>) -> Html {
+fn show_differences(
+    item: &ReviewItem,
+    evidence: Option<&StatementEvidence>,
+    blockers: &[ExportBlocker],
+) -> Html {
     let statement = item
         .group
         .sources
         .iter()
         .find_map(|source| source.content.statement())
-        .map(|statement| (statement, "CSV line"));
+        .map(|statement| (Some(statement), "CSV line"));
     let proposed = item.assessment.proposed.as_ref();
-    let rows = statement.or(proposed.map(|proposed| (proposed, "Read by AI, number")));
-    let differences: Vec<Difference> = item
-        .assessment
-        .blockers
+    let rows = statement
+        .or(proposed.map(|proposed| (Some(proposed), "Read by AI, number")))
+        .unwrap_or((None, "CSV line"));
+    let differences: Vec<Difference> = blockers
         .iter()
         .filter_map(|blocker| describe(*blocker, rows, evidence))
         .collect();
     html! {
         @if !differences.is_empty() {
             h2 { "Transactions to look at" }
-            p { "A purchase is negative." }
+            p { "A purchase is negative. A line from the PDF shows its amount as printed." }
             table {
                 thead { tr { th { "Where" } th { "Date" } th { "Description" } th.amount { "Amount" } } }
                 tbody {
@@ -202,7 +282,7 @@ fn show_differences(item: &ReviewItem, evidence: Option<&StatementEvidence>) -> 
 
 fn describe(
     blocker: ExportBlocker,
-    rows: Option<(&ParsedStatement, &str)>,
+    (statement, place): (Option<&ParsedStatement>, &str),
     evidence: Option<&StatementEvidence>,
 ) -> Option<Difference> {
     match blocker {
@@ -211,10 +291,7 @@ fn describe(
             Finding::UnreadRow { line }
             | Finding::RowNotOnStatement { line }
             | Finding::CurrencyDiffers { line },
-        ) => {
-            let (statement, place) = rows?;
-            Some(describe_row(line, statement, place))
-        }
+        ) => Some(describe_row(line, statement, place)),
         ExportBlocker::Disagreement(Finding::EntryNotInRows { page, line }) => {
             let entry = evidence?
                 .entries
@@ -227,15 +304,16 @@ fn describe(
             Finding::NotFound(_)
             | Finding::Conflicting(_)
             | Finding::BalanceDateOutsidePeriod
-            | Finding::BalanceChangeDiffers,
+            | Finding::BalanceChangeDiffers
+            | Finding::NoRowInPeriod,
         ) => None,
     }
 }
 
-fn describe_row(line: u64, statement: &ParsedStatement, place: &str) -> Difference {
+fn describe_row(line: u64, statement: Option<&ParsedStatement>, place: &str) -> Difference {
     let transaction = statement
-        .rows
-        .iter()
+        .into_iter()
+        .flat_map(|statement| &statement.rows)
         .find(|row| row.line == line)
         .and_then(|row| row.outcome.as_ref().ok());
     Difference {
@@ -257,7 +335,7 @@ fn describe_entry(entry: &StatementEntry) -> Difference {
             PrintedDates::One(date) | PrintedDates::Two(_, date) => Some(date),
         },
         description: "As printed on the statement".to_owned(),
-        cents: entry.printed_cents.checked_neg(),
+        cents: Some(entry.printed_cents),
     }
 }
 

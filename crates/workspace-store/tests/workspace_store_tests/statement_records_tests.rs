@@ -6,8 +6,8 @@ use crate::correction::correction;
 use crate::exports::{export, not_exported};
 use crate::state::{State, cafe, day, finish, key, record, refund, sources, statement};
 use syncengine_application::{
-    ItemResult, JobStore, PostedTransaction, RecordedDetails, RecordedStatement, StatementHistory,
-    StatementRevision, StoreProblem, VerifiedStatement,
+    ItemResult, JobStore, PostedTransaction, RecordedDetails, RecordedStatement, SourceSet,
+    StatementHistory, StatementRevision, StoreProblem, VerifiedStatement,
 };
 use syncengine_domain::{Currency, MaskedAccount, Money};
 
@@ -280,4 +280,22 @@ fn an_amount_at_the_limit_is_kept_exactly() {
         BTreeSet::from([0]),
         recorded(&largest, 1, &[0]).details.unwrap().not_exported
     );
+}
+
+#[test]
+fn a_file_leads_to_every_statement_recorded_from_it() {
+    let state = State::new();
+    let mut store = state.open();
+    let february = statement(key("1234", 2), vec![]);
+    let march = statement(key("9876", 3), vec![cafe()]);
+    record(&mut store, &february);
+    record(&mut store, &march);
+    let waiting = ItemResult::NeedsReview(BTreeSet::new());
+    finish(&mut store, &waiting).unwrap();
+
+    let keys = [february, march].map(|statement| statement.contents().key.clone());
+    assert_eq!(store.recorded_from(&sources(1)).unwrap(), keys);
+    let one_file: SourceSet = sources(1).into_iter().take(1).collect();
+    assert_eq!(state.open().recorded_from(&one_file).unwrap(), keys);
+    assert_eq!(store.recorded_from(&sources(2)).unwrap(), []);
 }
