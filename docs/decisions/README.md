@@ -88,5 +88,6 @@ These decisions describe the approved design. Implementation status is tracked s
 | 082 | Count fonts, notes and form fields before reading a PDF | The PDF library reads them in one step that cannot be stopped. A file of 1 MB took more than 3 minutes, and another one used 6 GB of memory. |
 | 083 | Test the whole pipeline with made-up statements | proptest adds 3 packages, for tests only. It makes up statements, adds one mistake and checks that nothing is exported. A fixed seed gives the same statements on every run. |
 | 084 | Name the project StatementProof, and keep bank automation in a repository of its own | Extends 003 and 020. The old name SyncEngine described both halves. This half reads files and needs no access to a bank. Automation needs a signed-in session and breaks whenever a website changes. A folder of files is all they share. |
+| 085 | License the project under MIT or Apache-2.0, at the user's choice | Refines 073. Most Rust projects do this, so contributors know the terms. Apache-2.0 adds a patent grant, and every dependency fits. The copyright stays with the contributors. |
 
-The repository is public and has no license yet. The first release targets credit card statements from any bank.
+The first release targets credit card statements from any bank.

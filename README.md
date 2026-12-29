@@ -55,4 +55,4 @@ The script checks formatting, runs Clippy, builds the workspace, runs every test
 | [Contributing](CONTRIBUTING.md) | Development and test conventions |
 | [Security](SECURITY.md) | Data handling and reporting |
 
-The source is public, but it has no license yet, so nobody may reuse it. Publishing crates is disabled. Keep bank documents, credentials and generated financial data outside this repository.
+StatementProof is available under the [MIT license](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE), at your choice. Publishing crates is disabled. Keep bank documents, credentials and generated financial data outside this repository.

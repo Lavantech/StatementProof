@@ -4,7 +4,7 @@
 
 ## Reporting a vulnerability
 
-Open the **Security** tab of the repository on GitHub and select **Report a vulnerability**. Only the owner sees that report. If the button is missing, open an issue that only asks how to reach the owner. Never describe a flaw in public that is not fixed yet.
+Open the **Security** tab of the repository on GitHub and select **Report a vulnerability**. Only the owner sees that report. Never describe a flaw in public that is not fixed yet.
 
 Say which version or revision you used, what an attacker could do, and how to repeat it with made-up data. Never attach real statements, keys, account numbers or logs with statement text.
 

@@ -1,38 +1,26 @@
 # Releasing StatementProof
 
-**There is no release yet.** The owner has to choose a license and approve the release. Everything else on this page is ready.
+**There is no release yet.** The owner has to approve it. Everything else on this page is ready.
 
 ## What has to be true before a release
 
 | Condition | How to check it | State |
 | --- | --- | --- |
-| A license is chosen and the contribution terms apply | `LICENSE` exists, and [Contributing](../../CONTRIBUTING.md#contribution-terms) no longer calls the terms a draft | Open, the owner decides |
+| A license is chosen and the contribution terms apply | [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE), with the terms in [Contributing](../../CONTRIBUTING.md#contribution-terms) | Done |
 | The security review is complete | Every finding [below](#security-review) is resolved | Done for this revision |
-| A flaw can be reported in private | The **Security** tab offers **Report a vulnerability** | Open, a setting on GitHub |
+| A flaw can be reported in private | The **Security** tab offers **Report a vulnerability** | Done |
 | No secrets or financial data in the repository or its history | `sh scripts/check_for_secrets.sh`, and a person looks through the changes since the last release | Done for this revision |
 | The licenses of all dependencies fit, and none has a known flaw | `sh scripts/check_dependencies.sh` | Done, and repeated by CI |
 | Real statements are read correctly | [Acceptance run](#acceptance-run-with-real-statements) | Done with two CSV and PDF pairs from one bank |
 | All tests pass on macOS, Linux and in Docker | CI of the revision to release | Done, and repeated by CI |
 | The owner approves the release | A comment on the release issue names the exact revision | Open |
 
-## Choosing a license
-
-Every dependency allows any of these choices.
-
-| License | What it means |
-| --- | --- |
-| MIT or Apache-2.0, at the user's choice | Recommended. Anyone can use, change and sell the code. Most Rust projects do this, Apache-2.0 adds a patent grant, and contributors know the terms. |
-| MPL-2.0 | Changed files of StatementProof have to be published. They can be part of a closed product. |
-| AGPL-3.0 | A changed version that others can reach over a network has to be published in full. Some companies forbid its use. |
-
-Once chosen, add the text as `LICENSE`, or as `LICENSE-MIT` and `LICENSE-APACHE`. Set `license` under `[workspace.package]` in `Cargo.toml` and inherit it in each crate. Then remove the draft notice from the contribution terms and the notice about a missing license from the README.
-
 ## Settings of the public repository
 
 The repository is public, and so is its whole history, with every issue and every pull request. None of it can be taken back, because others may have copied it.
 
-1. In **Settings**, under **Advanced Security**, turn on **Private vulnerability reporting**.
-2. Under **Rules**, protect `main` so that a change needs a pull request with passing checks.
+- **Private vulnerability reporting** is on.
+- **`main` is protected.** A change needs a pull request with passing checks, and only the owner can merge it. When a job gets a new name in `ci.yml`, change it in the rule for `main` as well. Otherwise GitHub waits forever for the old name.
 
 ## Acceptance run with real statements
 
