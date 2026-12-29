@@ -43,9 +43,18 @@ impl Processor {
     }
 
     pub(crate) fn add(&self, name: &str, csv: &str, pdf: &str) {
-        let folder = self.root.join("statements");
-        fs::write(folder.join(format!("{name}.csv")), csv).unwrap();
-        fs::write(folder.join(format!("{name}.pdf")), statement_pdf(&[pdf])).unwrap();
+        self.add_csv(name, csv);
+        self.add_pdf(name, pdf);
+    }
+
+    pub(crate) fn add_csv(&self, name: &str, csv: &str) {
+        let file = self.root.join("statements").join(format!("{name}.csv"));
+        fs::write(file, csv).unwrap();
+    }
+
+    pub(crate) fn add_pdf(&self, name: &str, pdf: &str) {
+        let file = self.root.join("statements").join(format!("{name}.pdf"));
+        fs::write(file, statement_pdf(&[pdf])).unwrap();
     }
 
     fn workspace(&self) -> &Workspace {
