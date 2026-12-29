@@ -13,7 +13,7 @@ use tower::ServiceExt;
 use crate::bank_files::BankFiles;
 
 pub(crate) const PASSWORD: &str = "synthetic owner password";
-const LONGEST_JOB: Duration = Duration::from_secs(20);
+const LONGEST_JOB: Duration = Duration::from_secs(5);
 const LARGEST_PAGE: usize = 1 << 20;
 const FORM: &str = "application/x-www-form-urlencoded";
 
