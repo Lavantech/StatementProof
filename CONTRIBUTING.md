@@ -8,7 +8,7 @@ Development is private until licensing and contribution terms have been resolved
 - Use Rust 2024 and inherit package metadata and lints from the Cargo workspace. Include Cargo.lock in changes to dependencies. Keep Rust checks limited to formatting, compilation, tests and documentation. Omit separate Rust linters from setup, CI, documentation and project updates.
 - Keep business rules deterministic and free of I/O. Put external SDKs, formats and storage behind application-owned interfaces. Add modules when an actual use case requires them.
 - Name source files after what they contain and keep each `lib.rs` as a short index of modules and public exports.
-- Document public APIs. Use typed outcomes for uncertainty and typed errors for failures. Keep sensitive input out of diagnostics. Unsafe code is forbidden.
+- Comment what the code can't say, such as signs, units and failure cases. Use typed outcomes for uncertainty and typed errors for failures. Keep sensitive input out of diagnostics. Unsafe code is forbidden.
 - Record changes to architecture or public contracts in the decision register. Version format readers and migrations when introduced.
 - Develop on macOS or Linux. Keep shared scripts portable across both platforms and run `sh scripts/check.sh` before review. Treat a failed check as a failed build.
 

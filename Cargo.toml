@@ -14,4 +14,3 @@ syncengine-application = { path = "crates/application" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
-missing_docs = "deny"
