@@ -3,12 +3,13 @@ use std::collections::BTreeSet;
 use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, Row, params};
 use syncengine_application::{
-    ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionStore, OwnerDecision, OwnerDecisions,
-    SourceSet, StoreProblem,
+    ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionStore, MatchedColumn,
+    OwnerDecision, OwnerDecisions, SourceSet, StatementField, StoreProblem,
 };
 use syncengine_domain::{AmountOwed, Date, Fingerprint, SourceSign, StatementPeriod};
 
 use crate::WorkspaceStore;
+use crate::column_match_records::read_field;
 use crate::stored_values::Stored;
 use crate::workspace_store::store_problem;
 
@@ -17,6 +18,7 @@ const MONTH_FIRST: &str = "month_first";
 const DAY_FIRST: &str = "day_first";
 const PURCHASES_POSITIVE: &str = "purchases_positive";
 const PURCHASES_NEGATIVE: &str = "purchases_negative";
+const NOT_USED: &str = "not_used";
 
 impl DecisionStore for WorkspaceStore {
     fn decisions(&self) -> Result<OwnerDecisions, StoreProblem> {
@@ -59,12 +61,12 @@ impl DecisionStore for WorkspaceStore {
             )
             .map_err(store_problem)?;
         let id = transaction.last_insert_rowid();
-        for (position, name) in csv.columns.iter().flatten().enumerate() {
+        for (position, (name, field)) in write_columns(csv.columns.as_ref()).enumerate() {
             transaction
                 .execute(
-                    "INSERT INTO owner_decision_columns (decision, position, name)
-                    VALUES (?1, ?2, ?3)",
-                    params![id, position, name],
+                    "INSERT INTO owner_decision_columns (decision, position, name, field)
+                    VALUES (?1, ?2, ?3, ?4)",
+                    params![id, position, name, field],
                 )
                 .map_err(store_problem)?;
         }
@@ -113,13 +115,47 @@ fn read_csv_facts(connection: &Connection, row: &Row<'_>) -> rusqlite::Result<Co
     })
 }
 
-fn read_columns(connection: &Connection, decision: i64) -> rusqlite::Result<Vec<String>> {
-    connection
+fn write_columns(
+    columns: Option<&ConfirmedColumns>,
+) -> impl Iterator<Item = (&str, Option<&'static str>)> {
+    let columns: Vec<(&str, Option<&str>)> = match columns {
+        None => Vec::new(),
+        Some(ConfirmedColumns::Named(names)) => {
+            names.iter().map(|name| (name.as_str(), None)).collect()
+        }
+        Some(ConfirmedColumns::Matched(columns)) => columns
+            .iter()
+            .map(|column| {
+                let field = column.field.map_or(NOT_USED, StatementField::code);
+                (column.name.as_str(), Some(field))
+            })
+            .collect(),
+    };
+    columns.into_iter()
+}
+
+fn read_columns(connection: &Connection, decision: i64) -> rusqlite::Result<ConfirmedColumns> {
+    let columns: Vec<(String, Option<String>)> = connection
         .prepare_cached(
-            "SELECT name FROM owner_decision_columns WHERE decision = ?1 ORDER BY position",
+            "SELECT name, field FROM owner_decision_columns WHERE decision = ?1 ORDER BY position",
         )?
-        .query_map([decision], |row| row.get(0))?
-        .collect()
+        .query_map([decision], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    if columns.iter().all(|(_, field)| field.is_none()) {
+        let names = columns.into_iter().map(|(name, _)| name);
+        return Ok(ConfirmedColumns::Named(names.collect()));
+    }
+    let matched = columns.into_iter().map(|(name, field)| {
+        let field = match field.as_deref() {
+            None => return Err(FromSqlError::InvalidType.into()),
+            Some(NOT_USED) => None,
+            Some(field) => Some(read_field(field)?),
+        };
+        Ok(MatchedColumn { name, field })
+    });
+    matched
+        .collect::<rusqlite::Result<_>>()
+        .map(ConfirmedColumns::Matched)
 }
 
 fn read_statement_facts(row: &Row<'_>) -> rusqlite::Result<ConfirmedStatement> {

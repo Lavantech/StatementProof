@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 
-use crate::ai_reading::read_missing_pages;
+use crate::ai_reading::read_with_ai;
 use crate::assessment::needs_review;
+use crate::statement_review::name_problem;
 use crate::{
-    AiProblem, AssessmentRules, ConfirmedStatement, DecisionStore, ItemResult, Job, JobId,
-    JobStore, ProposalStore, ReviewCause, SourceSet, StatementGroup, StatementHistory,
-    StatementIntake, StoreProblem, assess_group,
+    AiProblem, AssessmentRules, ConfirmedStatement, ItemResult, Job, JobId, JobStore, ReviewCause,
+    SourceSet, StatementGroup, StatementIntake, StatementRecords, StoreProblem, assess_group,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,7 +33,7 @@ pub fn start_job(
     jobs.start_job(&items)
 }
 
-pub fn run_job<S: JobStore + StatementHistory + DecisionStore + ProposalStore>(
+pub fn run_job<S: JobStore + StatementRecords>(
     id: &JobId,
     intake: &StatementIntake,
     rules: &AssessmentRules<'_>,
@@ -91,26 +91,26 @@ fn process_group(
     group: &StatementGroup,
     confirmed: &ConfirmedStatement,
     rules: &AssessmentRules<'_>,
-    store: &mut (impl StatementHistory + ProposalStore),
+    store: &mut impl StatementRecords,
     outage: &mut Option<AiProblem>,
 ) -> Result<ItemResult, StoreProblem> {
-    let result = assess_group(group, confirmed, rules, store)?.result;
-    let (Some(ai), Some((pdf, evidence))) = (rules.ai, group.pdf()) else {
+    let mut result = assess_group(group, confirmed, rules, store)?.result;
+    let (Some(ai), ItemResult::NeedsReview(causes)) = (rules.ai, &mut result) else {
         return Ok(result);
     };
-    if result != needs_review([ReviewCause::AiReadingUnfinished]) {
+    if !causes.contains(&ReviewCause::AiReadingUnfinished) {
         return Ok(result);
     }
-    if let Some(problem) = *outage {
-        return Ok(needs_review([problem.into()]));
-    }
-    match read_missing_pages(pdf, &evidence.text.pages, ai, store)? {
-        Ok(()) => Ok(assess_group(group, confirmed, rules, store)?.result),
-        Err(problem) => {
-            *outage = (problem != AiProblem::AnswerUnusable).then_some(problem);
-            Ok(needs_review([problem.into()]))
-        }
-    }
+    let problem = match *outage {
+        Some(problem) => problem,
+        None => match read_with_ai(group, ai, store)? {
+            Ok(()) => return Ok(assess_group(group, confirmed, rules, store)?.result),
+            Err(problem) => problem,
+        },
+    };
+    *outage = (problem != AiProblem::AnswerUnusable).then_some(problem);
+    name_problem(causes, problem.into());
+    Ok(result)
 }
 
 impl StatementGroup {

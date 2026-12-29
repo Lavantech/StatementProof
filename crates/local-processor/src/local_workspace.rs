@@ -8,7 +8,7 @@ use syncengine_application::{
     JobId, JobProblem, JobStore, OwnerDecision, RecordedStatement, ReviewItem, SourceSet,
     StatementExport, StatementHistory, StatementIntake, StatementReaders, StatementRevision,
     StoreProblem, TooManyFiles, decide, discard_wrong_reading, export_statements,
-    review_statements, run_job, start_job, take_in_statements,
+    review_statements, run_job, start_job, take_back_csv_answers, take_in_statements,
 };
 use syncengine_csv_statements::CsvStatementReader;
 use syncengine_domain::{Category, Fingerprint};
@@ -100,6 +100,16 @@ impl LocalWorkspace {
             &self.ai.rules(self.policy.missing_posting_dates),
             &mut self.store.clone(),
         )
+    }
+
+    pub fn take_back_csv_answers(&self, sources: &SourceSet) -> Result<(), ProcessingProblem> {
+        take_back_csv_answers(
+            sources,
+            &self.take_in()?,
+            &self.ai.rules(self.policy.missing_posting_dates),
+            &mut self.store.clone(),
+        )
+        .map_err(ProcessingProblem::Store)
     }
 
     #[must_use]

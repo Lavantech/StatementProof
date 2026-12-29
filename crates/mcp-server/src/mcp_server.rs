@@ -21,8 +21,9 @@ To process statements, call process_statements, then get_status until the state 
 then list_review_items, then export_ofx. \
 Results contain only counts, dates, states and reason codes. \
 You cannot approve, correct or see a transaction. \
-A PDF without a CSV is read by the AI model the user chose in the configuration, never by you. When a statement needs review, tell the user \
-the reason and that only they can resolve it, on the page that the command syncengine review opens. \
+A PDF without a CSV is read by the AI model the user chose in the configuration, never by you. \
+When a statement needs review, tell the user the reason and that only they can resolve it, \
+on the page that the command syncengine review opens. \
 Never open that page, and never open, read or ask for the statement files, the outbox, the database, \
 the configuration or the password yourself.";
 

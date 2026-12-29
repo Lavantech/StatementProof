@@ -1,3 +1,5 @@
+mod column_table;
+mod csv_questions;
 mod facts;
 mod home_page;
 mod item_page;

@@ -138,9 +138,7 @@ fn read_content(
 
 fn may_be_an_unread_csv(source: &SourceFile) -> bool {
     match &source.content {
-        SourceContent::Csv(Ok(statement)) => {
-            !statement.rows.is_empty() && statement.rows.iter().all(|row| row.outcome.is_err())
-        }
+        SourceContent::Csv(Ok(statement)) => statement.is_unreadable(),
         SourceContent::Csv(Err(_)) | SourceContent::NoReader(_) => true,
         SourceContent::Pdf(_) => false,
     }

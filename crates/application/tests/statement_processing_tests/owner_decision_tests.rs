@@ -6,9 +6,9 @@ use syncengine_application::DecisionProblem::{
 };
 use syncengine_application::MissingFact::{Columns, Currency as CsvCurrency, DateOrder as Order};
 use syncengine_application::{
-    ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionProblem, ItemResult, MissingFact,
-    OwnerDecision, OwnerDecisions, ReviewCause, SourceContent, SourceSet, StatementGroup,
-    StatementProblem, StoreProblem, TooManyFiles, decide, review_statements,
+    ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionProblem, ItemResult,
+    MissingFact, OwnerDecision, OwnerDecisions, ReviewCause, SourceContent, SourceSet,
+    StatementGroup, StatementProblem, StoreProblem, TooManyFiles, decide, review_statements,
 };
 use syncengine_domain::{AmountOwed, Currency, ExtractionPlan, Fingerprint, ReviewReason};
 
@@ -205,7 +205,7 @@ fn one_answer_is_kept_while_other_questions_are_open() {
 #[test]
 fn an_answer_the_csv_contradicts_is_not_kept() {
     let decision = about_the_csv(ConfirmedFacts {
-        columns: Some(vec!["Date".to_owned()]),
+        columns: Some(ConfirmedColumns::Named(vec!["Date".to_owned()])),
         date_order: Some(DateOrder::DayFirst),
         ..in_canadian_dollars()
     });

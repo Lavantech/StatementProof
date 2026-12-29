@@ -17,6 +17,11 @@ pub(crate) struct FakeOllama {
     mood: Arc<Mutex<Mood>>,
 }
 
+pub(crate) fn with_unknown_names(csv: &str) -> String {
+    let (_, rows) = csv.split_once('\n').unwrap();
+    format!("Datum,Boekdatum,Omschrijving,Af CAD,Bij CAD\n{rows}")
+}
+
 impl FakeOllama {
     pub(crate) fn start(mood: Mood) -> Self {
         let mood = Arc::new(Mutex::new(mood));
@@ -39,7 +44,7 @@ impl FakeOllama {
         )
     }
 
-    pub(crate) fn pages_read(&self) -> usize {
+    pub(crate) fn questions_asked(&self) -> usize {
         let received = self.server.received();
         let chats = received
             .iter()
@@ -52,18 +57,50 @@ fn answer(request: &Request, mood: Mood) -> Reply {
     if mood == Mood::Busy {
         return Reply::with_status(503, "{}");
     }
-    let page = request.body["messages"][1]["content"].as_str().unwrap();
+    let text = request.body["messages"][1]["content"].as_str().unwrap();
+    let is_about_a_page = request.body["format"]["properties"]["transactions"].is_object();
+    let content = if is_about_a_page {
+        read_page(text, mood)
+    } else {
+        match_columns(text, mood)
+    };
+    Reply::ok(&json!({
+        "message": { "role": "assistant", "content": content.to_string() },
+        "done_reason": "stop",
+    }))
+}
+
+fn read_page(page: &str, mood: Mood) -> Value {
     let mut transactions: Vec<Value> = page.lines().filter_map(read_line).collect();
     match mood {
         Mood::LeavesOneOut => drop(transactions.pop()),
         Mood::Invents => transactions[0]["amount"] = json!("$9,999.99"),
         Mood::Right | Mood::Busy => {}
     }
-    let content = json!({ "transactions": transactions }).to_string();
-    Reply::ok(&json!({
-        "message": { "role": "assistant", "content": content },
-        "done_reason": "stop",
-    }))
+    json!({ "transactions": transactions })
+}
+
+fn match_columns(names: &str, mood: Mood) -> Value {
+    let number_of = |name: &str| {
+        let line = names.lines().find(|line| line.ends_with(name));
+        line.map(|line| line.split('|').next().unwrap().parse::<usize>().unwrap())
+    };
+    let mut matched = json!({
+        "transaction_date": number_of("| Datum"),
+        "posting_date": number_of("| Boekdatum"),
+        "description": number_of("| Omschrijving"),
+        "type": null,
+        "amount": null,
+        "debit": number_of("| Af CAD"),
+        "credit": number_of("| Bij CAD"),
+        "currency": null,
+    });
+    match mood {
+        Mood::LeavesOneOut => matched["description"] = Value::Null,
+        Mood::Invents => matched["amount"] = json!(99),
+        Mood::Right | Mood::Busy => {}
+    }
+    matched
 }
 
 fn read_line(line: &str) -> Option<Value> {

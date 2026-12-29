@@ -12,6 +12,7 @@ pub enum ReviewCause {
     SourceFormatUnsupported,
     SourcesAmbiguous,
     SourceUnreadable,
+    ColumnsUnknown,
     CsvPossiblyNotRead,
     SourcesChanged,
     PdfMissing,

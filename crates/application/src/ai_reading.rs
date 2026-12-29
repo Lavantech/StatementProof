@@ -3,14 +3,15 @@ use std::collections::BTreeSet;
 use syncengine_domain::{ExtractionPlan, Fingerprint};
 
 use crate::{
-    AiProblem, AssessmentRules, DecisionStore, ItemResult, PrintedPage, ProposalStore,
-    ProposedTransaction, SourceSet, StatementHistory, StatementIntake, StoreProblem,
-    TransactionProposer, assess_group,
+    AiProblem, AiReaders, AssessmentRules, ColumnMatch, ColumnMatchStore, ColumnMatcher,
+    ItemResult, PrintedPage, ProposalStore, ProposedTransaction, SourceSet, StatementField,
+    StatementGroup, StatementIntake, StatementRecords, StoreProblem, TransactionProposer,
+    assess_group,
 };
 
 const TRIES_FOR_A_USABLE_ANSWER: usize = 2;
 
-pub fn discard_wrong_reading<S: DecisionStore + StatementHistory + ProposalStore>(
+pub fn discard_wrong_reading<S: StatementRecords>(
     sources: &SourceSet,
     intake: &StatementIntake,
     rules: &AssessmentRules<'_>,
@@ -31,7 +32,45 @@ pub fn discard_wrong_reading<S: DecisionStore + StatementHistory + ProposalStore
     }
 }
 
-pub(crate) fn read_missing_pages(
+pub(crate) fn read_with_ai(
+    group: &StatementGroup,
+    ai: AiReaders<'_>,
+    store: &mut (impl ProposalStore + ColumnMatchStore),
+) -> Result<Result<(), AiProblem>, StoreProblem> {
+    match (group.unknown_columns(), group.pdf()) {
+        (Some(columns), _) => propose_match(&columns.names(), ai.columns, store),
+        (None, Some((pdf, evidence))) => {
+            read_missing_pages(pdf, &evidence.text.pages, ai.pages, store)
+        }
+        (None, None) => Ok(Ok(())),
+    }
+}
+
+fn propose_match(
+    names: &[String],
+    ai: &dyn ColumnMatcher,
+    store: &mut impl ColumnMatchStore,
+) -> Result<Result<(), AiProblem>, StoreProblem> {
+    let proposed = ask_until_usable(
+        || ai.match_columns(names),
+        |proposed| is_a_match(proposed, names),
+    );
+    match proposed {
+        Ok(proposed) => store.record_proposed_match(names, &proposed).map(Ok),
+        Err(problem) => Ok(Err(problem)),
+    }
+}
+
+fn is_a_match(proposed: &ColumnMatch, names: &[String]) -> bool {
+    let mut used = BTreeSet::new();
+    proposed.len() == names.len()
+        && proposed
+            .iter()
+            .flatten()
+            .all(|field| *field != StatementField::TransactionId && used.insert(*field))
+}
+
+fn read_missing_pages(
     pdf: &Fingerprint,
     pages: &[PrintedPage],
     ai: &dyn TransactionProposer,
@@ -42,7 +81,8 @@ pub(crate) fn read_missing_pages(
         if known.contains_key(&page.number) {
             continue;
         }
-        match propose_printed(page, ai) {
+        let proposals = ask_until_usable(|| ai.propose(page), |answer| are_printed(answer, page));
+        match proposals {
             Ok(proposals) => store.record_proposals(pdf, page.number, &proposals)?,
             Err(problem) => return Ok(Err(problem)),
         }
@@ -63,13 +103,13 @@ pub(crate) fn proposals_of_every_page(
     Ok(proposals.map(|pages| pages.concat()))
 }
 
-fn propose_printed(
-    page: &PrintedPage,
-    ai: &dyn TransactionProposer,
-) -> Result<Vec<ProposedTransaction>, AiProblem> {
+fn ask_until_usable<T>(
+    ask: impl Fn() -> Result<T, AiProblem>,
+    is_usable: impl Fn(&T) -> bool,
+) -> Result<T, AiProblem> {
     for _ in 0..TRIES_FOR_A_USABLE_ANSWER {
-        match ai.propose(page) {
-            Ok(proposals) if are_printed(&proposals, page) => return Ok(proposals),
+        match ask() {
+            Ok(answer) if is_usable(&answer) => return Ok(answer),
             Ok(_) | Err(AiProblem::AnswerUnusable) => {}
             Err(problem) => return Err(problem),
         }

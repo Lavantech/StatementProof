@@ -27,23 +27,24 @@ tests/ (contract tests across crates)
     │     └── depends on application and domain
     ├── syncengine-language-models (OllamaModel, OpenAiModel, AnthropicModel, ApiKey)
     │     └── depends on ai-reading and application
-    ├── syncengine-ai-reading (LanguageModel, Question, PageReader, Disclosure)
+    ├── syncengine-ai-reading (LanguageModel, Question, PageReader, ColumnNameReader, Disclosure)
     │     └── depends on application and domain
     ├── syncengine-statement-text (parse_cents, parse_date, establish_date_order)
     │     └── depends on application and domain
     ├── syncengine-application (StatementSource, FormatDetector, StatementParser,
     │   EvidenceReader, ExportWriter, ExportReader, Outbox, StatementHistory,
     │   JobStore, DecisionStore, CategoryStore, TransactionProposer, ProposalReader,
-    │   ProposalStore, take_in_statements, match_statements, plan_extraction, reconcile,
+    │   ProposalStore, ColumnMatcher, ColumnMatchStore, take_in_statements, match_statements, plan_extraction, reconcile,
     │   VerifiedStatement, compare_with_history, assess_group, start_job, run_job,
-    │   review_statements, discard_wrong_reading, decide, export_statements)
+    │   review_statements, discard_wrong_reading, decide, take_back_csv_answers,
+    │   export_statements)
     │     └── depends on domain
     └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason, Money,
         Currency, Date, EntryDates, Transaction, StatementPeriod, MaskedAccount,
         AmountOwed, Fingerprint, Category)
 ```
 
-Production behavior today is an MCP server over standard input and output, a local review page behind a password, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, checked decisions of the owner, PDFs read by an AI model the owner chose, and the export of recorded statements as OFX. `syncengine-language-models` is the only crate that opens a connection to another service. The readers and the OFX writer work on bytes. `syncengine-statement-files` opens and writes files, and `syncengine-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is an MCP server over standard input and output, a local review page behind a password, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, checked decisions of the owner, unknown CSV columns matched by the owner, PDFs read by an AI model the owner chose, and the export of recorded statements as OFX. `syncengine-language-models` is the only crate that opens a connection to another service. The readers and the OFX writer work on bytes. `syncengine-statement-files` opens and writes files, and `syncengine-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 
@@ -105,7 +106,7 @@ Stages are listed in planned order.
 | Persistence | SQLite migrations, revisions, duplicate handling, incremental exports, checkpoints and recovery tests |
 | MCP | Bulk jobs, progress, counts for each statement, review status and exports through a local server |
 | Review | Authenticated resolution, revalidation and optional categorization |
-| AI | PDF-only statements through local and optional cloud adapters, with privacy and outage tests |
+| AI | PDF-only statements and suggested matches for unknown CSV columns through local and optional cloud adapters, with privacy and outage tests |
 | Homelab | Docker, authenticated remote access, deployment documentation, recovery and performance measurements |
 | Release | License, contribution terms, security review and acceptance gates approved |
 

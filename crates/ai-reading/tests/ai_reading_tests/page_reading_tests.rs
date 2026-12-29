@@ -1,39 +1,18 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
-use syncengine_ai_reading::{Disclosure, LanguageModel, PageReader, Question};
+use syncengine_ai_reading::{Disclosure, PageReader};
 use syncengine_application::{
     AiProblem, Direction, PrintedPage, ProposedTransaction, TransactionProposer,
 };
+
+use crate::scripted_model::{Conversation, ScriptedModel};
 
 const LINES: [&str; 3] = [
     "Purchases",
     "Mar 4  Mar 5  SYNTHETIC CAFE  $4.50",
     "Mar 6  Mar 7  Payment – thank you  –$1,100.00",
 ];
-
-#[derive(Default)]
-struct Conversation {
-    text: String,
-    instructions: String,
-    schema: Value,
-}
-
-struct ScriptedModel {
-    answer: Result<String, AiProblem>,
-    conversation: Arc<Mutex<Conversation>>,
-}
-
-impl LanguageModel for ScriptedModel {
-    fn answer(&self, question: &Question<'_>) -> Result<String, AiProblem> {
-        *self.conversation.lock().unwrap() = Conversation {
-            text: question.text.to_owned(),
-            instructions: question.instructions.to_owned(),
-            schema: question.answer_schema.clone(),
-        };
-        self.answer.clone()
-    }
-}
 
 fn page(lines: &[&str]) -> PrintedPage {
     PrintedPage {
@@ -46,24 +25,16 @@ fn ask(
     disclosure: Disclosure,
     lines: &[&str],
     answer: Result<String, AiProblem>,
-) -> (
-    Result<Vec<ProposedTransaction>, AiProblem>,
-    Arc<Mutex<Conversation>>,
-) {
-    let conversation = Arc::<Mutex<Conversation>>::default();
-    let model = ScriptedModel {
-        answer,
-        conversation: Arc::clone(&conversation),
-    };
-    let reader = PageReader::new(Box::new(model), disclosure);
-    (reader.propose(&page(lines)), conversation)
+) -> (Result<Vec<ProposedTransaction>, AiProblem>, Conversation) {
+    let model = Arc::new(ScriptedModel::answering(answer));
+    let reader = PageReader::new(Arc::clone(&model) as Arc<_>, disclosure);
+    (reader.propose(&page(lines)), model.conversation())
 }
 
 fn sent(disclosure: Disclosure, line: &str) -> String {
     let nothing = json!({ "transactions": [] }).to_string();
     let (_, conversation) = ask(disclosure, &[line], Ok(nothing));
-    let text = conversation.lock().unwrap().text.clone();
-    text.strip_prefix("1| ").unwrap().to_owned()
+    conversation.text.strip_prefix("1| ").unwrap().to_owned()
 }
 
 fn entry(dates: [Option<&str>; 2], description: &str, amount: &str, direction: &str) -> Value {
@@ -122,7 +93,6 @@ fn a_page_is_sent_with_line_numbers_and_the_answer_is_read() {
             ),
         ]
     );
-    let conversation = conversation.lock().unwrap();
     assert_eq!(
         conversation.text,
         "1| Purchases\n\
@@ -147,7 +117,7 @@ fn hidden_words_come_back_as_they_were_printed() {
     let (proposals, conversation) = ask(Disclosure::HiddenWords, &LINES, Ok(answer.to_string()));
 
     assert_eq!(
-        conversation.lock().unwrap().text,
+        conversation.text,
         "1| Purchases\n\
         2| Mar 4  Mar 5  W1 W2  A3\n\
         3| Mar 6  Mar 7  Payment – thank you  -A4"
@@ -256,7 +226,7 @@ fn a_problem_of_the_model_is_passed_on() {
 fn every_object_of_the_answer_names_and_closes_its_fields() {
     let nothing = json!({ "transactions": [] }).to_string();
     let (_, conversation) = ask(Disclosure::FullText, &LINES, Ok(nothing));
-    let schema = conversation.lock().unwrap().schema.clone();
+    let schema = conversation.schema;
 
     for object in [&schema, &schema["properties"]["transactions"]["items"]] {
         assert_eq!(object["additionalProperties"], json!(false));

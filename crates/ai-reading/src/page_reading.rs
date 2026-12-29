@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use serde::Deserialize;
 use serde_json::{Value, json};
 use syncengine_application::{
@@ -16,7 +18,7 @@ pub enum Disclosure {
 }
 
 pub struct PageReader {
-    model: Box<dyn LanguageModel>,
+    model: Arc<dyn LanguageModel>,
     disclosure: Disclosure,
 }
 
@@ -47,7 +49,7 @@ enum AnsweredDirection {
 
 impl PageReader {
     #[must_use]
-    pub fn new(model: Box<dyn LanguageModel>, disclosure: Disclosure) -> Self {
+    pub fn new(model: Arc<dyn LanguageModel>, disclosure: Disclosure) -> Self {
         Self { model, disclosure }
     }
 }

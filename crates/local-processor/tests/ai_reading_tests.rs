@@ -11,9 +11,14 @@ use std::collections::BTreeSet;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bank_files::{BankFiles, pdf_of};
-use fake_ollama::{FakeOllama, Mood};
-use syncengine_application::{ItemOutcome, ReviewCause, SourceSet};
+use bank_files::{BankFiles, csv_of, pdf_of};
+use fake_ollama::{FakeOllama, Mood, with_unknown_names};
+use syncengine_application::StatementField::{
+    Credit, Debit, Description, PostingDate, TransactionDate,
+};
+use syncengine_application::{
+    ConfirmedColumns, ItemOutcome, MatchedColumn, OwnerDecision, ReviewCause, ReviewItem, SourceSet,
+};
 use syncengine_local_processor::{Configuration, JobState, LocalProcessor, LocalWorkspace};
 
 const LONGEST_JOB: Duration = Duration::from_secs(20);
@@ -76,7 +81,7 @@ fn a_pdf_alone_is_read_by_the_chosen_model_and_recorded() {
         outcomes[..],
         [ItemOutcome::Recorded(_), ItemOutcome::Recorded(_)]
     ));
-    assert_eq!(ollama.pages_read(), 1);
+    assert_eq!(ollama.questions_asked(), 1);
     let statements = processor.workspaces()["home"].statements().unwrap();
     let details = statements[0].details.as_ref().unwrap();
     let transactions = &details.statement.contents().transactions;
@@ -117,19 +122,19 @@ fn a_wrong_reading_is_kept_until_the_owner_asks_for_another() {
     assert_eq!(process(&processor), left_out);
     ollama.set(Mood::Right);
     assert_eq!(process(&processor), left_out);
-    assert_eq!(ollama.pages_read(), 1);
+    assert_eq!(ollama.questions_asked(), 1);
 
     assert!(matches!(
         read_again(&processor)[..],
         [ItemOutcome::Recorded(_)]
     ));
 
-    assert_eq!(ollama.pages_read(), 2);
+    assert_eq!(ollama.questions_asked(), 2);
     assert!(matches!(
         read_again(&processor)[..],
         [ItemOutcome::Unchanged(_)]
     ));
-    assert_eq!(ollama.pages_read(), 2);
+    assert_eq!(ollama.questions_asked(), 2);
 }
 
 #[test]
@@ -140,7 +145,7 @@ fn an_invented_amount_is_never_kept() {
 
     assert_eq!(process(&processor), review([ReviewCause::AiAnswerUnusable]));
 
-    assert_eq!(ollama.pages_read(), 2);
+    assert_eq!(ollama.questions_asked(), 2);
     assert_eq!(processor.workspaces()["home"].statements().unwrap(), []);
 }
 
@@ -154,7 +159,7 @@ fn a_reading_survives_a_restart_and_is_kept_when_ai_is_turned_off() {
 
     assert!(!without_ai.workspaces()["home"].uses_ai());
     assert_eq!(read_again(&without_ai), reading);
-    assert_eq!(ollama.pages_read(), 1);
+    assert_eq!(ollama.questions_asked(), 1);
 }
 
 #[test]
@@ -172,7 +177,54 @@ fn a_workspace_without_ai_never_reaches_the_model_of_another() {
     assert_eq!(process(&processor), review([ReviewCause::AiNeeded]));
 
     assert!(processor.workspaces()["business"].uses_ai());
-    assert_eq!(ollama.pages_read(), 0);
+    assert_eq!(ollama.questions_asked(), 0);
+}
+
+fn only_item(workspace: &LocalWorkspace) -> ReviewItem {
+    let mut items = workspace.review().unwrap();
+    assert_eq!(items.len(), 1);
+    items.remove(0)
+}
+
+fn confirm_suggestion(item: &ReviewItem) -> OwnerDecision {
+    let names = item.group.unknown_columns().unwrap().names();
+    let columns = names
+        .into_iter()
+        .zip(item.assessment.suggested_columns.clone())
+        .map(|(name, field)| MatchedColumn { name, field });
+    let mut decision = item.next_decision.clone();
+    decision.csv.columns = Some(ConfirmedColumns::Matched(columns.collect()));
+    decision
+}
+
+#[test]
+fn a_match_the_model_proposed_is_kept_until_the_owner_confirms_it() {
+    let files = BankFiles::new(&["home"]);
+    files.write("home", "unknown.csv", with_unknown_names(&csv_of(0)));
+    let ollama = FakeOllama::start(Mood::Right);
+    let settings = ollama.settings();
+    let unknown = review([ReviewCause::ColumnsUnknown]);
+    assert_eq!(process(&open(&files, &settings)), unknown);
+
+    let processor = open(&files, &settings);
+    assert_eq!(process(&processor), unknown);
+    assert_eq!(ollama.questions_asked(), 1);
+    let workspace = &processor.workspaces()["home"];
+    let item = only_item(workspace);
+    assert_eq!(
+        item.assessment.suggested_columns,
+        [TransactionDate, PostingDate, Description, Debit, Credit].map(Some)
+    );
+
+    workspace.decide(&confirm_suggestion(&item)).unwrap();
+
+    let item = only_item(workspace);
+    assert!(item.group.unknown_columns().is_none() && item.has_csv_answers);
+    assert_eq!(process(&processor), review([ReviewCause::PdfMissing]));
+    workspace
+        .take_back_csv_answers(&item.group.source_set())
+        .unwrap();
+    assert!(only_item(workspace).group.unknown_columns().is_some());
 }
 
 #[test]

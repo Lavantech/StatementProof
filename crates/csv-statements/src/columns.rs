@@ -1,65 +1,8 @@
+use strum::IntoEnumIterator;
+use syncengine_application::{NeededColumn, StatementField};
 use syncengine_domain::Currency;
 
-const SOURCE_ID: &[&str] = &[
-    "transaction id",
-    "fitid",
-    "transaction number",
-    "transaction no",
-    "transaction reference number",
-    "reference number",
-    "reference no",
-    "ref number",
-    "ref no",
-];
-const TRANSACTION_DATE: &[&str] = &[
-    "transaction date",
-    "trans date",
-    "date of transaction",
-    "purchase date",
-];
-const POSTING_DATE: &[&str] = &[
-    "post date",
-    "posting date",
-    "posted date",
-    "date posted",
-    "booking date",
-    "settlement date",
-    "date processed",
-    "processed date",
-];
-const DESCRIPTION: &[&str] = &[
-    "description",
-    "transaction description",
-    "details",
-    "transaction details",
-    "description 1",
-    "payee",
-    "merchant",
-    "merchant name",
-    "narrative",
-    "name",
-    "memo",
-];
-const TYPE: &[&str] = &["type", "transaction type", "type of transaction"];
-const AMOUNT: &[&str] = &["amount", "transaction amount", "billing amount"];
-const DEBIT: &[&str] = &[
-    "debit",
-    "debits",
-    "debit amount",
-    "withdrawal",
-    "withdrawals",
-    "money out",
-    "paid out",
-];
-const CREDIT: &[&str] = &[
-    "credit",
-    "credits",
-    "credit amount",
-    "deposit",
-    "deposits",
-    "money in",
-    "paid in",
-];
+use crate::column_names::ColumnNames;
 
 pub(crate) struct Columns {
     pub(crate) count: usize,
@@ -69,9 +12,9 @@ pub(crate) struct Columns {
     pub(crate) source_type: Option<usize>,
     pub(crate) amount: AmountColumns,
     pub(crate) currency: CurrencySource,
-    pub(crate) unused: Vec<String>,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum DateColumns {
     Posted(usize),
     Transacted(usize),
@@ -91,140 +34,147 @@ pub(crate) enum CurrencySource {
     NotStated,
 }
 
-struct ColumnName {
-    text: String,
-    currency: Option<Currency>,
+impl Columns {
+    pub(crate) fn find(names: &ColumnNames) -> Result<Self, Vec<NeededColumn>> {
+        let dates = date_columns(names);
+        let description = names.best(StatementField::Description);
+        let amount = amount_columns(names);
+        let currency = amount
+            .as_ref()
+            .and_then(|amount| currency_source(names, amount));
+        let missing: Vec<NeededColumn> = [
+            dates.is_none().then_some(NeededColumn::Date),
+            description.is_none().then_some(NeededColumn::Description),
+            amount.is_none().then_some(NeededColumn::Amount),
+            (amount.is_some() && currency.is_none()).then_some(NeededColumn::Currency),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        match (dates, description, amount, currency) {
+            (Some(dates), Some(description), Some(amount), Some(currency)) => Ok(Self {
+                count: names.count(),
+                source_id: names.best(StatementField::TransactionId),
+                dates,
+                description,
+                source_type: names.best(StatementField::Type),
+                amount,
+                currency,
+            }),
+            _ => Err(missing),
+        }
+    }
 }
-
-struct MoreThanOne;
 
 impl Columns {
-    pub(crate) fn from_names(header: &[&str]) -> Option<Self> {
-        let names: Vec<ColumnName> = header.iter().copied().map(ColumnName::new).collect();
-        let only = |choices| only_match(&names, choices).ok();
+    pub(crate) fn unused(&self, names: &[&str]) -> Vec<String> {
+        let names = names.iter().map(|name| name.trim()).enumerate();
+        names
+            .filter(|(position, name)| !name.is_empty() && !self.uses(*position))
+            .map(|(_, name)| name.to_owned())
+            .collect()
+    }
 
-        let dates = match (
-            only(TRANSACTION_DATE)?,
-            only(POSTING_DATE)?,
-            only(&["date"])?,
-        ) {
-            (Some(transacted), Some(posted), None)
-            | (Some(transacted), None, Some(posted))
-            | (None, Some(posted), Some(transacted)) => DateColumns::Both { transacted, posted },
-            (Some(transacted), None, None) => DateColumns::Transacted(transacted),
-            (None, Some(posted), None) | (None, None, Some(posted)) => DateColumns::Posted(posted),
-            _ => return None,
-        };
-        let amount_columns: Vec<usize> = matches(&names, AMOUNT).collect();
-        let amount = match (amount_columns.as_slice(), only(DEBIT)?, only(CREDIT)?) {
-            ([amount], None, None) => AmountColumns::Signed(*amount),
-            ([], Some(debit), Some(credit)) => AmountColumns::DebitAndCredit { debit, credit },
-            ([_, _, ..], None, None) => {
-                AmountColumns::OnePerCurrency(one_per_currency(&names, &amount_columns)?)
+    fn uses(&self, position: usize) -> bool {
+        let of_the_amount = match &self.amount {
+            AmountColumns::Signed(amount) => *amount == position,
+            AmountColumns::OnePerCurrency(columns) => {
+                columns.iter().any(|(column, _)| *column == position)
             }
-            _ => return None,
+            AmountColumns::DebitAndCredit { debit, credit } => {
+                [*debit, *credit].contains(&position)
+            }
         };
-        let description = best_match(&names, DESCRIPTION)?;
-        let source_type = best_match(&names, TYPE);
-        let source_id = best_match(&names, SOURCE_ID);
-        let currency_column = only(&["currency", "currency code"])?;
+        let of_the_currency = match self.currency {
+            CurrencySource::Column(column) => Some(column),
+            CurrencySource::Header(_)
+            | CurrencySource::AmountColumn
+            | CurrencySource::NotStated => None,
+        };
+        let others = [
+            Some(self.description),
+            self.source_id,
+            self.source_type,
+            self.dates.transacted(),
+            self.dates.posted(),
+            of_the_currency,
+        ];
+        of_the_amount || others.contains(&Some(position))
+    }
+}
 
-        let mut used = vec![description];
-        used.extend(source_type);
-        used.extend(source_id);
-        used.extend(currency_column);
-        match dates {
-            DateColumns::Posted(date) | DateColumns::Transacted(date) => used.push(date),
-            DateColumns::Both { transacted, posted } => used.extend([transacted, posted]),
+impl DateColumns {
+    pub(crate) fn transacted(self) -> Option<usize> {
+        match self {
+            Self::Transacted(transacted) | Self::Both { transacted, .. } => Some(transacted),
+            Self::Posted(_) => None,
         }
-        let currency = match (currency_column, &amount) {
-            (Some(column), AmountColumns::Signed(_) | AmountColumns::DebitAndCredit { .. }) => {
-                CurrencySource::Column(column)
-            }
-            (None, AmountColumns::Signed(amount)) => currency_in_header(&names, &[*amount])?,
-            (None, AmountColumns::DebitAndCredit { debit, credit }) => {
-                currency_in_header(&names, &[*debit, *credit])?
-            }
-            (None, AmountColumns::OnePerCurrency(_)) => CurrencySource::AmountColumn,
-            (Some(_), AmountColumns::OnePerCurrency(_)) => return None,
-        };
-        match &amount {
-            AmountColumns::Signed(_) | AmountColumns::OnePerCurrency(_) => {
-                used.extend(&amount_columns);
-            }
-            AmountColumns::DebitAndCredit { debit, credit } => used.extend([*debit, *credit]),
+    }
+
+    pub(crate) fn posted(self) -> Option<usize> {
+        match self {
+            Self::Posted(posted) | Self::Both { posted, .. } => Some(posted),
+            Self::Transacted(_) => None,
         }
-        let unused = header
-            .iter()
-            .enumerate()
-            .filter(|(index, name)| !used.contains(index) && !name.trim().is_empty())
-            .map(|(_, name)| name.trim().to_owned())
-            .collect();
-
-        Some(Self {
-            count: header.len(),
-            source_id,
-            dates,
-            description,
-            source_type,
-            amount,
-            currency,
-            unused,
-        })
     }
 }
 
-impl ColumnName {
-    fn new(name: &str) -> Self {
-        let lowercase = name.to_lowercase();
-        let mut currency = None;
-        let words: Vec<&str> = lowercase
-            .split(|character: char| !character.is_alphanumeric())
-            .filter(|word| !word.is_empty())
-            .filter(|word| match Currency::from_code(&word.to_uppercase()) {
-                Ok(found) => {
-                    currency = Some(found);
-                    false
-                }
-                Err(_) => true,
-            })
-            .collect();
-        let text = if words.is_empty() && currency.is_some() {
-            "amount".to_owned()
-        } else {
-            words.join(" ")
-        };
-        Self { text, currency }
+pub(crate) fn known_fields(names: &ColumnNames) -> Vec<Option<StatementField>> {
+    let dates = date_columns(names);
+    let holds = |field, position| match field {
+        StatementField::TransactionId | StatementField::Description | StatementField::Type => {
+            names.best(field) == Some(position)
+        }
+        StatementField::TransactionDate => {
+            dates.and_then(DateColumns::transacted) == Some(position)
+        }
+        StatementField::PostingDate => dates.and_then(DateColumns::posted) == Some(position),
+        StatementField::Amount
+        | StatementField::Debit
+        | StatementField::Credit
+        | StatementField::Currency => names.all(field).contains(&position),
+    };
+    (0..names.count())
+        .map(|position| StatementField::iter().find(|field| holds(*field, position)))
+        .collect()
+}
+
+fn date_columns(names: &ColumnNames) -> Option<DateColumns> {
+    let columns = (
+        names.only(StatementField::TransactionDate).ok()?,
+        names.only(StatementField::PostingDate).ok()?,
+        names.only_plain_date().ok()?,
+    );
+    match columns {
+        (Some(transacted), Some(posted), None)
+        | (Some(transacted), None, Some(posted))
+        | (None, Some(posted), Some(transacted)) => Some(DateColumns::Both { transacted, posted }),
+        (Some(transacted), None, None) => Some(DateColumns::Transacted(transacted)),
+        (None, Some(posted), None) | (None, None, Some(posted)) => {
+            Some(DateColumns::Posted(posted))
+        }
+        _ => None,
     }
 }
 
-fn matches<'a>(names: &'a [ColumnName], choices: &'a [&str]) -> impl Iterator<Item = usize> + 'a {
-    names
-        .iter()
-        .enumerate()
-        .filter(|(_, name)| choices.contains(&name.text.as_str()))
-        .map(|(index, _)| index)
-}
-
-fn only_match(names: &[ColumnName], choices: &[&str]) -> Result<Option<usize>, MoreThanOne> {
-    let mut found = matches(names, choices);
-    let first = found.next();
-    match found.next() {
-        Some(_) => Err(MoreThanOne),
-        None => Ok(first),
+fn amount_columns(names: &ColumnNames) -> Option<AmountColumns> {
+    let amounts = names.all(StatementField::Amount);
+    let debit = names.only(StatementField::Debit).ok()?;
+    let credit = names.only(StatementField::Credit).ok()?;
+    match (amounts.as_slice(), debit, credit) {
+        ([amount], None, None) => Some(AmountColumns::Signed(*amount)),
+        ([], Some(debit), Some(credit)) => Some(AmountColumns::DebitAndCredit { debit, credit }),
+        ([_, _, ..], None, None) => {
+            one_per_currency(names, &amounts).map(AmountColumns::OnePerCurrency)
+        }
+        _ => None,
     }
 }
 
-fn best_match(names: &[ColumnName], choices: &[&str]) -> Option<usize> {
-    choices
-        .iter()
-        .find_map(|choice| matches(names, &[choice]).next())
-}
-
-fn one_per_currency(names: &[ColumnName], columns: &[usize]) -> Option<Vec<(usize, Currency)>> {
+fn one_per_currency(names: &ColumnNames, columns: &[usize]) -> Option<Vec<(usize, Currency)>> {
     let mut found: Vec<(usize, Currency)> = Vec::new();
     for column in columns {
-        let currency = names.get(*column)?.currency?;
+        let currency = names.currency_of(*column)?;
         if found.iter().any(|(_, earlier)| *earlier == currency) {
             return None;
         }
@@ -233,10 +183,25 @@ fn one_per_currency(names: &[ColumnName], columns: &[usize]) -> Option<Vec<(usiz
     Some(found)
 }
 
-fn currency_in_header(names: &[ColumnName], amount_columns: &[usize]) -> Option<CurrencySource> {
+fn currency_source(names: &ColumnNames, amount: &AmountColumns) -> Option<CurrencySource> {
+    let column = names.only(StatementField::Currency).ok()?;
+    match (column, amount) {
+        (Some(column), AmountColumns::Signed(_) | AmountColumns::DebitAndCredit { .. }) => {
+            Some(CurrencySource::Column(column))
+        }
+        (Some(_), AmountColumns::OnePerCurrency(_)) => None,
+        (None, AmountColumns::OnePerCurrency(_)) => Some(CurrencySource::AmountColumn),
+        (None, AmountColumns::Signed(amount)) => currency_in_header(names, &[*amount]),
+        (None, AmountColumns::DebitAndCredit { debit, credit }) => {
+            currency_in_header(names, &[*debit, *credit])
+        }
+    }
+}
+
+fn currency_in_header(names: &ColumnNames, amount_columns: &[usize]) -> Option<CurrencySource> {
     let mut stated = amount_columns
         .iter()
-        .filter_map(|column| names.get(*column)?.currency);
+        .filter_map(|column| names.currency_of(*column));
     let Some(first) = stated.next() else {
         return Some(CurrencySource::NotStated);
     };

@@ -1,8 +1,8 @@
 use serde_json::json;
 
 use crate::assistant::{ask, connect, process};
-use crate::bank_files::{BankFiles, pdf_of};
-use crate::fake_ollama::{FakeOllama, Mood};
+use crate::bank_files::{BankFiles, csv_of, pdf_of};
+use crate::fake_ollama::{FakeOllama, Mood, with_unknown_names};
 use crate::program::{Configured, start_problem};
 
 fn with_pdf_alone(settings: &str) -> Configured {
@@ -48,7 +48,35 @@ async fn a_pdf_alone_is_read_recorded_and_exported() {
     let exported = ask(&assistant, "export_ofx").await;
 
     assert_eq!(exported["exports"].as_array().unwrap().len(), 1);
-    assert_eq!(ollama.pages_read(), 1);
+    assert_eq!(ollama.questions_asked(), 1);
+}
+
+#[tokio::test]
+async fn an_assistant_never_sees_or_settles_unknown_columns() {
+    let ollama = FakeOllama::start(Mood::Right);
+    let configured = with_pdf_alone(&ollama.settings());
+    let csv = with_unknown_names(&csv_of(0));
+    configured.files.write("home", "unknown.csv", csv);
+    let assistant = connect(&configured).await;
+
+    assert_eq!(process(&assistant).await["needs_review"], 2);
+    let review = ask(&assistant, "list_review_items").await;
+
+    let causes: Vec<_> = review["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["causes"].clone())
+        .collect();
+    assert_eq!(
+        causes,
+        [json!(["csv_possibly_not_read"]), json!(["columns_unknown"])]
+    );
+    let answer = review.to_string();
+    assert!(!answer.contains("Datum") && !answer.contains("SYNTHETIC"));
+    let exported = ask(&assistant, "export_ofx").await;
+    assert_eq!(exported["exports"], json!([]));
+    assert_eq!(ollama.questions_asked(), 1);
 }
 
 #[test]

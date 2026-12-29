@@ -1,8 +1,9 @@
 use std::collections::BTreeSet;
 
+use strum::IntoEnumIterator;
 use syncengine_application::{
-    ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionStore, OwnerDecision, OwnerDecisions,
-    SourceSet, StoreProblem,
+    ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionStore, MatchedColumn,
+    OwnerDecision, OwnerDecisions, SourceSet, StatementField, StoreProblem,
 };
 use syncengine_domain::{
     AmountOwed, Currency, Fingerprint, MaskedAccount, SourceSign, StatementPeriod,
@@ -11,12 +12,24 @@ use syncengine_workspace_store::Retention::Stateless;
 
 use crate::state::{State, day, sources};
 
+fn named(names: &[&str]) -> ConfirmedColumns {
+    ConfirmedColumns::Named(names.iter().map(|name| (*name).to_owned()).collect())
+}
+
+fn matched(columns: &[(&str, Option<StatementField>)]) -> ConfirmedColumns {
+    let columns = columns.iter().map(|(name, field)| MatchedColumn {
+        name: (*name).to_owned(),
+        field: *field,
+    });
+    ConfirmedColumns::Matched(columns.collect())
+}
+
 fn everything_answered() -> OwnerDecision {
     OwnerDecision {
         sources: sources(1),
         revision: 1,
         csv: ConfirmedFacts {
-            columns: Some(vec!["Montant, net".to_owned(), "Date".to_owned()]),
+            columns: Some(named(&["Montant, net", "Date"])),
             currency: Some(Currency::Usd),
             date_order: Some(DateOrder::DayFirst),
             source_sign: Some(SourceSign::PurchasesNegative),
@@ -45,7 +58,7 @@ fn every_answer_is_there_after_a_restart() {
     let state = State::new();
     let other_answers = OwnerDecision {
         csv: ConfirmedFacts {
-            columns: Some(Vec::new()),
+            columns: Some(named(&[])),
             date_order: Some(DateOrder::MonthFirst),
             source_sign: Some(SourceSign::PurchasesPositive),
             ..ConfirmedFacts::default()
@@ -66,6 +79,49 @@ fn every_answer_is_there_after_a_restart() {
 }
 
 #[test]
+fn a_match_of_every_field_is_there_after_a_restart() {
+    let state = State::new();
+    let mut columns: Vec<(&str, Option<StatementField>)> = StatementField::iter()
+        .map(|field| (field.code(), Some(field)))
+        .collect();
+    columns.extend([("Saldo", None), ("", None)]);
+    let decision = OwnerDecision {
+        csv: ConfirmedFacts {
+            columns: Some(matched(&columns)),
+            ..ConfirmedFacts::default()
+        },
+        ..nothing_answered(sources(1))
+    };
+
+    state.open().record_decision(&decision).unwrap();
+
+    assert_eq!(state.open().decisions().unwrap(), collected(&[decision]));
+}
+
+#[test]
+fn a_damaged_match_is_reported() {
+    for damage in ["'sideways'", "NULL"] {
+        let state = State::new();
+        let mut decision = nothing_answered(sources(1));
+        decision.csv.columns = Some(matched(&[
+            ("Datum", Some(StatementField::PostingDate)),
+            ("Saldo", None),
+        ]));
+        state.open().record_decision(&decision).unwrap();
+        let raw = state.raw();
+        raw.pragma_update(None, "ignore_check_constraints", true)
+            .unwrap();
+        raw.execute(
+            &format!("UPDATE owner_decision_columns SET field = {damage} WHERE position = 0"),
+            [],
+        )
+        .unwrap();
+
+        assert_eq!(state.open().decisions(), Err(StoreProblem::Damaged));
+    }
+}
+
+#[test]
 fn the_latest_revision_counts() {
     let state = State::new();
     let mut store = state.open();
@@ -73,7 +129,7 @@ fn the_latest_revision_counts() {
     let second = OwnerDecision {
         revision: 2,
         csv: ConfirmedFacts {
-            columns: Some(vec!["Date".to_owned()]),
+            columns: Some(named(&["Date"])),
             ..ConfirmedFacts::default()
         },
         statement: ConfirmedStatement::default(),
@@ -92,7 +148,7 @@ fn two_decisions_on_the_same_revision_never_both_count() {
     let state = State::new();
     let first = everything_answered();
     let mut other = first.clone();
-    other.csv.columns = Some(vec!["Date".to_owned()]);
+    other.csv.columns = Some(named(&["Date"]));
     state.open().record_decision(&first).unwrap();
 
     assert_eq!(

@@ -265,7 +265,7 @@ fn a_changed_csv_layout_never_turns_its_pdf_into_a_pdf_only_statement() {
         [
             (
                 vec!["a.csv"],
-                ExtractionPlan::Review(ReviewReason::UnsupportedFormat)
+                ExtractionPlan::Review(ReviewReason::UnreadableSource)
             ),
             (
                 vec!["a.pdf"],

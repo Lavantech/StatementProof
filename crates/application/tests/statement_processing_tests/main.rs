@@ -2,6 +2,7 @@
 mod agreeing_pair;
 mod ai_reading_tests;
 mod assessment_tests;
+mod column_matching_tests;
 mod groups;
 #[path = "../support/in_memory_store.rs"]
 mod in_memory_store;

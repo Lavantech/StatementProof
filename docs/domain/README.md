@@ -67,14 +67,16 @@ The application port `StatementParser::parse` takes bytes and the facts the owne
 | --- | --- |
 | `ParsedStatement` | One `ParsedRow` for each line that is not blank after the header, plus the header's line number and the columns that were not used. |
 | `NeedsConfirmation` | The file leaves something unclear. The list names each missing fact: the columns, the currency, the date order or the sign. |
+| `UnknownColumns` | The file has a header, and its names do not settle every column a statement needs. It lists each name with an example from the first row, the field SyncEngine knows it as, and what is still missing. |
 | `UnrecognizedLayout` | The document is not a statement this reader understands. |
 
 A `ParsedRow` holds the line number and either a `Transaction` or a `RowProblem`. A problem names the first thing wrong with the row and never contains statement data. The caller must not treat a statement with any `RowProblem` as complete. Only the owner can confirm a fact. An AI assistant cannot.
 
 `CsvStatementReader` knows no bank by name. It works from the file itself.
 
-- **Columns** are found by common names, in any order, separated by commas, semicolons or tabs. A layout needs a date, a description and an amount. The amount may be one signed column, a debit and a credit column, or one column for each currency. Two columns for the same fact make the layout unknown. A column that is not understood is listed as unused.
+- **Columns** are found by common names, in any order, separated by commas, semicolons or tabs. A layout needs a date, a description and an amount. The amount may be one signed column, a debit and a credit column, or one column for each currency. Two columns for the same fact leave the owner to choose. A column that is not understood is listed as unused.
 - **The transaction ID** comes from a column such as `Transaction ID` or `Reference Number`. It is kept as written, even when two rows share it. A column named only `Reference` or `ID` is listed as unused, because it may hold a note or a row number that repeats in other files.
+- **Unknown names** are reported when a line of at least three names stands right above a row with a date and an amount. A name has a letter, at most three digits and at most 60 characters, so a line with a card number is never taken for a header. The owner then [matches the columns](#matching-unknown-columns).
 - **Text above the header** is skipped within the first 50 lines. When the first line is already a row, the owner names the columns.
 - **Dates** may be written in several ways, always with a real calendar date. `03/02/2026` has two readings, so one clear date such as `03/25/2026` must settle the order for the whole file. Otherwise the owner confirms it.
 - **A single date column** named `Date` is the posting date. Beside a posting date, it is the transaction date.
@@ -83,6 +85,18 @@ A `ParsedRow` holds the line number and either a `Transaction` or a `RowProblem`
 - **The currency** comes from a currency column or the amount's column name. Otherwise the owner confirms it.
 - **Each line is one row**, read on its own, so a damaged row cannot hide the next one. Repeated identical rows are all kept.
 - **A type that contradicts the sign** is a problem for that row, even after the owner confirms the sign. Here `Payment` counts as money in.
+
+### Matching unknown columns
+
+A match says which `StatementField` each column of the header holds, or that it holds none. The fields are the transaction ID, transaction date, posting date, description, type, amount, debit, credit and currency. Only a match that the owner confirmed is used. It is kept with the exact header names, so the reader refuses it for any other header, and it never reads the header as a transaction. Dates and amounts always come from the rows. A file that is read this way passes the same checks as any other CSV.
+
+`assess_group` suggests a match for the owner to check. It comes from the first of these that exists.
+
+1. A match the owner confirmed for another file with exactly the same names.
+2. A match from the application port `ColumnMatcher`, which `ColumnNameReader` in `syncengine-ai-reading` implements. It gets the names and nothing else. An answer that uses a field twice, or names a column that does not exist, is asked for once more and then refused. A model cannot propose a transaction ID, because a wrong one would make an importer drop transactions.
+3. The names SyncEngine knows. They also fill the columns the first two leave open.
+
+`ColumnMatchStore` keeps what a model proposed for each list of names, so the same header is asked about once. `take_back_csv_answers` forgets the owner's answers about a CSV as long as its statement still waits.
 
 ### Reading evidence from a PDF
 
@@ -180,7 +194,7 @@ A `ProposedTransaction` holds text as printed, the lines it is printed on, and w
 - **`VerifiedStatement::verify_proposals`** then needs the same facts and balances as a CSV with a PDF. Every row counts. An entry that `PdfStatementReader` found and no row matches is a finding.
 - **The bank's transaction IDs** are not taken from a PDF, so these transactions have none.
 
-`run_job` asks the proposer only about pages without kept proposals. After an outage or a refusal it asks no more in that job, and the other PDFs without a CSV get the same cause. `discard_wrong_reading` forgets the kept proposals of a statement that needs review, so that the next job reads it again.
+`run_job` asks the proposer only about pages without kept proposals. After an outage or a refusal it asks no more in that job, and every other file that needs AI gets the same cause. `discard_wrong_reading` forgets the kept proposals of a statement that needs review, so that the next job reads it again.
 
 ### Remembering statements
 
@@ -211,14 +225,15 @@ The application ports `StatementHistory` and `JobStore` describe the storage, an
 | `source_format_unsupported` | SyncEngine cannot read this file format yet. |
 | `sources_ambiguous` | Several files may belong together, and their transactions do not settle which. |
 | `source_unreadable` | A file is damaged, scanned or protected, or a CSV needs a fact from the owner, such as the order of day and month. |
+| `columns_unknown` | The CSV names its columns in a way SyncEngine does not know, and the owner has not matched them yet. |
 | `csv_possibly_not_read` | Another file could not be read, and it may be the CSV of this PDF. |
 | `sources_changed` | The files changed after the job started. The next job reads them again. |
 | `pdf_missing` | A CSV has no PDF to check it, and the owner has not copied the values yet. |
 | `ai_needed` | A PDF has no CSV. Only AI can read its transactions, and the workspace has not chosen a model. |
-| `ai_reading_unfinished` | AI has not read every page of the PDF yet. |
+| `ai_reading_unfinished` | AI has not read every page of the PDF, or has not proposed a match for the columns of the CSV yet. |
 | `ai_unavailable` | The model could not be reached, was too busy or took too long. Pages it already read are kept. |
 | `ai_refused` | The model or its service refused the question, for example because of a wrong key or an unknown model name. |
-| `ai_answer_unusable` | The model answered twice with something that is not printed on the page, or that is not in the required form. |
+| `ai_answer_unusable` | The model answered twice with something that is not in the file, or that is not in the required form. |
 | `ai_row_unread` | The date or the amount of a transaction read by AI is not clear, or its sign contradicts what AI says it is. |
 | `pdf_entry_not_read_by_ai` | SyncEngine sees a transaction on the PDF that AI left out. |
 | `account_not_found`, `period_not_found`, `opening_balance_not_found`, `closing_balance_not_found`, `balance_date_not_found`, `currency_not_found` | The PDF does not state this in a form SyncEngine recognizes. |

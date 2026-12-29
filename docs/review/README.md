@@ -42,7 +42,8 @@ You stay signed in until you have done nothing for 15 minutes, sign out, or stop
 | --- | --- |
 | A CSV without a PDF | The last four digits of the account, the first and last day of the statement, and both balances. Copy them from your statement. |
 | A PDF that does not show a value, or shows several | That value. When there are several, the page lists each one with its page number. |
-| A CSV that is unclear | The currency, the order of day and month, how a purchase is written, or the names of the columns |
+| A CSV that is unclear | The currency, the order of day and month, how a purchase is written, or the names of the columns when the file has none |
+| A CSV with [unknown column names](#a-csv-with-unknown-column-names) | What each column holds |
 
 The page checks your answer before it saves anything. The opening balance and the transactions must add up to the closing balance. When they do not, nothing is saved and the page says why. When they do, the statement is recorded, and it is part of the next export.
 
@@ -55,7 +56,17 @@ An answer belongs to exactly the files you looked at, in one workspace. A new do
 - **A transaction that AI read from a PDF** cannot be edited. Let AI [read the PDF again](#a-pdf-that-ai-reads), or add the CSV.
 - **A missing posting date** is decided for the whole workspace by the setting `missing_posting_dates`.
 
-A saved answer cannot be taken back, so compare it with your statement first. The check finds one wrong balance, because the values no longer add up. It cannot find wrong account digits, wrong days that cover the same transactions, or two balances that are wrong by the same amount.
+An answer about the values of a statement cannot be taken back, so compare it with your statement first. The check finds one wrong balance, because the values no longer add up. It cannot find wrong account digits, wrong days that cover the same transactions, or two balances that are wrong by the same amount.
+
+## A CSV with unknown column names
+
+Every bank names its columns differently, and in its own language. When SyncEngine does not know the names, the page lists each column with its name and the value from the first row. You choose what it holds, such as the posting date or the amount, or that SyncEngine does not need it.
+
+Some choices are already made. They come from a file with the same names that you matched before, from an [AI model](../ai/README.md) if you chose one, or from names SyncEngine knows. They are only suggestions, and nothing is read with them until you select **Check and save**. Compare each one with its example.
+
+A statement needs a date, a description, and either one amount or a debit and a credit. A match is refused when no row can be read with it. Afterwards the CSV goes through the same checks as any other, so two swapped columns show up as a difference from the PDF or as a balance that does not add up.
+
+If a match was wrong, open the statement and select **Answer again**. That takes back your answers about the CSV, including the currency and the order of day and month. It works as long as the statement is not recorded.
 
 ## A PDF that AI reads
 

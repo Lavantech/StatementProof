@@ -1,5 +1,10 @@
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
-use syncengine_application::{ConfirmedFacts, ConfirmedStatement, DateOrder, OwnerDecision};
+use syncengine_application::{
+    ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, MatchedColumn, OwnerDecision,
+    ReviewItem, StatementField, UnknownColumns,
+};
 use syncengine_domain::{AmountOwed, Currency, Date, MaskedAccount, SourceSign, StatementPeriod};
 use syncengine_statement_text::parse_cents;
 
@@ -8,11 +13,13 @@ pub(crate) const MONTH_FIRST: &str = "month_first";
 pub(crate) const DAY_FIRST: &str = "day_first";
 pub(crate) const PURCHASES_POSITIVE: &str = "purchases_positive";
 pub(crate) const PURCHASES_NEGATIVE: &str = "purchases_negative";
+pub(crate) const NOT_USED: &str = "not_used";
+const NO_REVISION: u32 = 0;
 
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct DecisionForm {
-    pub(crate) revision: u32,
+    pub(crate) revision: String,
     pub(crate) account: String,
     pub(crate) first_day: String,
     pub(crate) last_day: String,
@@ -24,6 +31,8 @@ pub(crate) struct DecisionForm {
     pub(crate) csv_currency: String,
     pub(crate) date_order: String,
     pub(crate) source_sign: String,
+    #[serde(flatten)]
+    chosen_fields: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,19 +41,66 @@ pub(crate) struct Unreadable {
 }
 
 impl DecisionForm {
-    pub(crate) fn read(&self, next: OwnerDecision) -> Result<OwnerDecision, Unreadable> {
+    pub(crate) fn chosen_for(&self, position: usize) -> Option<&str> {
+        self.chosen_fields
+            .get(&column_input(position))
+            .map(String::as_str)
+    }
+
+    pub(crate) fn read(&self, item: &ReviewItem) -> Result<OwnerDecision, Unreadable> {
+        let next = item.next_decision.clone();
+        let columns = match item.group.unknown_columns() {
+            Some(unknown) => self.read_match(unknown)?,
+            None => self.read_names()?,
+        };
         Ok(OwnerDecision {
-            revision: self.revision,
-            csv: self.read_csv_facts(next.csv)?,
+            revision: self.revision.parse().unwrap_or(NO_REVISION),
+            csv: self.read_csv_facts(columns, next.csv)?,
             statement: self.read_statement_facts(next.statement)?,
             sources: next.sources,
         })
     }
 
-    fn read_csv_facts(&self, known: ConfirmedFacts) -> Result<ConfirmedFacts, Unreadable> {
-        let columns = answer(&self.columns, "The column names are empty.", |text| {
-            Some(text.split(',').map(|name| name.trim().to_owned()).collect())
-        })?;
+    fn read_match(&self, unknown: &UnknownColumns) -> Result<Option<ConfirmedColumns>, Unreadable> {
+        if self.chosen_for(0).is_none() {
+            return Ok(None);
+        }
+        let columns = unknown
+            .columns
+            .iter()
+            .enumerate()
+            .map(|(position, column)| {
+                let field = match self.chosen_for(position) {
+                    Some(NOT_USED) => None,
+                    Some(code) if let Some(field) = StatementField::from_code(code) => Some(field),
+                    _ => {
+                        return Err(Unreadable {
+                            reason: "Choose what each column holds.",
+                        });
+                    }
+                };
+                Ok(MatchedColumn {
+                    name: column.name.clone(),
+                    field,
+                })
+            });
+        columns
+            .collect::<Result<_, _>>()
+            .map(|columns| Some(ConfirmedColumns::Matched(columns)))
+    }
+
+    fn read_names(&self) -> Result<Option<ConfirmedColumns>, Unreadable> {
+        answer(&self.columns, "The column names are empty.", |text| {
+            let names = text.split(',').map(|name| name.trim().to_owned());
+            Some(ConfirmedColumns::Named(names.collect()))
+        })
+    }
+
+    fn read_csv_facts(
+        &self,
+        columns: Option<ConfirmedColumns>,
+        known: ConfirmedFacts,
+    ) -> Result<ConfirmedFacts, Unreadable> {
         let date_order = answer(
             &self.date_order,
             "Choose the order of day and month.",
@@ -115,6 +171,10 @@ impl DecisionForm {
             }),
         }
     }
+}
+
+pub(crate) fn column_input(position: usize) -> String {
+    format!("column-{position}")
 }
 
 fn read_balance(text: &str) -> Result<Option<AmountOwed>, Unreadable> {

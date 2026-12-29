@@ -3,19 +3,37 @@ use std::collections::BTreeSet;
 use syncengine_domain::{ExtractionPlan, Fingerprint};
 
 use crate::ai_reading::proposals_of_every_page;
+use crate::column_matching::earlier_match;
 use crate::reconciliation::unusable_facts;
 use crate::{
-    ConfirmedStatement, Evidence, ExportBlocker, HistoryComparison, ItemResult,
-    MissingPostingDates, ParsedStatement, ProposalReader, ProposalStore, ReviewCause,
-    SourceContent, StatementEvidence, StatementGroup, StatementHistory, StoreProblem,
-    TransactionProposer, VerifiedStatement, compare_with_history,
+    ColumnMatch, ColumnMatchStore, ColumnMatcher, ConfirmedStatement, DecisionStore, Evidence,
+    ExportBlocker, HistoryComparison, ItemResult, MissingPostingDates, ParsedStatement,
+    ProposalReader, ProposalStore, ReviewCause, SourceContent, StatementEvidence, StatementGroup,
+    StatementHistory, StatementProblem, StoreProblem, TransactionProposer, UnknownColumns,
+    VerifiedStatement, compare_with_history,
 };
+
+pub trait StatementRecords:
+    StatementHistory + DecisionStore + ProposalStore + ColumnMatchStore
+{
+}
+
+impl<S: StatementHistory + DecisionStore + ProposalStore + ColumnMatchStore> StatementRecords
+    for S
+{
+}
 
 #[derive(Clone, Copy)]
 pub struct AssessmentRules<'a> {
     pub missing_posting_dates: MissingPostingDates,
     pub proposals: &'a dyn ProposalReader,
-    pub ai: Option<&'a dyn TransactionProposer>,
+    pub ai: Option<AiReaders<'a>>,
+}
+
+#[derive(Clone, Copy)]
+pub struct AiReaders<'a> {
+    pub pages: &'a dyn TransactionProposer,
+    pub columns: &'a dyn ColumnMatcher,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,14 +41,18 @@ pub struct Assessment {
     pub result: ItemResult,
     pub blockers: Vec<ExportBlocker>,
     pub proposed: Option<ParsedStatement>,
+    pub suggested_columns: ColumnMatch,
 }
 
 pub fn assess_group(
     group: &StatementGroup,
     confirmed: &ConfirmedStatement,
     rules: &AssessmentRules<'_>,
-    records: &(impl StatementHistory + ProposalStore),
+    records: &impl StatementRecords,
 ) -> Result<Assessment, StoreProblem> {
+    if let Some(columns) = group.unknown_columns() {
+        return assess_columns(columns, rules, records);
+    }
     match group.plan {
         ExtractionPlan::Csv { has_pdf_evidence } => {
             let is_confirmed = *confirmed != ConfirmedStatement::default();
@@ -50,6 +72,22 @@ pub fn assess_group(
         },
         ExtractionPlan::Review(reason) => Ok(blocked(reason.into())),
     }
+}
+
+fn assess_columns(
+    columns: &UnknownColumns,
+    rules: &AssessmentRules<'_>,
+    records: &impl StatementRecords,
+) -> Result<Assessment, StoreProblem> {
+    let earlier = earlier_match(columns, records)?;
+    let waits_for_ai = rules.ai.is_some() && earlier.is_none();
+    let unfinished = waits_for_ai.then_some(ReviewCause::AiReadingUnfinished);
+    Ok(Assessment {
+        result: needs_review([ReviewCause::ColumnsUnknown].into_iter().chain(unfinished)),
+        blockers: Vec::new(),
+        proposed: None,
+        suggested_columns: columns.suggest(earlier),
+    })
 }
 
 fn verify(
@@ -86,7 +124,7 @@ fn assess_pdf(
     pdf: &Fingerprint,
     evidence: &StatementEvidence,
     rules: &AssessmentRules<'_>,
-    records: &(impl StatementHistory + ProposalStore),
+    records: &impl StatementRecords,
 ) -> Result<Assessment, StoreProblem> {
     if are_details_forgotten(evidence, records)? {
         return Ok(blocked(ReviewCause::DetailsForgotten));
@@ -152,6 +190,7 @@ fn conclude(
             result: needs_review(blockers.iter().copied().map(cause_of)),
             blockers,
             proposed: None,
+            suggested_columns: ColumnMatch::new(),
         }),
     }
 }
@@ -172,6 +211,7 @@ fn record(
         result,
         blockers: Vec::new(),
         proposed: None,
+        suggested_columns: ColumnMatch::new(),
     })
 }
 
@@ -180,6 +220,7 @@ fn blocked(cause: ReviewCause) -> Assessment {
         result: needs_review([cause]),
         blockers: Vec::new(),
         proposed: None,
+        suggested_columns: ColumnMatch::new(),
     }
 }
 
@@ -193,6 +234,16 @@ impl StatementGroup {
             .iter()
             .find_map(|source| match &source.content {
                 SourceContent::Pdf(Ok(evidence)) => Some((&source.fingerprint, evidence)),
+                _ => None,
+            })
+    }
+
+    #[must_use]
+    pub fn unknown_columns(&self) -> Option<&UnknownColumns> {
+        self.sources
+            .iter()
+            .find_map(|source| match &source.content {
+                SourceContent::Csv(Err(StatementProblem::UnknownColumns(columns))) => Some(columns),
                 _ => None,
             })
     }

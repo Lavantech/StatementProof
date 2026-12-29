@@ -20,7 +20,8 @@ use crate::OwnerPassword;
 use crate::pages::{failure_page, home_page};
 use crate::sign_in::{Gate, require_sign_in, show_sign_in, sign_in, sign_out};
 use crate::statement_routes::{
-    process_again, read_again, save_categories, save_decision, show_item, show_statement,
+    answer_again, process_again, read_again, save_categories, save_decision, show_item,
+    show_statement,
 };
 
 const STYLE: &str = include_str!("style.css");
@@ -102,6 +103,10 @@ pub fn review_router(
         .route(
             "/workspaces/{workspace}/items/{sources}/read-again",
             post(read_again),
+        )
+        .route(
+            "/workspaces/{workspace}/items/{sources}/answer-again",
+            post(answer_again),
         )
         .route(
             "/workspaces/{workspace}/statements/{number}",

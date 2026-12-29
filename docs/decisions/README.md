@@ -69,5 +69,9 @@ These decisions describe the approved design. Implementation status is tracked s
 | 063 | One small HTTP client and three adapters for the models | ureq adds 15 packages. genai covers all three services but cannot set the context length of Ollama, which cuts long pages silently, and follows redirects. One client library for each service adds about 70. |
 | 064 | Hide words before a page leaves for a cloud model | Refines 013. Only dates and a fixed list of statement words stay readable. An unknown word is hidden, so a gap in the list costs quality and not privacy. |
 | 065 | A local model must be on a private address and must not forward | Ollama can run some models in the cloud under a local address. The address, the name and Ollama's own answer are checked, so `local` means that nothing leaves the network. |
+| 066 | The owner matches unknown CSV columns, and AI only suggests | Refines 027 and 060. A name in another language cannot be guessed from a list. A wrong match still gives believable rows, so a person compares each column with an example before it is used. |
+| 067 | Send only column names to a model, never a row | Refines 013 and 064. The names are enough to match them, and hiding them would leave nothing to match. This holds for the full-text setting too. |
+| 068 | Suggest an earlier match again instead of using it silently | A bank can keep its column names and change what they hold. One look at each new file costs little, and the model is not asked again. |
+| 069 | The owner can take back answers about a CSV until its statement is recorded | Refines 055. A wrong match can pass the first check and then disagree with the PDF. Without a way back, that file could never be read. |
 
 The repository remains private pending license selection and contributor terms. The first release targets credit card statements from any bank.
