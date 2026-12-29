@@ -5,6 +5,11 @@ SyncEngine is a private Rust Cargo workspace. The first supported workflow will 
 ## What runs today
 
 ```text
+syncengine-program (the command syncengine)
+    └── syncengine-mcp-server (serve_assistant)
+          └── syncengine-local-processor (Configuration, LocalProcessor, LocalWorkspace)
+                └── puts together every crate below
+
 tests/ (contract tests across crates)
     ├── syncengine-csv-statements (CsvStatementReader)
     │     └── depends on statement-text, application and domain
@@ -29,11 +34,11 @@ tests/ (contract tests across crates)
         AmountOwed, Fingerprint)
 ```
 
-Production behavior today is file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, and the export of recorded statements as OFX. The readers and the OFX writer work on bytes. `syncengine-statement-files` opens and writes files, and `syncengine-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is an MCP server over standard input and output, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, and the export of recorded statements as OFX. The readers and the OFX writer work on bytes. `syncengine-statement-files` opens and writes files, and `syncengine-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 
-Use a modular monolith with application-owned ports. Dependencies point inward. The domain has no dependencies on adapters, I/O, databases or AI. The application coordinates work and owns narrow interfaces. Infrastructure implements those interfaces. A composition root in each application constructs the adapters and supplies policy.
+Use a modular monolith with application-owned ports. Dependencies point inward. The domain has no dependencies on adapters, I/O, databases or AI. The application coordinates work and owns narrow interfaces. Infrastructure implements those interfaces. `syncengine-local-processor` is the composition root. It constructs the adapters and takes the policy from the configuration file.
 
 ```mermaid
 flowchart TD
@@ -71,7 +76,9 @@ Old details are forgotten when the store is opened. Switching from Persistent to
 
 A job lists its statements when it starts and processes them in that order. Each result is saved in the same database transaction as the mark that the statement is finished, so an interruption leaves both or neither. The job continues at its first unfinished statement and skips none. A statement whose files changed in the meantime goes to review as `sources_changed`, and the next job picks up the new files. A provider outage pauses affected work. Resume at page or chunk boundaries with context and verify the whole statement. Never switch to cloud processing without explicit policy.
 
-The MCP server will return opaque job references, progress and minimized summaries. Private review must bind an authenticated user's decision to the account, workspace and revision. The assistant cannot approve an extraction. See [security requirements](../../SECURITY.md).
+A job runs on a background thread, and the assistant asks for its status. When the assistant disconnects, the program stops and the job is interrupted. The next `process_statements` continues it. In a stateless workspace the job is lost, and its statements are processed again.
+
+The [MCP server](../mcp/README.md) returns opaque job references, progress and minimized summaries. Private review must bind an authenticated user's decision to the account, workspace and revision. The assistant cannot approve an extraction. See [security requirements](../../SECURITY.md).
 
 ## Roadmap
 
@@ -86,7 +93,7 @@ Stages are listed in planned order.
 | File intake | Workspaces, authorized folders, exact duplicate filtering and matching each CSV to its PDF by content |
 | OFX | Validated credit card exports that keep the bank's own transaction IDs and never invent one, tested against independent readers and a manual Actual Budget import of synthetic data |
 | Persistence | SQLite migrations, revisions, duplicate handling, incremental exports, checkpoints and recovery tests |
-| MCP | Bulk job, preview, review status and export workflow |
+| MCP | Bulk jobs, progress, counts for each statement, review status and exports through a local server |
 | Review | Authenticated resolution, revalidation and optional categorization |
 | AI | PDF-only statements through local and optional cloud adapters, with privacy and outage tests |
 | Homelab | Docker, authenticated remote access, deployment documentation, recovery and performance measurements |

@@ -75,6 +75,8 @@ fn a_workspace_only_sees_its_own_folders() {
         personal_statements.read(&business_file).unwrap_err(),
         FileProblem::UndeclaredFolder
     );
+    let names: Vec<String> = workspaces.into_workspaces().into_keys().collect();
+    assert_eq!(names, ["business", "personal"]);
 }
 
 #[test]

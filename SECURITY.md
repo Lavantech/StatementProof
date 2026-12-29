@@ -1,6 +1,6 @@
 # Security and privacy
 
-**Development only.** The current code is a set of Rust libraries that read statement files from folders the owner names, then parse and compare them in memory. The only files they write are OFX exports in the outbox and a database in the state folder, both named by the owner. Provider integrations and review authentication are planned. Do not use this checkout as a financial data store.
+**Development only.** The program reads statement files from folders the owner names, then parses and compares them in memory. The only files it writes are OFX exports in the outbox and a database in the state folder, both named by the owner. It answers one assistant over standard input and output, opens no network port and calls no other service. Provider integrations and review authentication are planned. Do not use this checkout as a financial data store.
 
 Report concerns privately to a project owner. Include a minimal synthetic reproducer and the affected revision. Never attach real statements, tokens, account identifiers or raw logs. Public disclosure and release procedures must be established before publication.
 
@@ -24,6 +24,14 @@ The file is not encrypted. It holds the dates, amounts, descriptions, transactio
 
 [Retention](docs/architecture/README.md#storage-and-trust) can forget the transactions of a statement some days after its export. SQLite then overwrites them in the file. Copies in backups, file system snapshots or unused disk blocks are out of its reach.
 
+## Answering an assistant
+
+What an assistant sees usually leaves the computer, because its model runs elsewhere. So the MCP server answers with counts, statement periods, states and reason codes only. [Every field](docs/mcp/README.md#what-the-assistant-sees) is listed, and a test fails when one is missing from that list. Another test looks for merchants, amounts, account digits, file names and folders in every answer.
+
+No tool takes a path, approves a statement, changes a transaction or changes a setting. Text in a statement never reaches the assistant, so a statement cannot give it instructions. The folders and the rule for missing posting dates come only from the configuration file.
+
+An assistant with access to files or a terminal could open the folders directly, or change the configuration file. SyncEngine cannot prevent that. Keep both outside its reach.
+
 ## Reading a PDF
 
 A PDF is untrusted input, even when it comes from a bank. The reader refuses a file over 20 MB or 100 pages, a page over 10,000 words, and a document over 100,000 words. Before it reads a page, it counts the text the page would draw, including drawings that repeat or nest, and stops at 500,000 bytes. This keeps a small file from using gigabytes of memory. It stops after 10 seconds, checked between steps, so one slow step can run past that limit.
@@ -35,5 +43,5 @@ A damaged file, a file that had to be repaired, a file with text left out and a 
 - Treat document content as untrusted data. Bound parsing resources and forbid document-directed tool use.
 - Mount the inbox read-only.
 - Keep application state isolated by workspace. Do not log financial values or statement text. Encrypted retention of original documents requires explicit opt-in. Never delete user-owned sources.
-- Keep provider access disabled by default. Independently minimize MCP responses, even if the document reader runs locally. Human review needs authenticated access bound to the specific workspace and revision.
+- Keep provider access disabled by default. Human review needs authenticated access bound to the specific workspace and revision.
 - Use synthetic fixtures in CI. Ignore patterns reduce accidental inclusion but do not detect sensitive data embedded in source, documentation or arbitrary files.

@@ -49,6 +49,11 @@ impl Workspaces {
     pub fn get(&self, name: &str) -> Option<&Workspace> {
         self.workspaces.get(name)
     }
+
+    #[must_use]
+    pub fn into_workspaces(self) -> BTreeMap<String, Workspace> {
+        self.workspaces
+    }
 }
 
 impl Workspace {

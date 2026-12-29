@@ -165,6 +165,31 @@ The application ports `StatementHistory` and `JobStore` describe the storage, an
 
 `start_job` saves the list of statement groups as a job with a random ID. `run_job` processes every unfinished one and reports progress after each. A blocked statement goes to review and the next one continues. Each outcome is `Recorded`, `Unchanged`, `Corrected` or `NeedsReview` with a set of `ReviewCause`s. A cause has a stable code, such as `closing_balance_not_found`, and never contains statement data.
 
+### Review causes
+
+| Code | Why the statement waits |
+| --- | --- |
+| `source_missing` | There is nothing to read. |
+| `source_format_unsupported` | SyncEngine cannot read this file format yet. |
+| `sources_ambiguous` | Several files may belong together, and their transactions do not settle which. |
+| `source_unreadable` | A file is damaged, scanned or protected, or a CSV needs a fact from the owner, such as the order of day and month. |
+| `csv_possibly_not_read` | Another file could not be read, and it may be the CSV of this PDF. |
+| `sources_changed` | The files changed after the job started. The next job reads them again. |
+| `pdf_missing` | A CSV has no PDF to check it. |
+| `ai_needed` | A PDF has no CSV. Only AI can read its transactions. |
+| `account_not_found`, `period_not_found`, `opening_balance_not_found`, `closing_balance_not_found`, `balance_date_not_found`, `currency_not_found` | The PDF does not state this in a form SyncEngine recognizes. |
+| `account_conflicting`, `period_conflicting`, `opening_balance_conflicting`, `closing_balance_conflicting`, `balance_date_conflicting`, `currency_conflicting` | The PDF states this more than once, with different values. |
+| `balance_date_outside_period` | The balance date is not in the statement period. |
+| `currency_differs` | The CSV and the PDF name different currencies. |
+| `csv_row_unread` | A CSV row could not be read as a transaction. |
+| `csv_row_not_on_pdf` | The CSV has a transaction that the PDF does not show. |
+| `pdf_entry_not_in_csv` | The PDF shows a transaction that the CSV does not have. |
+| `balance_change_differs` | The transactions do not add up to the change between the two balances. |
+| `posting_date_missing` | A transaction has no posting date, and OFX needs one. |
+| `overlaps_another_statement` | The period shares days with another recorded statement of the account. |
+| `differs_from_recorded` | The statement was recorded before, and its changed transactions cannot all be paired with the recorded ones. |
+| `details_forgotten` | The transactions of the recorded statement were forgotten, so a change cannot be compared. |
+
 ### Exporting recorded statements
 
 `export_statements` exports each recorded statement as one file.

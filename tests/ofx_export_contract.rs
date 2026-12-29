@@ -45,7 +45,9 @@ fn a_csv_that_agrees_with_its_pdf_becomes_one_ofx_file() {
     let again = processor.export(Everything);
 
     assert_eq!(first, again);
-    let file = first[0].result.as_ref().unwrap();
+    let exported = first[0].result.as_ref().unwrap();
+    assert_eq!(exported.transactions, 4);
+    let file = &exported.file;
     assert!(file.name.starts_with("card-1234-2026-12-14-"));
     assert!(file.name.ends_with(".ofx"));
     let files = processor.outbox();

@@ -53,5 +53,9 @@ These decisions describe the approved design. Implementation status is tracked s
 | 047 | Accept a correction only when every transaction has one clear partner | Refines 010. A changed statement whose transactions cannot all be paired goes to review, because adding the leftovers could count a purchase twice. |
 | 048 | Save a result together with its checkpoint | Refines 012. One database transaction holds both, so a crash cannot lose a finished statement or skip an unfinished one. |
 | 049 | Three retention modes, and forgetting never undoes itself | Refines 011. The default keeps everything. Hybrid forgets transactions some days after their export and keeps what recognizes the statement. Stateless writes nothing. |
+| 050 | Answer an assistant over standard input and output with rmcp | Refines 014. rmcp is the official Rust library for the protocol. Without a network port there is nothing to log in to, and the assistant starts and stops the program itself. |
+| 051 | Five tools that answer with counts, dates, states and codes | Refines 014 and 016. An answer usually reaches a model provider. The assistant can start work and explain a reason without ever seeing a transaction. The owner looks at transactions locally. |
+| 052 | Run a job in the background and let the assistant ask for its status | A call that lasts as long as the job could time out, and a lost connection would hide its result. The checkpoints of 048 let the next call continue. |
+| 053 | One configuration file sets folders and policy | The assistant can only name a workspace. It cannot choose a folder, a retention mode or the rule for missing posting dates. Unknown settings and relative folders are refused, so a mistake cannot pass unnoticed. |
 
 The repository remains private pending license selection and contributor terms. The first release targets credit card statements from any bank.

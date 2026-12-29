@@ -91,7 +91,13 @@ pub struct ExportTools<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatementExport {
     pub key: StatementKey,
-    pub result: Result<PublishedFile, ExportProblem>,
+    pub result: Result<ExportedFile, ExportProblem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportedFile {
+    pub file: PublishedFile,
+    pub transactions: usize,
 }
 
 impl VerifiedStatement {
@@ -143,7 +149,10 @@ pub fn export_statements(
             Ok(None) => continue,
             Ok(Some((positions, file))) => {
                 history.record_export(&recorded.revision, &positions, &file)?;
-                Ok(file)
+                Ok(ExportedFile {
+                    file,
+                    transactions: positions.len(),
+                })
             }
             Err(problem) => Err(problem),
         };

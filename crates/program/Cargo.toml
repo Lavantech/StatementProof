@@ -1,0 +1,26 @@
+[package]
+name = "syncengine-program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "syncengine"
+path = "src/main.rs"
+
+[dependencies]
+syncengine-local-processor.workspace = true
+syncengine-mcp-server.workspace = true
+clap.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+pdf-writer.workspace = true
+rmcp = { workspace = true, features = ["client", "transport-child-process"] }
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["process"] }
+
+[lints]
+workspace = true
