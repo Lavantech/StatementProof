@@ -4,8 +4,8 @@ use std::ops::ControlFlow;
 use syncengine_domain::ExtractionPlan;
 
 use crate::{
-    HistoryComparison, ItemResult, JobId, JobStore, MissingPostingDates, ReviewCause, SourceSet,
-    StatementGroup, StatementHistory, StatementIntake, StoreProblem, VerifiedStatement,
+    HistoryComparison, ItemResult, Job, JobId, JobStore, MissingPostingDates, ReviewCause,
+    SourceSet, StatementGroup, StatementHistory, StatementIntake, StoreProblem, VerifiedStatement,
     compare_with_history,
 };
 
@@ -65,6 +65,17 @@ pub fn run_job<S: JobStore + StatementHistory>(
         }
     }
     Ok(ControlFlow::Continue(()))
+}
+
+impl Job {
+    #[must_use]
+    pub fn covers(&self, intake: &StatementIntake) -> bool {
+        let sources: BTreeSet<&SourceSet> = self.items.iter().map(|item| &item.sources).collect();
+        intake
+            .groups
+            .iter()
+            .all(|group| sources.contains(&source_set(group)))
+    }
 }
 
 fn source_set(group: &StatementGroup) -> SourceSet {

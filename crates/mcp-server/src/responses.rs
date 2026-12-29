@@ -44,6 +44,7 @@ pub(crate) struct Started {
     job_id: String,
     total: usize,
     is_continued: bool,
+    leaves_out_new_files: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -162,6 +163,7 @@ impl Started {
             job_id: started.id.to_string(),
             total: started.total,
             is_continued: started.is_continued,
+            leaves_out_new_files: started.leaves_out_new_files,
         }
     }
 }

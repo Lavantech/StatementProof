@@ -105,7 +105,13 @@ async fn a_bulk_job_reports_counts_and_a_blocked_statement_stops_nothing() {
     let job_id = started["job_id"].as_str().unwrap();
     assert_eq!(
         started,
-        json!({"workspace": "home", "job_id": job_id, "total": 4, "is_continued": false})
+        json!({
+            "workspace": "home",
+            "job_id": job_id,
+            "total": 4,
+            "is_continued": false,
+            "leaves_out_new_files": false
+        })
     );
     assert_eq!(
         finished,

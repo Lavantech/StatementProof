@@ -112,7 +112,8 @@ impl McpServer {
 
     #[tool(
         description = "Start processing every statement of a workspace in the background, or \
-            continue a job that was interrupted. Returns a job ID for get_status.",
+            continue a job that was interrupted. Returns a job ID for get_status. When \
+            leaves_out_new_files is true, call it again after this job finished.",
         annotations(
             destructive_hint = false,
             idempotent_hint = true,

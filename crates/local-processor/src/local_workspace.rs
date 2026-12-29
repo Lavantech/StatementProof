@@ -28,6 +28,7 @@ pub struct StartedJob {
     pub id: JobId,
     pub total: usize,
     pub is_continued: bool,
+    pub leaves_out_new_files: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,15 +88,15 @@ impl LocalWorkspace {
         let mut background = self.background();
         let latest = self.store.latest_job().map_err(ProcessingProblem::Store)?;
         let unfinished = latest.filter(|job| !is_finished(job));
-        if let Some(job) = &unfinished
-            && background.as_ref().and_then(BackgroundJob::running) == Some(&job.id)
-        {
-            return Ok(StartedJob::continued(job));
-        }
+        let running = background.as_ref().and_then(BackgroundJob::running);
+        let is_running = unfinished
+            .as_ref()
+            .is_some_and(|job| running == Some(&job.id));
         let intake = self.take_in()?;
         let started = match unfinished {
-            Some(job) => StartedJob::continued(&job),
-            None => self.start(&intake)?,
+            Some(job) if is_running => return Ok(StartedJob::continued(&job, &intake)),
+            Some(job) if job.covers(&intake) => StartedJob::continued(&job, &intake),
+            _ => self.start(&intake)?,
         };
         *background = Some(self.run_in_background(started.id.clone(), intake));
         Ok(started)
@@ -138,6 +139,7 @@ impl LocalWorkspace {
             id,
             total: intake.groups.len(),
             is_continued: false,
+            leaves_out_new_files: false,
         })
     }
 
@@ -173,11 +175,12 @@ impl LocalWorkspace {
 }
 
 impl StartedJob {
-    fn continued(job: &Job) -> Self {
+    fn continued(job: &Job, intake: &StatementIntake) -> Self {
         Self {
             id: job.id.clone(),
             total: job.items.len(),
             is_continued: true,
+            leaves_out_new_files: !job.covers(intake),
         }
     }
 }
