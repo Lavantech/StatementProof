@@ -2,11 +2,11 @@
 
 A self-hosted statement processor for people who want to import verified transactions into their financial software.
 
-**Current stage: Financial model.** The workspace currently selects an extraction route for an already identified group of documents and defines exact money, dates and transactions. It cannot read bank files, run an MCP server, call an AI provider or produce financial exports yet. Use synthetic inputs only.
+**Current stage: CSV statements.** The workspace reads CSV statements from any bank whose columns it can identify and turns them into transactions. It asks the owner for what a file leaves unclear. It also selects an extraction route for an already identified group of documents. It cannot open files itself, read PDFs, run an MCP server, call an AI provider or produce financial exports yet. Use synthetic inputs only.
 
 ## Develop on macOS or Linux
 
-Use a POSIX shell and the pinned Rust version. The only external Rust library so far is [jiff](https://crates.io/crates/jiff), for dates.
+Use a POSIX shell and the pinned Rust version. The external Rust libraries so far are [jiff](https://crates.io/crates/jiff) for dates, [csv](https://crates.io/crates/csv) for CSV fields and [rust_decimal](https://crates.io/crates/rust_decimal) for exact decimal amounts.
 
 1. Install the native build tools. On macOS run `xcode-select --install`. On Ubuntu or Debian install `build-essential`.
 2. Install [rustup](https://rustup.rs/). `rust-toolchain.toml` pins the Rust version, rustfmt and Clippy for local development and CI. To upgrade Rust, change the version there.
@@ -16,15 +16,17 @@ Use a POSIX shell and the pinned Rust version. The only external Rust library so
 sh scripts/check.sh
 ```
 
-The script checks formatting, runs Clippy, builds the workspace, runs the crate and contract tests, builds the API documentation, and rejects comments in code, scripts and configuration. Any compiler, Clippy, Cargo or documentation warning fails the check, including a crate that does not inherit the workspace lints. Use `cargo test --workspace --locked` for a shorter feedback loop.
+The script checks formatting, runs Clippy, builds the workspace, runs every test, builds the API documentation, and rejects comments in code, scripts and configuration. Any compiler, Clippy, Cargo or documentation warning fails the check, including a crate that does not inherit the workspace lints. Use `cargo test --workspace --locked` for a shorter feedback loop.
 
 ## Find your way around
 
 | Path | Responsibility |
 | --- | --- |
 | [Domain](crates/domain/src/lib.rs) | Money, currencies, dates, transactions, source formats, routing outcomes and review reasons |
-| [Application](crates/application/src/lib.rs) | Format detection contract and source selection |
+| [Application](crates/application/src/lib.rs) | Format detection and statement parsing contracts, and source selection |
+| [CSV statements](crates/csv-statements/src/lib.rs) | Detecting and reading CSV statements from any bank |
 | [Source selection contract tests](tests/source_selection_contract.rs) | Synthetic adapter and public API checks |
+| [CSV statement contract tests](tests/csv_statement_contract.rs) | Detection, routing and reading together |
 | [Architecture](docs/architecture/README.md) | Component boundaries, processing flow and roadmap |
 | [Domain and contracts](docs/domain/README.md) | Vocabulary, verification rules and evolution of interfaces |
 | [Decision register](docs/decisions/README.md) | Approved architecture decisions and tradeoffs |

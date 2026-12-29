@@ -1,4 +1,4 @@
-use syncengine_domain::{Currency, Date, Money, MoneyError, SourceSign, Transaction};
+use syncengine_domain::{Currency, Date, EntryDates, Money, MoneyError, SourceSign, Transaction};
 
 fn date(day: i8) -> Date {
     Date::new(2026, 1, day).unwrap()
@@ -6,9 +6,13 @@ fn date(day: i8) -> Date {
 
 fn transaction(cents: i64, source_sign: SourceSign) -> Result<Transaction, MoneyError> {
     Transaction::new(
-        Some(date(5)),
-        date(7),
+        Some("SYNTHETIC-0001".to_owned()),
+        EntryDates::Both {
+            transacted: date(5),
+            posted: date(7),
+        },
         "  SYNTHETIC Coffee #12 ".to_owned(),
+        Some("Purchase".to_owned()),
         Money::from_cents(cents, Currency::Cad),
         source_sign,
     )
@@ -36,12 +40,14 @@ fn a_customer_perspective_source_keeps_its_sign() {
 }
 
 #[test]
-fn both_dates_and_the_description_are_kept_as_given() {
+fn the_id_dates_description_and_type_are_kept_as_given() {
     let entry = transaction(475, SourceSign::PurchasesPositive).unwrap();
 
+    assert_eq!(entry.source_id(), Some("SYNTHETIC-0001"));
     assert_eq!(entry.transaction_date(), Some(date(5)));
-    assert_eq!(entry.posting_date(), date(7));
+    assert_eq!(entry.posting_date(), Some(date(7)));
     assert_eq!(entry.description(), "  SYNTHETIC Coffee #12 ");
+    assert_eq!(entry.source_type(), Some("Purchase"));
 }
 
 #[test]
@@ -52,34 +58,43 @@ fn impossible_dates_cannot_be_created() {
     assert!(Date::new(2024, 2, 29).is_ok());
 }
 
-#[test]
-fn a_missing_transaction_date_is_not_replaced_by_the_posting_date() {
-    let entry = Transaction::new(
+fn dated(dates: EntryDates) -> Transaction {
+    Transaction::new(
         None,
-        date(7),
+        dates,
         "SYNTHETIC Coffee".to_owned(),
+        None,
         Money::from_cents(475, Currency::Cad),
         SourceSign::PurchasesPositive,
     )
-    .unwrap();
+    .unwrap()
+}
 
-    assert_eq!(entry.transaction_date(), None);
-    assert_eq!(entry.posting_date(), date(7));
+#[test]
+fn a_missing_date_is_not_replaced_by_the_other_one() {
+    let posted = dated(EntryDates::Posted(date(7)));
+    assert_eq!(posted.transaction_date(), None);
+    assert_eq!(posted.posting_date(), Some(date(7)));
+
+    let transacted = dated(EntryDates::Transacted(date(5)));
+    assert_eq!(transacted.transaction_date(), Some(date(5)));
+    assert_eq!(transacted.posting_date(), None);
+}
+
+#[test]
+fn a_missing_id_stays_missing() {
+    assert_eq!(dated(EntryDates::Posted(date(7))).source_id(), None);
 }
 
 #[test]
 fn a_posting_date_before_the_transaction_date_is_left_for_verification() {
-    let entry = Transaction::new(
-        Some(date(7)),
-        date(5),
-        "SYNTHETIC Coffee".to_owned(),
-        Money::from_cents(475, Currency::Cad),
-        SourceSign::PurchasesPositive,
-    )
-    .unwrap();
+    let entry = dated(EntryDates::Both {
+        transacted: date(7),
+        posted: date(5),
+    });
 
     assert_eq!(entry.transaction_date(), Some(date(7)));
-    assert_eq!(entry.posting_date(), date(5));
+    assert_eq!(entry.posting_date(), Some(date(5)));
 }
 
 #[test]

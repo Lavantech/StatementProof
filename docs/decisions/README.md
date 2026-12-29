@@ -30,5 +30,9 @@ These decisions describe the approved design. Implementation status is tracked s
 | 024 | Read paired PDFs without AI | The CSV lacks the balance and account identity that export needs, so the normal case must not depend on a model. PDF-only statements wait for the AI stage. |
 | 025 | Store money as whole cents in CAD, USD or AUD | Refines 006. Integers cannot round, and every operation checks currency and overflow. A currency without exactly 100 cents to the unit needs a new decision. |
 | 026 | Use jiff for dates | Rust's standard library has no calendar dates. The official Rust MCP library also depends on jiff. Statement dates carry no time zone, so none is assumed. |
+| 027 | One reader for CSV statements from any bank | Columns are found by name and the file's own rows settle the date order and sign. No bank is named in code, tests or docs. A layout that cannot be read is fixed for every bank that uses it. |
+| 028 | Ask the owner instead of guessing | A wrong date order or sign still produces believable transactions. When a file leaves a fact unclear, the reader lists it and the owner confirms it. |
+| 029 | Read CSV one line at a time with the csv library | Reading a whole file lets an unclosed quote swallow the next row without an error. A field that contains a line break is reported instead of read. |
+| 030 | Never invent a transaction ID | Refines 009. The bank's own ID is kept when the file has one. Otherwise the transaction has no ID and is exported without one. A made-up ID would look like evidence from the bank. |
 
-The repository remains private pending license selection and contributor terms. The first release targets Wealthsimple Canada credit cards only.
+The repository remains private pending license selection and contributor terms. The first release targets credit card statements from any bank.

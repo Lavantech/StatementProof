@@ -9,10 +9,15 @@ autotests = false
 [dev-dependencies]
 syncengine-domain.workspace = true
 syncengine-application.workspace = true
+syncengine-csv-statements.workspace = true
 
 [[test]]
 name = "source_selection_contract"
 path = "source_selection_contract.rs"
+
+[[test]]
+name = "csv_statement_contract"
+path = "csv_statement_contract.rs"
 
 [lints]
 workspace = true

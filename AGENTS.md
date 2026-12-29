@@ -7,6 +7,7 @@ The owner has had to repeat these rules. Only the comment ban has a check, so go
 - Use stage names, never milestone numbers, in files and commit messages.
 - "SyncEngine" is one word. Crates are named `syncengine-*`.
 - Name the source format, such as CSV, instead of a general word.
+- Never name a financial institution. Code must work for statements from any bank.
 - Tests live in `tests/`, never in `src/`.
 - Test file names say what they cover.
 - Never credit an AI assistant in a commit message, even when your tool adds it by default.
