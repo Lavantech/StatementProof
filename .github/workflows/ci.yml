@@ -23,6 +23,6 @@ jobs:
           persist-credentials: false
       - name: Install the Rust version pinned in rust-toolchain.toml
         run: rustup toolchain install
-      - name: Check the workspace with synthetic data
+      - name: Run all tests and checks
         shell: sh
         run: sh scripts/check.sh
