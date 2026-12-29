@@ -11,7 +11,9 @@ syncengine-domain.workspace = true
 syncengine-application.workspace = true
 syncengine-csv-statements.workspace = true
 syncengine-pdf-statements.workspace = true
+syncengine-statement-files.workspace = true
 pdf-writer.workspace = true
+tempfile.workspace = true
 
 [[test]]
 name = "source_selection_contract"
@@ -24,6 +26,10 @@ path = "csv_statement_contract.rs"
 [[test]]
 name = "pdf_evidence_contract"
 path = "pdf_evidence_contract.rs"
+
+[[test]]
+name = "file_intake_contract"
+path = "file_intake_contract.rs"
 
 [lints]
 workspace = true

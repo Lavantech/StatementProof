@@ -1,0 +1,361 @@
+use std::collections::BTreeMap;
+use std::fs::{self, File, Permissions};
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
+
+use syncengine_application::{
+    FileListing, FileProblem, RefusedFile, StatementFile, StatementSource, TooManyFiles,
+};
+use syncengine_domain::Fingerprint;
+use syncengine_statement_files::Workspaces;
+use tempfile::TempDir;
+
+const SHA256_OF_ABC: [u8; 32] = [
+    0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae, 0x22, 0x23,
+    0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61, 0xf2, 0x00, 0x15, 0xad,
+];
+const LARGEST_FILE: u64 = 20 * 1024 * 1024;
+const LONGEST_RACE: Duration = Duration::from_secs(30);
+
+struct Owner {
+    root: TempDir,
+    inbox: PathBuf,
+}
+
+impl Owner {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let inbox = root.path().join("inbox");
+        fs::create_dir(&inbox).unwrap();
+        Self { root, inbox }
+    }
+
+    fn write(&self, path: &str, content: &str) {
+        let path = self.inbox.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+
+    fn workspaces(&self) -> Workspaces {
+        Workspaces::open(&BTreeMap::from([(
+            "personal".to_owned(),
+            vec![self.inbox.clone()],
+        )]))
+        .unwrap()
+    }
+
+    fn list(&self) -> FileListing {
+        let mut listing = self.workspaces().get("personal").unwrap().list().unwrap();
+        listing.files.sort();
+        listing.refused.sort_by(|a, b| a.file.cmp(&b.file));
+        listing
+    }
+
+    fn read(&self, path: impl AsRef<Path>) -> Result<Vec<u8>, FileProblem> {
+        self.workspaces()
+            .get("personal")
+            .unwrap()
+            .read(&self.file(path))
+            .map(|document| document.bytes)
+    }
+
+    fn file(&self, path: impl AsRef<Path>) -> StatementFile {
+        StatementFile::new(self.inbox.clone(), path.as_ref().to_path_buf())
+    }
+
+    fn refused(&self, path: &str, problem: FileProblem) -> RefusedFile {
+        RefusedFile {
+            file: self.file(path),
+            problem,
+        }
+    }
+}
+
+#[test]
+fn statement_files_are_found_in_subfolders() {
+    let owner = Owner::new();
+    for path in ["march.csv", "2026/card/APRIL.PDF", "2026/may.xlsx"] {
+        owner.write(path, "synthetic");
+    }
+
+    assert_eq!(
+        owner.list().files,
+        ["2026/card/APRIL.PDF", "2026/may.xlsx", "march.csv"].map(|path| owner.file(path))
+    );
+}
+
+#[test]
+fn other_files_are_counted_and_not_listed() {
+    let owner = Owner::new();
+    for path in [
+        "notes.txt",
+        "photo.jpg",
+        "csv",
+        "._march.csv",
+        ".hidden/a.csv",
+    ] {
+        owner.write(path, "synthetic");
+    }
+    let _socket = UnixListener::bind(owner.inbox.join("s.csv")).unwrap();
+
+    assert_eq!(
+        owner.list(),
+        FileListing {
+            other_files: 6,
+            ..FileListing::default()
+        }
+    );
+}
+
+#[test]
+fn a_path_that_leaves_the_folder_is_refused() {
+    let owner = Owner::new();
+    owner.write("card/march.csv", "inside");
+    let secret = owner.root.path().join("secret.csv");
+    fs::write(&secret, "outside").unwrap();
+
+    for escape in [
+        "../secret.csv",
+        "card/../../secret.csv",
+        "../inbox/card/march.csv",
+    ] {
+        assert_eq!(
+            owner.read(escape),
+            Err(FileProblem::OutsideFolder),
+            "{escape}"
+        );
+    }
+    assert_eq!(owner.read(&secret), Err(FileProblem::OutsideFolder));
+    assert_eq!(owner.read("card/../card/march.csv").unwrap(), b"inside");
+}
+
+#[test]
+fn a_link_that_leaves_the_folder_is_refused() {
+    let owner = Owner::new();
+    let root = owner.root.path();
+    fs::create_dir(root.join("private")).unwrap();
+    fs::write(root.join("private/secret.csv"), "outside").unwrap();
+    symlink("../private/secret.csv", owner.inbox.join("relative.csv")).unwrap();
+    symlink(
+        root.join("private/secret.csv"),
+        owner.inbox.join("absolute.csv"),
+    )
+    .unwrap();
+    symlink("../private", owner.inbox.join("folder")).unwrap();
+    symlink("folder/secret.csv", owner.inbox.join("twice.csv")).unwrap();
+
+    assert_eq!(
+        owner.list(),
+        FileListing {
+            refused: ["absolute.csv", "folder", "relative.csv", "twice.csv"]
+                .map(|path| owner.refused(path, FileProblem::OutsideFolder))
+                .to_vec(),
+            ..FileListing::default()
+        }
+    );
+    for link in [
+        "relative.csv",
+        "absolute.csv",
+        "twice.csv",
+        "folder/secret.csv",
+    ] {
+        assert_eq!(owner.read(link), Err(FileProblem::OutsideFolder), "{link}");
+    }
+}
+
+#[test]
+fn a_file_swapped_for_an_outside_link_after_listing_is_refused() {
+    let owner = Owner::new();
+    owner.write("march.csv", "inside");
+    fs::write(owner.root.path().join("secret.csv"), "outside").unwrap();
+    let workspaces = owner.workspaces();
+    let personal = workspaces.get("personal").unwrap();
+    let listed = personal.list().unwrap().files.remove(0);
+
+    fs::remove_file(owner.inbox.join("march.csv")).unwrap();
+    symlink("../secret.csv", owner.inbox.join("march.csv")).unwrap();
+
+    assert_eq!(
+        personal.read(&listed).unwrap_err(),
+        FileProblem::OutsideFolder
+    );
+}
+
+#[test]
+fn a_file_swapped_for_an_outside_link_during_reading_never_leaks() {
+    let owner = Owner::new();
+    owner.write("march.csv", "inside");
+    let march = owner.inbox.join("march.csv");
+    let staged = owner.root.path().join("staged");
+    let secret = owner.root.path().join("secret.csv");
+    fs::write(&secret, "outside").unwrap();
+    let workspaces = owner.workspaces();
+    let personal = workspaces.get("personal").unwrap();
+    let file = owner.file("march.csv");
+    let is_done = AtomicBool::new(false);
+
+    let (inside, refused) = thread::scope(|scope| {
+        scope.spawn(|| {
+            while !is_done.load(Ordering::Relaxed) {
+                symlink(&secret, &staged).unwrap();
+                fs::rename(&staged, &march).unwrap();
+                fs::write(&staged, "inside").unwrap();
+                fs::rename(&staged, &march).unwrap();
+            }
+        });
+        let mut counts = (0, 0);
+        let started = Instant::now();
+        while counts.0.min(counts.1) < 2_000 && started.elapsed() < LONGEST_RACE {
+            match personal.read(&file) {
+                Ok(document) if document.bytes == b"inside" => counts.0 += 1,
+                Ok(_) => {
+                    is_done.store(true, Ordering::Relaxed);
+                    panic!("read a file outside the folder");
+                }
+                Err(_) => counts.1 += 1,
+            }
+        }
+        is_done.store(true, Ordering::Relaxed);
+        counts
+    });
+
+    assert!(inside > 0 && refused > 0);
+}
+
+#[test]
+fn links_that_stay_inside_the_folder_are_followed_once() {
+    let owner = Owner::new();
+    owner.write("card/march.csv", "inside");
+    symlink("card/march.csv", owner.inbox.join("link.csv")).unwrap();
+    symlink(".", owner.inbox.join("loop")).unwrap();
+
+    let listing = owner.list();
+
+    assert_eq!(
+        listing.files,
+        ["card/march.csv", "link.csv"].map(|path| owner.file(path))
+    );
+    assert_eq!(listing.refused, []);
+    assert_eq!(owner.read("link.csv").unwrap(), b"inside");
+}
+
+#[test]
+fn a_folder_that_was_not_declared_is_refused() {
+    let owner = Owner::new();
+    owner.write("card/march.csv", "inside");
+    let workspaces = owner.workspaces();
+    let personal = workspaces.get("personal").unwrap();
+
+    for folder in [owner.root.path().to_path_buf(), owner.inbox.join("card")] {
+        let file = StatementFile::new(folder, PathBuf::from("march.csv"));
+        assert_eq!(
+            personal.read(&file).unwrap_err(),
+            FileProblem::UndeclaredFolder
+        );
+    }
+}
+
+#[test]
+fn only_regular_files_are_read() {
+    let owner = Owner::new();
+    owner.write("card/march.csv", "inside");
+    let _socket = UnixListener::bind(owner.inbox.join("s.csv")).unwrap();
+
+    assert_eq!(owner.read("card"), Err(FileProblem::NotAFile));
+    assert_eq!(owner.read("s.csv"), Err(FileProblem::NotAFile));
+    assert_eq!(owner.read("missing.csv"), Err(FileProblem::Unreadable));
+}
+
+#[test]
+fn a_broken_link_is_reported() {
+    let owner = Owner::new();
+    symlink("gone.csv", owner.inbox.join("march.csv")).unwrap();
+
+    assert_eq!(
+        owner.list().refused,
+        [owner.refused("march.csv", FileProblem::Unreadable)]
+    );
+}
+
+#[test]
+fn a_file_over_the_size_limit_is_refused() {
+    let owner = Owner::new();
+    for (name, size) in [
+        ("largest.csv", LARGEST_FILE),
+        ("larger.csv", LARGEST_FILE + 1),
+    ] {
+        let file = File::create(owner.inbox.join(name)).unwrap();
+        file.set_len(size).unwrap();
+    }
+
+    assert_eq!(
+        owner.read("largest.csv").unwrap().len(),
+        usize::try_from(LARGEST_FILE).unwrap()
+    );
+    assert_eq!(owner.read("larger.csv"), Err(FileProblem::TooLarge));
+}
+
+#[test]
+fn a_folder_with_too_many_files_is_refused_as_a_whole() {
+    let owner = Owner::new();
+    for number in 0..10_000 {
+        File::create(owner.inbox.join(format!("{number}.txt"))).unwrap();
+    }
+    assert_eq!(owner.list().other_files, 10_000);
+
+    owner.write("march.csv", "synthetic");
+    let workspaces = owner.workspaces();
+    assert_eq!(
+        workspaces.get("personal").unwrap().list(),
+        Err(TooManyFiles)
+    );
+}
+
+#[test]
+fn the_fingerprint_is_the_sha_256_of_the_content() {
+    let owner = Owner::new();
+    owner.write("a.csv", "abc");
+    owner.write("b.csv", "abc");
+    owner.write("c.csv", "abd");
+    let workspaces = owner.workspaces();
+    let fingerprint = |path| {
+        let personal = workspaces.get("personal").unwrap();
+        personal.read(&owner.file(path)).unwrap().fingerprint
+    };
+
+    assert_eq!(
+        fingerprint("a.csv"),
+        Fingerprint::from_sha256(SHA256_OF_ABC)
+    );
+    assert_eq!(fingerprint("a.csv"), fingerprint("b.csv"));
+    assert_ne!(fingerprint("a.csv"), fingerprint("c.csv"));
+}
+
+#[test]
+fn reading_needs_no_write_access_and_changes_nothing() {
+    let owner = Owner::new();
+    owner.write("march.csv", "synthetic");
+    let file = owner.inbox.join("march.csv");
+    fs::set_permissions(&file, Permissions::from_mode(0o400)).unwrap();
+    fs::set_permissions(&owner.inbox, Permissions::from_mode(0o500)).unwrap();
+    let state = || -> (Vec<u8>, SystemTime, SystemTime, usize) {
+        (
+            fs::read(&file).unwrap(),
+            fs::metadata(&file).unwrap().modified().unwrap(),
+            fs::metadata(&owner.inbox).unwrap().modified().unwrap(),
+            fs::read_dir(&owner.inbox).unwrap().count(),
+        )
+    };
+    let before = state();
+
+    assert_eq!(owner.list().files, [owner.file("march.csv")]);
+    assert_eq!(owner.read("march.csv").unwrap(), b"synthetic");
+
+    let after = state();
+    fs::set_permissions(&owner.inbox, Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(before, after);
+}

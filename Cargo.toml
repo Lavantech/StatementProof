@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/domain", "crates/application", "crates/statement-text", "crates/csv-statements", "crates/pdf-statements", "tests"]
+members = ["crates/domain", "crates/application", "crates/statement-text", "crates/csv-statements", "crates/pdf-statements", "crates/statement-files", "tests"]
 resolver = "3"
 
 [workspace.package]
@@ -14,11 +14,15 @@ syncengine-application = { path = "crates/application" }
 syncengine-statement-text = { path = "crates/statement-text" }
 syncengine-csv-statements = { path = "crates/csv-statements" }
 syncengine-pdf-statements = { path = "crates/pdf-statements" }
+syncengine-statement-files = { path = "crates/statement-files" }
+cap-std = "4.0"
 csv = "1.4"
 jiff = { version = "1.1", default-features = false }
 pdf_oxide = { version = "0.3.82", default-features = false, features = ["legacy-crypto"] }
 pdf-writer = "0.16"
 rust_decimal = { version = "1.43", default-features = false }
+sha2 = "0.11"
+tempfile = "3.27"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

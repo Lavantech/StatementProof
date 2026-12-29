@@ -1,0 +1,132 @@
+use std::mem;
+
+use crate::reconciliation::{Row, count_shared_entries, readable_rows};
+use crate::{ParsedStatement, PrintedDates, StatementEntry, StatementEvidence};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MatchCertainty {
+    Alone,
+    MostEntriesShared,
+    Unclear,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatementMatch {
+    pub csvs: Vec<usize>,
+    pub pdfs: Vec<usize>,
+    pub certainty: MatchCertainty,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Likeness {
+    MostEntriesShared,
+    Possible,
+    Unrelated,
+}
+
+#[must_use]
+pub fn match_statements(
+    csvs: &[&ParsedStatement],
+    pdfs: &[&StatementEvidence],
+) -> Vec<StatementMatch> {
+    let pairs: Vec<(usize, usize, Likeness)> = csvs
+        .iter()
+        .enumerate()
+        .flat_map(|(csv, statement)| {
+            let rows = readable_rows(statement);
+            pdfs.iter()
+                .enumerate()
+                .map(move |(pdf, evidence)| (csv, pdf, compare(&rows, evidence)))
+        })
+        .collect();
+    let mut groups: Vec<StatementMatch> = (0..csvs.len())
+        .map(|csv| alone(vec![csv], Vec::new()))
+        .chain((0..pdfs.len()).map(|pdf| alone(Vec::new(), vec![pdf])))
+        .collect();
+
+    for (csv, pdf, likeness) in &pairs {
+        if *likeness == Likeness::MostEntriesShared {
+            join(&mut groups, *csv, *pdf, MatchCertainty::MostEntriesShared);
+        }
+    }
+    for (csv, pdf, likeness) in &pairs {
+        let is_settled = groups.iter().any(|group| {
+            group.certainty == MatchCertainty::MostEntriesShared && holds(group, *csv, *pdf)
+        });
+        if *likeness == Likeness::Possible && !is_settled {
+            join(&mut groups, *csv, *pdf, MatchCertainty::Unclear);
+        }
+    }
+    groups
+}
+
+fn alone(csvs: Vec<usize>, pdfs: Vec<usize>) -> StatementMatch {
+    StatementMatch {
+        csvs,
+        pdfs,
+        certainty: MatchCertainty::Alone,
+    }
+}
+
+fn holds(group: &StatementMatch, csv: usize, pdf: usize) -> bool {
+    group.csvs.contains(&csv) || group.pdfs.contains(&pdf)
+}
+
+fn join(groups: &mut Vec<StatementMatch>, csv: usize, pdf: usize, certainty: MatchCertainty) {
+    let (joined, mut others): (Vec<StatementMatch>, Vec<StatementMatch>) = mem::take(groups)
+        .into_iter()
+        .partition(|group| holds(group, csv, pdf));
+    let mut csvs: Vec<usize> = joined.iter().flat_map(|group| group.csvs.clone()).collect();
+    let mut pdfs: Vec<usize> = joined.into_iter().flat_map(|group| group.pdfs).collect();
+    csvs.sort_unstable();
+    pdfs.sort_unstable();
+    others.push(StatementMatch {
+        csvs,
+        pdfs,
+        certainty,
+    });
+    *groups = others;
+}
+
+fn compare(rows: &[Row<'_>], evidence: &StatementEvidence) -> Likeness {
+    let entries = &evidence.entries;
+    if entries.is_empty() {
+        return if may_cover_the_same_dates(rows, evidence) {
+            Likeness::Possible
+        } else {
+            Likeness::Unrelated
+        };
+    }
+    let dated: Vec<StatementEntry> = entries
+        .iter()
+        .filter(|entry| entry.dates != PrintedDates::Unclear)
+        .cloned()
+        .collect();
+    let shared = count_shared_entries(rows, &dated);
+    if is_most(shared, rows.len()) && is_most(shared, entries.len()) {
+        Likeness::MostEntriesShared
+    } else if shared > 0 || count_shared_entries(rows, entries) > 0 {
+        Likeness::Possible
+    } else {
+        Likeness::Unrelated
+    }
+}
+
+fn is_most(shared: usize, total: usize) -> bool {
+    shared > total / 2
+}
+
+fn may_cover_the_same_dates(rows: &[Row<'_>], evidence: &StatementEvidence) -> bool {
+    evidence.period.found().is_none_or(|period| {
+        rows.is_empty()
+            || rows.iter().any(|row| {
+                [
+                    row.transaction.transaction_date(),
+                    row.transaction.posting_date(),
+                ]
+                .into_iter()
+                .flatten()
+                .any(|date| period.contains(date))
+            })
+    })
+}

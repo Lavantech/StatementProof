@@ -1,0 +1,398 @@
+mod support;
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use support::{Purchase, csv_with, march, pdf_with};
+use syncengine_application::{
+    ConfirmedFacts, Document, DuplicateFile, EvidenceProblem, EvidenceReader, FileListing,
+    FileProblem, FormatDetector, MissingFact, ParsedStatement, RefusedFile, RowProblem,
+    StatementEvidence, StatementFile, StatementIntake, StatementParser, StatementProblem,
+    StatementReaders, StatementSource, TooManyFiles, take_in_statements,
+};
+use syncengine_domain::ExtractionPlan::{self, PdfOnly, Review};
+use syncengine_domain::ReviewReason::{
+    AmbiguousSources, PossibleCsvNotRead, UnreadableSource, UnsupportedFormat,
+};
+use syncengine_domain::{Currency, Fingerprint, SourceFormat};
+
+const CSV_ALONE: ExtractionPlan = ExtractionPlan::Csv {
+    has_pdf_evidence: false,
+};
+const CSV_WITH_PDF: ExtractionPlan = ExtractionPlan::Csv {
+    has_pdf_evidence: true,
+};
+
+struct InMemoryFiles<'a>(&'a [(&'a str, &'a str)]);
+
+struct SyntheticReader;
+
+fn file(name: &str) -> StatementFile {
+    StatementFile::new(PathBuf::from("inbox"), PathBuf::from(name))
+}
+
+fn refused(name: &str, problem: FileProblem) -> RefusedFile {
+    RefusedFile {
+        file: file(name),
+        problem,
+    }
+}
+
+fn fingerprint(text: &str) -> Fingerprint {
+    let mut padded = [0; 32];
+    padded[..text.len()].copy_from_slice(text.as_bytes());
+    Fingerprint::from_sha256(padded)
+}
+
+impl StatementSource for InMemoryFiles<'_> {
+    fn list(&self) -> Result<FileListing, TooManyFiles> {
+        let (outside, inside): (Vec<_>, Vec<_>) =
+            self.0.iter().partition(|(_, text)| *text == "outside");
+        Ok(FileListing {
+            files: inside.into_iter().map(|(name, _)| file(name)).collect(),
+            refused: outside
+                .into_iter()
+                .map(|(name, _)| refused(name, FileProblem::OutsideFolder))
+                .collect(),
+            other_files: 3,
+        })
+    }
+
+    fn read(&self, wanted: &StatementFile) -> Result<Document, FileProblem> {
+        let (_, text) = self
+            .0
+            .iter()
+            .find(|(name, _)| file(name) == *wanted)
+            .unwrap();
+        if *text == "locked" {
+            return Err(FileProblem::Unreadable);
+        }
+        Ok(Document {
+            fingerprint: fingerprint(text),
+            bytes: text.as_bytes().to_vec(),
+        })
+    }
+}
+
+fn purchases(document: &[u8]) -> Vec<Purchase> {
+    let text = str::from_utf8(document).unwrap();
+    text.split_whitespace()
+        .filter_map(|word| {
+            let (day, cents) = word.split_once('=')?;
+            Some((day.parse().unwrap(), cents.parse().unwrap()))
+        })
+        .collect()
+}
+
+impl FormatDetector for SyntheticReader {
+    fn detect(&self, document: &[u8]) -> SourceFormat {
+        match document.get(..3) {
+            Some(b"csv") => SourceFormat::Csv,
+            Some(b"pdf") => SourceFormat::Pdf,
+            Some(b"xls") => SourceFormat::Xlsx,
+            _ => SourceFormat::Unknown,
+        }
+    }
+}
+
+impl StatementParser for SyntheticReader {
+    fn parse(
+        &self,
+        document: &[u8],
+        confirmed: &ConfirmedFacts,
+    ) -> Result<ParsedStatement, StatementProblem> {
+        if document.starts_with(b"csv unclear") && confirmed.currency.is_none() {
+            return Err(StatementProblem::NeedsConfirmation(vec![
+                MissingFact::Currency,
+            ]));
+        }
+        let mut statement = csv_with(&purchases(document));
+        if document.starts_with(b"csv broken") {
+            for row in &mut statement.rows {
+                row.outcome = Err(RowProblem::InvalidAmount);
+            }
+        }
+        Ok(statement)
+    }
+}
+
+impl EvidenceReader for SyntheticReader {
+    fn read_evidence(&self, document: &[u8]) -> Result<StatementEvidence, EvidenceProblem> {
+        if document.starts_with(b"pdf damaged") {
+            return Err(EvidenceProblem::Damaged);
+        }
+        Ok(pdf_with(&purchases(document)))
+    }
+}
+
+fn take_in_confirmed(
+    files: &[(&str, &str)],
+    confirmed: &BTreeMap<Fingerprint, ConfirmedFacts>,
+) -> StatementIntake {
+    let readers = StatementReaders {
+        detectors: &[&SyntheticReader],
+        csv: &SyntheticReader,
+        pdf: &SyntheticReader,
+    };
+    take_in_statements(&InMemoryFiles(files), &readers, confirmed).unwrap()
+}
+
+fn take_in(files: &[(&str, &str)]) -> StatementIntake {
+    take_in_confirmed(files, &BTreeMap::new())
+}
+
+fn plans(intake: &StatementIntake) -> Vec<(Vec<String>, ExtractionPlan)> {
+    let names = |group: &syncengine_application::StatementGroup| {
+        group
+            .sources
+            .iter()
+            .map(|source| source.file.path().to_str().unwrap().to_owned())
+            .collect()
+    };
+    intake
+        .groups
+        .iter()
+        .map(|group| (names(group), group.plan))
+        .collect()
+}
+
+fn group(names: &[&str], plan: ExtractionPlan) -> (Vec<String>, ExtractionPlan) {
+    (names.iter().map(|name| (*name).to_owned()).collect(), plan)
+}
+
+#[test]
+fn files_are_grouped_by_content_even_when_their_names_mislead() {
+    let intake = take_in(&[
+        ("march-visa.csv", "csv 3=1250 9=335"),
+        ("march-visa.pdf", "pdf 4=777 8=9100"),
+        ("scan-0042.pdf", "pdf 3=1250 9=335"),
+        ("travel.csv", "csv 4=777 8=9100"),
+    ]);
+
+    assert_eq!(
+        plans(&intake),
+        [
+            group(&["march-visa.csv", "scan-0042.pdf"], CSV_WITH_PDF),
+            group(&["march-visa.pdf", "travel.csv"], CSV_WITH_PDF),
+        ]
+    );
+    assert_eq!(intake.other_files, 3);
+}
+
+#[test]
+fn a_missing_pdf_leaves_the_csv_on_its_own() {
+    assert_eq!(
+        plans(&take_in(&[("a.csv", "csv 3=1250 9=335")])),
+        [group(&["a.csv"], CSV_ALONE)]
+    );
+}
+
+#[test]
+fn a_csv_and_a_pdf_of_different_accounts_are_planned_separately() {
+    assert_eq!(
+        plans(&take_in(&[
+            ("a.csv", "csv 3=1250 9=335"),
+            ("a.pdf", "pdf 4=777 8=9100"),
+        ])),
+        [group(&["a.csv"], CSV_ALONE), group(&["a.pdf"], PdfOnly)]
+    );
+}
+
+#[test]
+fn two_possible_matches_go_to_review_together() {
+    assert_eq!(
+        plans(&take_in(&[
+            ("a.csv", "csv 3=1250 9=335"),
+            ("a.pdf", "pdf 3=1250 9=335"),
+            ("b.pdf", "pdf 3=1250 9=335 11=5"),
+        ])),
+        [group(
+            &["a.csv", "a.pdf", "b.pdf"],
+            Review(AmbiguousSources)
+        )]
+    );
+}
+
+#[test]
+fn an_unclear_match_goes_to_review_even_with_one_csv_and_one_pdf() {
+    assert_eq!(
+        plans(&take_in(&[
+            ("a.csv", "csv 3=1250 9=335 10=1 11=2"),
+            ("a.pdf", "pdf 3=1250"),
+        ])),
+        [group(&["a.csv", "a.pdf"], Review(AmbiguousSources))]
+    );
+}
+
+#[test]
+fn exact_copies_are_set_aside_before_matching() {
+    let intake = take_in(&[
+        ("statement (1).pdf", "pdf 3=1250"),
+        ("a.csv", "csv 3=1250"),
+        ("statement.pdf", "pdf 3=1250"),
+        ("backup/a.csv", "csv 3=1250"),
+    ]);
+
+    assert_eq!(
+        plans(&intake),
+        [group(&["a.csv", "statement (1).pdf"], CSV_WITH_PDF)]
+    );
+    let copy_of = |copy, original| DuplicateFile {
+        file: file(copy),
+        same_as: file(original),
+    };
+    assert_eq!(
+        intake.duplicates,
+        [
+            copy_of("backup/a.csv", "a.csv"),
+            copy_of("statement.pdf", "statement (1).pdf")
+        ]
+    );
+}
+
+#[test]
+fn files_without_a_reader_go_to_review_alone() {
+    assert_eq!(
+        plans(&take_in(&[
+            ("a.csv", "csv 3=1250"),
+            ("b.xlsx", "xls"),
+            ("c.csv", "a shopping list"),
+        ])),
+        [
+            group(&["a.csv"], CSV_ALONE),
+            group(&["b.xlsx"], Review(UnsupportedFormat)),
+            group(&["c.csv"], Review(UnsupportedFormat)),
+        ]
+    );
+}
+
+#[test]
+fn a_pdf_waits_while_its_csv_may_be_among_the_files_that_were_not_read() {
+    for unread in [
+        "csv unclear 3=1250",
+        "csv broken 3=1250",
+        "xls",
+        "a new layout",
+        "locked",
+        "outside",
+    ] {
+        let intake = take_in(&[("a.csv", unread), ("b.pdf", "pdf 3=1250")]);
+
+        assert_eq!(
+            plans(&intake).last().unwrap(),
+            &group(&["b.pdf"], Review(PossibleCsvNotRead)),
+            "{unread}"
+        );
+    }
+}
+
+#[test]
+fn a_csv_without_transactions_does_not_hold_back_a_pdf() {
+    assert_eq!(
+        plans(&take_in(&[("a.csv", "csv"), ("b.pdf", "pdf 3=1250")])),
+        [group(&["a.csv"], CSV_ALONE), group(&["b.pdf"], PdfOnly)]
+    );
+}
+
+#[test]
+fn an_unread_file_does_not_hold_back_a_complete_pair() {
+    assert_eq!(
+        plans(&take_in(&[
+            ("a.csv", "csv 3=1250"),
+            ("a.pdf", "pdf 3=1250"),
+            ("b.xlsx", "xls"),
+        ])),
+        [
+            group(&["a.csv", "a.pdf"], CSV_WITH_PDF),
+            group(&["b.xlsx"], Review(UnsupportedFormat)),
+        ]
+    );
+}
+
+#[test]
+fn a_confirmed_fact_lets_a_csv_find_its_pdf() {
+    let files = [("a.csv", "csv unclear 3=1250"), ("a.pdf", "pdf 3=1250")];
+    assert_eq!(
+        plans(&take_in(&files)),
+        [
+            group(&["a.csv"], Review(UnreadableSource)),
+            group(&["a.pdf"], Review(PossibleCsvNotRead)),
+        ]
+    );
+
+    let facts = ConfirmedFacts {
+        currency: Some(Currency::Cad),
+        ..ConfirmedFacts::default()
+    };
+    let for_another_file = BTreeMap::from([(fingerprint("csv other"), facts.clone())]);
+    assert_eq!(
+        plans(&take_in_confirmed(&files, &for_another_file)).len(),
+        2
+    );
+
+    let for_this_file = BTreeMap::from([(fingerprint("csv unclear 3=1250"), facts)]);
+    assert_eq!(
+        plans(&take_in_confirmed(&files, &for_this_file)),
+        [group(&["a.csv", "a.pdf"], CSV_WITH_PDF)]
+    );
+}
+
+#[test]
+fn a_refused_pdf_goes_to_review_and_never_counts_as_pdf_only() {
+    assert_eq!(
+        plans(&take_in(&[
+            ("a.pdf", "pdf damaged"),
+            ("b.pdf", "pdf 3=1250"),
+        ])),
+        [
+            group(&["a.pdf"], Review(UnreadableSource)),
+            group(&["b.pdf"], PdfOnly),
+        ]
+    );
+}
+
+#[test]
+fn every_file_that_was_not_opened_is_reported_in_order() {
+    let intake = take_in(&[
+        ("c.csv", "outside"),
+        ("b.csv", "locked"),
+        ("a.csv", "outside"),
+    ]);
+
+    assert_eq!(plans(&intake), []);
+    assert_eq!(
+        intake.refused,
+        [
+            refused("a.csv", FileProblem::OutsideFolder),
+            refused("b.csv", FileProblem::Unreadable),
+            refused("c.csv", FileProblem::OutsideFolder),
+        ]
+    );
+}
+
+#[test]
+fn a_group_carries_what_was_read() {
+    let intake = take_in(&[("a.csv", "csv 3=1250"), ("a.pdf", "pdf 3=1250")]);
+    let [csv, pdf] = &intake.groups[0].sources[..] else {
+        panic!("expected a pair");
+    };
+
+    let statement = csv.content.statement().unwrap();
+    let transaction = statement.rows[0].outcome.as_ref().unwrap();
+    assert_eq!(transaction.posting_date(), Some(march(3)));
+    assert_eq!(pdf.content.evidence().unwrap().entries.len(), 1);
+    assert!(csv.content.evidence().is_none());
+    assert!(pdf.content.statement().is_none());
+    assert_eq!(csv.fingerprint, fingerprint("csv 3=1250"));
+}
+
+#[test]
+fn debug_output_hides_file_names_and_content() {
+    let files = [("card-1234.csv", "csv 3=1250"), ("copy.csv", "csv 3=1250")];
+    let document = InMemoryFiles(&files).read(&file("copy.csv")).unwrap();
+    let output = format!("{:?} {document:?}", take_in(&files));
+
+    for hidden in ["1234", "copy", "inbox", "1250", "SYNTHETIC"] {
+        assert!(!output.contains(hidden), "{hidden}");
+    }
+}

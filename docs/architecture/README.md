@@ -10,17 +10,20 @@ tests/ (contract tests across crates)
     │     └── depends on statement-text, application and domain
     ├── syncengine-pdf-statements (PdfStatementReader)
     │     └── depends on statement-text, application and domain
+    ├── syncengine-statement-files (Workspaces, WorkspaceFolders)
+    │     └── depends on application and domain
     ├── syncengine-statement-text (parse_cents, parse_date, establish_date_order)
     │     └── depends on application and domain
-    ├── syncengine-application (FormatDetector, StatementParser, EvidenceReader,
-    │   plan_extraction, reconcile)
+    ├── syncengine-application (StatementSource, FormatDetector, StatementParser,
+    │   EvidenceReader, take_in_statements, match_statements, plan_extraction,
+    │   reconcile)
     │     └── depends on domain
     └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason, Money,
         Currency, Date, EntryDates, Transaction, StatementPeriod, MaskedAccount,
-        AmountOwed)
+        AmountOwed, Fingerprint)
 ```
 
-Production behavior today is deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, and the comparison of the two. The readers take bytes. Opening files belongs to File intake. Source selection accepts an already associated and deduplicated group of formats. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, and the comparison of the two. The readers take bytes, and only `syncengine-statement-files` opens files. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 
