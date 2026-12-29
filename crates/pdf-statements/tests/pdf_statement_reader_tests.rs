@@ -2,9 +2,10 @@ mod support;
 
 use support::statement_pdf;
 use syncengine_application::{
-    Evidence, EvidenceProblem, EvidenceReader, FormatDetector, PrintedDates, StatementEvidence,
+    Candidate, Evidence, EvidenceProblem, EvidenceReader, FormatDetector, PrintedDates,
+    StatementEvidence,
 };
-use syncengine_domain::{Currency, Date, SourceFormat, StatementPeriod};
+use syncengine_domain::{AmountOwed, Currency, Date, MaskedAccount, SourceFormat, StatementPeriod};
 use syncengine_pdf_statements::PdfStatementReader;
 
 const STATEMENT: &str = "\
@@ -40,6 +41,12 @@ fn period(first: Date, last: Date) -> StatementPeriod {
 
 fn november_to_december() -> StatementPeriod {
     period(date(2026, 11, 15), date(2026, 12, 14))
+}
+
+fn conflicting<T>(candidates: [(T, usize); 2]) -> Evidence<T> {
+    Evidence::Conflicting {
+        candidates: Vec::from(candidates.map(|(value, page)| Candidate { value, page })),
+    }
 }
 
 fn owed(evidence: &StatementEvidence) -> [Option<i64>; 2] {
@@ -173,20 +180,23 @@ fn facts_that_differ_between_pages_are_conflicting() {
          Statement period: Nov 15, 2026 – Dec 15, 2026",
     ]);
 
-    let pages = vec![1, 3];
+    let account = |digits| MaskedAccount::from_printed(digits).unwrap();
+    let a_day_longer = period(date(2026, 11, 15), date(2026, 12, 15));
     assert_eq!(
         evidence.closing_balance,
-        Evidence::Conflicting {
-            pages: pages.clone()
-        }
+        conflicting([
+            (AmountOwed::from_cents(1_184_75), 1),
+            (AmountOwed::from_cents(1_184_57), 3)
+        ])
     );
     assert_eq!(
         evidence.account,
-        Evidence::Conflicting {
-            pages: pages.clone()
-        }
+        conflicting([(account("1234"), 1), (account("9876"), 3)])
     );
-    assert_eq!(evidence.period, Evidence::Conflicting { pages });
+    assert_eq!(
+        evidence.period,
+        conflicting([(november_to_december(), 1), (a_day_longer, 3)])
+    );
     assert_eq!(owed(&evidence)[0], Some(100_00));
 }
 
@@ -214,7 +224,13 @@ fn the_period_is_read_in_many_date_formats() {
 fn a_period_that_reads_two_ways_is_conflicting() {
     let evidence = read_with("Statement period: 01/02/2026 to 03/04/2026\n03/02/2026|SHOP|$5.00");
 
-    assert_eq!(evidence.period, Evidence::Conflicting { pages: vec![1] });
+    assert_eq!(
+        evidence.period,
+        conflicting([
+            (period(date(2026, 1, 2), date(2026, 3, 4)), 1),
+            (period(date(2026, 2, 1), date(2026, 4, 3)), 1)
+        ])
+    );
     assert_eq!(entries(&evidence), [(PrintedDates::Unclear, 5_00)]);
 }
 

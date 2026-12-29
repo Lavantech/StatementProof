@@ -1,0 +1,127 @@
+use std::time::{Duration, Instant};
+
+use axum::Form;
+use axum::extract::{Request, State};
+use axum::http::StatusCode;
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Redirect, Response};
+use serde::Deserialize;
+use tokio::sync::Mutex;
+use tokio::task::spawn_blocking;
+use tower_sessions::Session;
+use tower_sessions::session::Error as SessionError;
+
+use crate::OwnerPassword;
+use crate::pages::sign_in_page;
+use crate::review_server::{Failure, Review};
+
+const SIGNED_IN: &str = "signed_in";
+const TRIES_BEFORE_A_PAUSE: u32 = 5;
+
+#[derive(Debug)]
+pub(crate) struct Gate {
+    password: OwnerPassword,
+    pause: Duration,
+    tries: Mutex<Tries>,
+}
+
+#[derive(Debug, Default)]
+struct Tries {
+    failed: u32,
+    paused_at: Option<Instant>,
+}
+
+enum Verdict {
+    Welcome,
+    Wrong,
+    Paused,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct SignInForm {
+    password: String,
+}
+
+impl Gate {
+    pub(crate) fn new(password: OwnerPassword, pause: Duration) -> Self {
+        Self {
+            password,
+            pause,
+            tries: Mutex::default(),
+        }
+    }
+
+    async fn check(&self, password: String) -> Result<Verdict, Failure> {
+        let mut tries = self.tries.lock().await;
+        if tries
+            .paused_at
+            .is_some_and(|start| start.elapsed().checked_sub(self.pause).is_none())
+        {
+            return Ok(Verdict::Paused);
+        }
+        tries.paused_at = None;
+        let owner = self.password.clone();
+        let is_right = spawn_blocking(move || owner.is(&password))
+            .await
+            .map_err(|_| Failure::Internal)?;
+        if is_right {
+            *tries = Tries::default();
+            return Ok(Verdict::Welcome);
+        }
+        tries.failed = tries.failed.saturating_add(1);
+        if tries.failed >= TRIES_BEFORE_A_PAUSE {
+            *tries = Tries {
+                failed: 0,
+                paused_at: Some(Instant::now()),
+            };
+        }
+        Ok(Verdict::Wrong)
+    }
+}
+
+pub(crate) async fn require_sign_in(
+    session: Session,
+    request: Request,
+    next: Next,
+) -> Result<Response, Failure> {
+    let is_signed_in = session.get(SIGNED_IN).await?.unwrap_or(false);
+    if is_signed_in {
+        return Ok(next.run(request).await);
+    }
+    Ok(Redirect::to("/sign-in").into_response())
+}
+
+pub(crate) async fn show_sign_in() -> Response {
+    sign_in_page(None).into_response()
+}
+
+pub(crate) async fn sign_in(
+    State(review): State<Review>,
+    session: Session,
+    Form(form): Form<SignInForm>,
+) -> Result<Response, Failure> {
+    let refused = |status, reason| (status, sign_in_page(Some(reason))).into_response();
+    Ok(match review.gate.check(form.password).await? {
+        Verdict::Welcome => {
+            session.cycle_id().await?;
+            session.insert(SIGNED_IN, true).await?;
+            Redirect::to("/").into_response()
+        }
+        Verdict::Wrong => refused(StatusCode::UNAUTHORIZED, "That is not the password."),
+        Verdict::Paused => refused(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many wrong passwords. Wait a minute and try again.",
+        ),
+    })
+}
+
+pub(crate) async fn sign_out(session: Session) -> Result<Redirect, Failure> {
+    session.flush().await?;
+    Ok(Redirect::to("/sign-in"))
+}
+
+impl From<SessionError> for Failure {
+    fn from(_: SessionError) -> Self {
+        Self::Internal
+    }
+}

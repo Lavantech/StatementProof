@@ -1,12 +1,9 @@
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 
-use syncengine_domain::ExtractionPlan;
-
 use crate::{
-    HistoryComparison, ItemResult, Job, JobId, JobStore, MissingPostingDates, ReviewCause,
-    SourceSet, StatementGroup, StatementHistory, StatementIntake, StoreProblem, VerifiedStatement,
-    compare_with_history,
+    DecisionStore, ItemResult, Job, JobId, JobStore, MissingPostingDates, ReviewCause, SourceSet,
+    StatementGroup, StatementHistory, StatementIntake, StoreProblem, assess_group,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,11 +22,15 @@ pub fn start_job(
     intake: &StatementIntake,
     jobs: &mut impl JobStore,
 ) -> Result<JobId, StoreProblem> {
-    let items: Vec<SourceSet> = intake.groups.iter().map(source_set).collect();
+    let items: Vec<SourceSet> = intake
+        .groups
+        .iter()
+        .map(StatementGroup::source_set)
+        .collect();
     jobs.start_job(&items)
 }
 
-pub fn run_job<S: JobStore + StatementHistory>(
+pub fn run_job<S: JobStore + StatementHistory + DecisionStore>(
     id: &JobId,
     intake: &StatementIntake,
     missing_posting_dates: MissingPostingDates,
@@ -40,6 +41,7 @@ pub fn run_job<S: JobStore + StatementHistory>(
         .job(id)
         .map_err(JobProblem::Store)?
         .ok_or(JobProblem::UnknownJob)?;
+    let decisions = store.decisions().map_err(JobProblem::Store)?;
     let total = job.items.len();
     for (position, item) in job.items.iter().enumerate() {
         if item.outcome.is_some() {
@@ -48,10 +50,18 @@ pub fn run_job<S: JobStore + StatementHistory>(
         let group = intake
             .groups
             .iter()
-            .find(|group| source_set(group) == item.sources);
+            .find(|group| group.source_set() == item.sources);
         let result = match group {
-            Some(group) => process_group(group, missing_posting_dates, store),
-            None => Ok(needs_review([ReviewCause::SourcesChanged])),
+            Some(group) => assess_group(
+                group,
+                &decisions.statement_facts(&item.sources),
+                missing_posting_dates,
+                store,
+            )
+            .map(|assessment| assessment.result),
+            None => Ok(ItemResult::NeedsReview(BTreeSet::from([
+                ReviewCause::SourcesChanged,
+            ]))),
         };
         result
             .and_then(|result| store.finish_item(id, position, &result))
@@ -74,67 +84,16 @@ impl Job {
         intake
             .groups
             .iter()
-            .all(|group| sources.contains(&source_set(group)))
+            .all(|group| sources.contains(&group.source_set()))
     }
 }
 
-fn source_set(group: &StatementGroup) -> SourceSet {
-    group
-        .sources
-        .iter()
-        .map(|source| source.fingerprint)
-        .collect()
-}
-
-fn process_group(
-    group: &StatementGroup,
-    missing_posting_dates: MissingPostingDates,
-    history: &impl StatementHistory,
-) -> Result<ItemResult, StoreProblem> {
-    let causes = match group.plan {
-        ExtractionPlan::Csv {
-            has_pdf_evidence: true,
-        } => match verify_pair(group, missing_posting_dates) {
-            Ok(statement) => return record(statement, history),
-            Err(causes) => causes,
-        },
-        ExtractionPlan::Csv {
-            has_pdf_evidence: false,
-        } => BTreeSet::from([ReviewCause::PdfMissing]),
-        ExtractionPlan::PdfOnly => BTreeSet::from([ReviewCause::AiNeeded]),
-        ExtractionPlan::Review(reason) => BTreeSet::from([reason.into()]),
-    };
-    Ok(ItemResult::NeedsReview(causes))
-}
-
-fn verify_pair(
-    group: &StatementGroup,
-    missing_posting_dates: MissingPostingDates,
-) -> Result<VerifiedStatement, BTreeSet<ReviewCause>> {
-    let mut contents = group.sources.iter().map(|source| &source.content);
-    let statement = contents.clone().find_map(|content| content.statement());
-    let evidence = contents.find_map(|content| content.evidence());
-    let (Some(statement), Some(evidence)) = (statement, evidence) else {
-        return Err(BTreeSet::from([ReviewCause::SourceUnreadable]));
-    };
-    VerifiedStatement::verify(statement, evidence, missing_posting_dates)
-        .map_err(|blockers| blockers.into_iter().map(ReviewCause::from).collect())
-}
-
-fn record(
-    statement: VerifiedStatement,
-    history: &impl StatementHistory,
-) -> Result<ItemResult, StoreProblem> {
-    let key = &statement.contents().key;
-    let recorded = history.statements_of(&key.account, key.currency)?;
-    Ok(match compare_with_history(&statement, &recorded) {
-        HistoryComparison::New => ItemResult::New(statement),
-        HistoryComparison::Unchanged => ItemResult::Unchanged(key.clone()),
-        HistoryComparison::Corrected(correction) => ItemResult::Corrected(correction),
-        HistoryComparison::Conflict(conflict) => needs_review([conflict.into()]),
-    })
-}
-
-fn needs_review(causes: impl IntoIterator<Item = ReviewCause>) -> ItemResult {
-    ItemResult::NeedsReview(causes.into_iter().collect())
+impl StatementGroup {
+    #[must_use]
+    pub fn source_set(&self) -> SourceSet {
+        self.sources
+            .iter()
+            .map(|source| source.fingerprint)
+            .collect()
+    }
 }

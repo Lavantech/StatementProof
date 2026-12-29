@@ -47,7 +47,10 @@ Each workspace has its own table. A name uses `a` to `z`, `0` to `9`, `-` and `_
 | `outbox` | Folder for OFX files |
 | `state` | Folder for the database |
 | `retention` | `"persistent"`, the default, `"stateless"`, or `{ hybrid = { days_after_export = 30 } }`. See [storage and trust](../architecture/README.md#storage-and-trust). |
+| `categories` | Your own list of [categories](../review/README.md#look-at-transactions-and-choose-categories). Empty by default. |
 | `missing_posting_dates` | `"block_export"`, the default, sends a statement without posting dates to review. `"use_transaction_dates"` uses the transaction dates instead. Only this file can change it, never the assistant. |
+
+The [review page](../review/README.md#set-it-up) has its own table, `review`.
 
 ## What the assistant sees
 
@@ -102,7 +105,7 @@ Input: `workspace`, and `job_id`. Without a job ID it reports the latest job.
 
 ### `list_review_items`
 
-Lists the statements of a job that wait for you. It changes nothing. The assistant can tell you the reason, but only you can resolve it.
+Lists the statements of a job that wait for you. It changes nothing. The assistant can tell you the reason, but only you can resolve it, on the [review page](../review/README.md).
 
 Input: the same as `get_status`.
 
@@ -154,4 +157,4 @@ A call with an unknown input or value is refused with a short text instead.
 
 ## Look at the transactions yourself
 
-The assistant only ever gives you counts and dates. Open the OFX file in your outbox to see the transactions. A page to preview and resolve statements comes with the Review stage.
+The assistant only ever gives you counts and dates. The [review page](../review/README.md) shows the transactions of every recorded statement, and lets you resolve the ones that wait.

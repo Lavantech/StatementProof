@@ -1,4 +1,4 @@
-use syncengine_application::Evidence;
+use syncengine_application::{Candidate, Evidence};
 
 use crate::layout::Page;
 
@@ -56,22 +56,20 @@ fn after_label(text: &str, label: &str) -> Option<String> {
 pub(crate) fn settle<T: PartialEq>(
     tiers: impl IntoIterator<Item = Vec<Reading<T>>>,
 ) -> Evidence<T> {
-    let Some(readings) = tiers.into_iter().find(|tier| !tier.is_empty()) else {
-        return Evidence::NotFound;
-    };
-    let mut readings = readings.into_iter();
-    let Some((page, value)) = readings.next() else {
-        return Evidence::NotFound;
-    };
-    let mut pages: Vec<usize> = readings
-        .filter(|(_, other)| *other != value)
-        .map(|(page, _)| page)
-        .collect();
-    if pages.is_empty() {
-        return Evidence::Found { value, page };
+    let readings = tiers.into_iter().find(|tier| !tier.is_empty());
+    let mut candidates: Vec<Candidate<T>> = Vec::new();
+    for (page, value) in readings.unwrap_or_default() {
+        if !candidates.iter().any(|candidate| candidate.value == value) {
+            candidates.push(Candidate { value, page });
+        }
     }
-    pages.push(page);
-    pages.sort_unstable();
-    pages.dedup();
-    Evidence::Conflicting { pages }
+    candidates.sort_by_key(|candidate| candidate.page);
+    match candidates.pop() {
+        None => Evidence::NotFound,
+        Some(Candidate { value, page }) if candidates.is_empty() => Evidence::Found { value, page },
+        Some(last) => {
+            candidates.push(last);
+            Evidence::Conflicting { candidates }
+        }
+    }
 }

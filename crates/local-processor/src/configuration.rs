@@ -1,25 +1,40 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use syncengine_application::MissingPostingDates;
+use syncengine_domain::Category;
 use syncengine_statement_files::DeclaredFolders;
 use syncengine_workspace_store::Retention;
 
 const LONGEST_NAME: usize = 64;
+const REVIEW_PORT: u16 = 8420;
 
 #[derive(Debug, Clone)]
 pub struct Configuration {
     pub workspaces: BTreeMap<String, WorkspaceSettings>,
+    pub review: Option<ReviewSettings>,
 }
 
 #[derive(Debug, Clone)]
 pub struct WorkspaceSettings {
     pub folders: DeclaredFolders,
     pub retention: Retention,
+    pub policy: WorkspacePolicy,
+}
+
+#[derive(Debug, Clone)]
+pub struct WorkspacePolicy {
     pub missing_posting_dates: MissingPostingDates,
+    pub categories: BTreeSet<Category>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewSettings {
+    pub password_file: PathBuf,
+    pub port: u16,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,13 +43,22 @@ pub enum ConfigurationProblem {
     Invalid(String),
     NoWorkspace,
     WorkspaceName(String),
-    RelativeFolder(PathBuf),
+    RelativePath(PathBuf),
+    CategoryName(String),
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WrittenConfiguration {
     workspaces: BTreeMap<String, WrittenWorkspace>,
+    review: Option<WrittenReview>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WrittenReview {
+    password_file: PathBuf,
+    port: Option<u16>,
 }
 
 #[derive(Deserialize)]
@@ -47,6 +71,8 @@ struct WrittenWorkspace {
     retention: WrittenRetention,
     #[serde(default)]
     missing_posting_dates: WrittenPostingDates,
+    #[serde(default)]
+    categories: Vec<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -90,7 +116,16 @@ impl Configuration {
                 Ok((name, workspace.try_into()?))
             })
             .collect::<Result<_, _>>()?;
-        Ok(Self { workspaces })
+        let review = written
+            .review
+            .map(|review| {
+                Ok(ReviewSettings {
+                    password_file: full_path(review.password_file)?,
+                    port: review.port.unwrap_or(REVIEW_PORT),
+                })
+            })
+            .transpose()?;
+        Ok(Self { workspaces, review })
     }
 }
 
@@ -98,19 +133,17 @@ impl TryFrom<WrittenWorkspace> for WorkspaceSettings {
     type Error = ConfigurationProblem;
 
     fn try_from(written: WrittenWorkspace) -> Result<Self, ConfigurationProblem> {
+        let statements = written.statements.into_iter().map(full_path);
         let folders = DeclaredFolders {
-            statements: written.statements,
-            outbox: written.outbox,
-            state: written.state,
+            statements: statements.collect::<Result<_, _>>()?,
+            outbox: full_path(written.outbox)?,
+            state: full_path(written.state)?,
         };
-        let relative = folders
-            .statements
-            .iter()
-            .chain([&folders.outbox, &folders.state])
-            .find(|folder| folder.is_relative());
-        if let Some(folder) = relative {
-            return Err(ConfigurationProblem::RelativeFolder(folder.clone()));
-        }
+        let categories = written
+            .categories
+            .into_iter()
+            .map(|name| Category::new(&name).ok_or(ConfigurationProblem::CategoryName(name)))
+            .collect::<Result<_, _>>()?;
         Ok(Self {
             folders,
             retention: match written.retention {
@@ -120,14 +153,24 @@ impl TryFrom<WrittenWorkspace> for WorkspaceSettings {
                 }
                 WrittenRetention::Stateless => Retention::Stateless,
             },
-            missing_posting_dates: match written.missing_posting_dates {
-                WrittenPostingDates::BlockExport => MissingPostingDates::BlockExport,
-                WrittenPostingDates::UseTransactionDates => {
-                    MissingPostingDates::UseTransactionDates
-                }
+            policy: WorkspacePolicy {
+                missing_posting_dates: match written.missing_posting_dates {
+                    WrittenPostingDates::BlockExport => MissingPostingDates::BlockExport,
+                    WrittenPostingDates::UseTransactionDates => {
+                        MissingPostingDates::UseTransactionDates
+                    }
+                },
+                categories,
             },
         })
     }
+}
+
+fn full_path(path: PathBuf) -> Result<PathBuf, ConfigurationProblem> {
+    if path.is_relative() {
+        return Err(ConfigurationProblem::RelativePath(path));
+    }
+    Ok(path)
 }
 
 fn is_plain_name(name: &str) -> bool {
@@ -147,10 +190,12 @@ impl fmt::Display for ConfigurationProblem {
                 "the workspace name {name:?} may only use a to z, 0 to 9, - and _, \
                 and at most {LONGEST_NAME} characters"
             ),
-            Self::RelativeFolder(folder) => write!(
+            Self::RelativePath(path) => {
+                write!(formatter, "write the full path of {}", path.display())
+            }
+            Self::CategoryName(name) => write!(
                 formatter,
-                "write the full path of the folder {}",
-                folder.display()
+                "the category {name:?} is empty, too long or reserved"
             ),
         }
     }

@@ -1,3 +1,5 @@
+mod category_records;
+mod decision_records;
 mod job_records;
 mod retention;
 mod statement_records;

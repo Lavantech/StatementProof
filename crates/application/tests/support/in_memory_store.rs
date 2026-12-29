@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
 use syncengine_application::{
-    ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, PublishedFile, RecordedDetails,
-    RecordedStatement, SourceSet, StatementHistory, StatementRevision, StoreProblem,
-    VerifiedStatement,
+    DecisionStore, ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, OwnerDecision,
+    OwnerDecisions, PublishedFile, RecordedDetails, RecordedStatement, SourceSet, StatementHistory,
+    StatementRevision, StoreProblem, VerifiedStatement,
 };
 use syncengine_domain::{Currency, MaskedAccount};
 
@@ -15,6 +15,9 @@ pub(crate) struct InMemoryStore {
     pub(crate) exports: Vec<(StatementRevision, BTreeSet<usize>, PublishedFile)>,
     pub(crate) job: Option<Job>,
     pub(crate) fails_at: Option<usize>,
+    pub(crate) decisions: Vec<OwnerDecision>,
+    pub(crate) decision_problem: Option<StoreProblem>,
+    pub(crate) history_problem: Option<StoreProblem>,
 }
 
 impl InMemoryStore {
@@ -47,6 +50,9 @@ impl StatementHistory for InMemoryStore {
         account: &MaskedAccount,
         currency: Currency,
     ) -> Result<Vec<RecordedStatement>, StoreProblem> {
+        if let Some(problem) = self.history_problem {
+            return Err(problem);
+        }
         let mut statements = self.recorded.clone();
         statements.retain(|recorded| {
             recorded.revision.key.account == *account && recorded.revision.key.currency == currency
@@ -71,6 +77,20 @@ impl StatementHistory for InMemoryStore {
                     .retain(|position| !positions.contains(position));
             }
         }
+        Ok(())
+    }
+}
+
+impl DecisionStore for InMemoryStore {
+    fn decisions(&self) -> Result<OwnerDecisions, StoreProblem> {
+        Ok(self.decisions.iter().cloned().collect())
+    }
+
+    fn record_decision(&mut self, decision: &OwnerDecision) -> Result<(), StoreProblem> {
+        if let Some(problem) = self.decision_problem {
+            return Err(problem);
+        }
+        self.decisions.push(decision.clone());
         Ok(())
     }
 }

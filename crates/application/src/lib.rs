@@ -1,7 +1,11 @@
+mod assessment;
+mod categories;
+mod confirmed_statement;
 mod entry_matching;
 mod file_intake;
 mod format_detector;
 mod job;
+mod owner_decision;
 mod reconciliation;
 mod review_cause;
 mod source_selection;
@@ -16,17 +20,27 @@ mod statement_source;
 mod transaction_pairing;
 mod verified_statement;
 
+pub use assessment::{Assessment, assess_group};
+pub use categories::CategoryStore;
+pub use confirmed_statement::ConfirmedStatement;
 pub use file_intake::{
     DuplicateFile, SourceContent, SourceFile, StatementGroup, StatementIntake, StatementReaders,
     take_in_statements,
 };
 pub use format_detector::FormatDetector;
 pub use job::{ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, SourceSet};
-pub use reconciliation::{Finding, Reconciliation, StatementFact, reconcile};
+pub use owner_decision::{
+    DecisionProblem, DecisionStore, OwnerDecision, OwnerDecisions, ReviewItem, decide,
+    review_statements,
+};
+pub use reconciliation::{
+    Finding, Reconciliation, StatementFact, reconcile, reconcile_without_pdf,
+};
 pub use review_cause::ReviewCause;
 pub use source_selection::plan_extraction;
 pub use statement_evidence::{
-    Evidence, EvidenceProblem, EvidenceReader, PrintedDates, StatementEntry, StatementEvidence,
+    Candidate, Evidence, EvidenceProblem, EvidenceReader, PrintedDates, StatementEntry,
+    StatementEvidence,
 };
 pub use statement_export::{
     ExportProblem, ExportReader, ExportScope, ExportTools, ExportWriter, ExportedFile,

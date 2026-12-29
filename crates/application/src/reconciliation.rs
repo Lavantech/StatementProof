@@ -34,11 +34,31 @@ pub struct Reconciliation {
     pub rows_not_covered: Vec<u64>,
 }
 
+struct Comparison<'a> {
+    covered: Vec<Row<'a>>,
+    not_covered: BTreeSet<u64>,
+    findings: Vec<Finding>,
+}
+
 #[must_use]
 pub fn reconcile(statement: &ParsedStatement, evidence: &StatementEvidence) -> Reconciliation {
+    conclude(statement, evidence, compare_entries(statement, evidence))
+}
+
+#[must_use]
+pub fn reconcile_without_pdf(
+    statement: &ParsedStatement,
+    confirmed: &StatementEvidence,
+) -> Reconciliation {
+    conclude(statement, confirmed, select_by_period(statement, confirmed))
+}
+
+fn compare_entries<'a>(
+    statement: &'a ParsedStatement,
+    evidence: &'a StatementEvidence,
+) -> Comparison<'a> {
     let coverage = Coverage::of(&readable_rows(statement), evidence);
     let unmatched = match_entries(&coverage.may_be_inside(), &evidence.entries);
-    let lines = |rows: &[Row<'_>]| -> BTreeSet<u64> { rows.iter().map(|row| row.line).collect() };
     let near_the_edge = lines(&coverage.near_the_edge);
     let (posted_elsewhere, missing): (Vec<Row<'_>>, Vec<Row<'_>>) = unmatched
         .rows
@@ -51,23 +71,61 @@ pub fn reconcile(statement: &ParsedStatement, evidence: &StatementEvidence) -> R
         .into_iter()
         .filter(|row| !not_covered.contains(&row.line))
         .collect();
+    let missing = missing
+        .iter()
+        .map(|row| Finding::RowNotOnStatement { line: row.line });
+    let extra = unmatched
+        .entries
+        .iter()
+        .map(|entry| Finding::EntryNotInRows {
+            page: entry.page,
+            line: entry.line,
+        });
+    Comparison {
+        covered,
+        not_covered,
+        findings: missing.chain(extra).collect(),
+    }
+}
 
+fn select_by_period<'a>(
+    statement: &'a ParsedStatement,
+    confirmed: &StatementEvidence,
+) -> Comparison<'a> {
+    let coverage = Coverage::of(&readable_rows(statement), confirmed);
+    let (near_the_end, too_early): (Vec<Row<'_>>, Vec<Row<'_>>) =
+        coverage.near_the_edge.into_iter().partition(|row| {
+            let period = confirmed.period.found();
+            row.transaction
+                .transaction_date()
+                .is_some_and(|date| period.is_some_and(|period| period.contains(date)))
+        });
+    let mut not_covered = lines(&coverage.outside);
+    not_covered.extend(lines(&too_early));
+    Comparison {
+        covered: [coverage.inside, near_the_end].concat(),
+        not_covered,
+        findings: Vec::new(),
+    }
+}
+
+fn lines(rows: &[Row<'_>]) -> BTreeSet<u64> {
+    rows.iter().map(|row| row.line).collect()
+}
+
+fn conclude(
+    statement: &ParsedStatement,
+    evidence: &StatementEvidence,
+    comparison: Comparison<'_>,
+) -> Reconciliation {
+    let Comparison {
+        covered,
+        not_covered,
+        findings: differences,
+    } = comparison;
     let mut findings = unusable_facts(evidence);
     findings.extend(unread_rows(statement));
-    findings.extend(
-        missing
-            .iter()
-            .map(|row| Finding::RowNotOnStatement { line: row.line }),
-    );
-    findings.extend(
-        unmatched
-            .entries
-            .iter()
-            .map(|entry| Finding::EntryNotInRows {
-                page: entry.page,
-                line: entry.line,
-            }),
-    );
+    findings.extend(differences);
     findings.extend(balance_date_outside_period(evidence));
     findings.extend(rows_in_another_currency(&covered, evidence));
     findings.extend(compare_balances(&covered, evidence));
@@ -100,7 +158,7 @@ fn unusable_facts(evidence: &StatementEvidence) -> Vec<Finding> {
 
 fn unusable<T>(evidence: &Evidence<T>, fact: StatementFact) -> Option<Finding> {
     match evidence {
-        Evidence::Found { .. } => None,
+        Evidence::Found { .. } | Evidence::Confirmed { .. } => None,
         Evidence::NotFound => Some(Finding::NotFound(fact)),
         Evidence::Conflicting { .. } => Some(Finding::Conflicting(fact)),
     }

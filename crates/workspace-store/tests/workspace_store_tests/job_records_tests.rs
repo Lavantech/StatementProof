@@ -1,11 +1,7 @@
-#[path = "support/correction.rs"]
-mod correction;
-mod support;
-
 use std::collections::BTreeSet;
 
-use correction::correction;
-use support::{State, cafe, finish, key, record, refund, sources, statement};
+use crate::correction::correction;
+use crate::state::{State, cafe, finish, key, record, refund, sources, statement};
 use syncengine_application::ItemOutcome::{Corrected, NeedsReview, Recorded, Unchanged};
 use syncengine_application::{
     ItemResult, Job, JobId, JobItem, JobStore, ReviewCause, StatementHistory, StoreProblem,

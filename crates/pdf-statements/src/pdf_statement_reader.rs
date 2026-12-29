@@ -103,9 +103,10 @@ fn balance_date(
             Some((*page, date.on_or_before(last_day(Date::MAX))?))
         })
         .collect();
-    let end_of_period = match period {
-        Evidence::Found { value, page } => vec![(*page, value.last())],
-        Evidence::NotFound | Evidence::Conflicting { .. } => Vec::new(),
+    let end_of_period = if let Evidence::Found { value, page } = period {
+        vec![(*page, value.last())]
+    } else {
+        Vec::new()
     };
     settle([printed, end_of_period])
 }

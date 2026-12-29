@@ -1,0 +1,74 @@
+# Review page
+
+Some statements cannot be exported until you answer a question. The review page shows each of them, with what the files say and what is missing. It runs on your computer, only your computer can open it, and it asks for your password.
+
+An AI assistant cannot answer for you. The assistant's tools have no way to approve or change anything, and the page is a separate program.
+
+## Set it up
+
+1. Add a `review` table to the [configuration file](../mcp/README.md#set-it-up). Use the full path of a file that does not exist yet, outside every folder your assistant can read.
+
+   ```toml
+   [review]
+   password_file = "/Users/you/Private/syncengine-password"
+   ```
+
+2. Choose a password of at least 12 characters. Do this yourself in a terminal, never through an assistant.
+
+   ```sh
+   syncengine password --config /full/path/to/syncengine.toml
+   ```
+
+3. Open the page, then go to the address it prints.
+
+   ```sh
+   syncengine review --config /full/path/to/syncengine.toml
+   ```
+
+Press Ctrl+C to stop it. You can leave it open while an assistant processes statements.
+
+| Setting | Meaning |
+| --- | --- |
+| `password_file` | File for a hash of the password. The password itself is never written. |
+| `port` | Port on your computer, 8420 by default |
+
+To change the password, run step 2 again. It asks for the current one first. If you forgot it, delete the password file and choose a new password. Your statements and decisions are not affected.
+
+You stay signed in until you have done nothing for 15 minutes, sign out, or stop the program. After five wrong passwords, signing in pauses for a minute.
+
+## What you can answer
+
+| Situation | What the page asks |
+| --- | --- |
+| A CSV without a PDF | The last four digits of the account, the first and last day of the statement, and both balances. Copy them from your statement. |
+| A PDF that does not show a value, or shows several | That value. When there are several, the page lists each one with its page number. |
+| A CSV that is unclear | The currency, the order of day and month, how a purchase is written, or the names of the columns |
+
+The page checks your answer before it saves anything. The opening balance and the transactions must add up to the closing balance. When they do not, nothing is saved and the page says why. When they do, the statement is recorded, and it is part of the next export.
+
+An answer belongs to exactly the files you looked at, in one workspace. A new download of the same statement has to be answered again. If something changed after you opened the page, your answer is refused and you see the current version.
+
+## What you cannot answer
+
+- **A value the PDF states clearly** cannot be replaced.
+- **A transaction that differs between the CSV and the PDF** is shown, but cannot be approved. Download both files again.
+- **A PDF without a CSV** needs AI to read its transactions, which is not available yet.
+- **A missing posting date** is decided for the whole workspace by the setting `missing_posting_dates`.
+
+A saved answer cannot be taken back, so compare it with your statement first. The check finds one wrong balance, because the values no longer add up. It cannot find wrong account digits, wrong days that cover the same transactions, or two balances that are wrong by the same amount.
+
+## Look at transactions and choose categories
+
+Each recorded statement has a page with its transactions and whether they were exported.
+
+You can sort transactions into your own categories. List them in the workspace's table of the configuration file.
+
+```toml
+categories = ["Groceries", "Rent", "Eating out"]
+```
+
+Every transaction starts as Unknown and stays so until you choose. When a correction changes a transaction, it is Unknown again. A category that you remove from the list counts as Unknown. Categories stay in SyncEngine's database. They are not part of the OFX file, and the assistant does not see them.
+
+## A workspace that stores nothing
+
+With `retention = "stateless"`, decisions last as long as the program that took them. The review page and the assistant are two programs, so an answer on the page does not reach the assistant. Use another retention mode for a workspace that needs review.

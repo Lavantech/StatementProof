@@ -144,7 +144,9 @@ fn no_row_is_set_aside_without_one_clear_period() {
     let rows = vec![posted(2, date(3, 5), 500), posted(3, date(6, 5), 900)];
     for period in [
         Evidence::NotFound,
-        Evidence::Conflicting { pages: vec![1, 2] },
+        Evidence::Conflicting {
+            candidates: Vec::new(),
+        },
     ] {
         let pdf = StatementEvidence {
             period,

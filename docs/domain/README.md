@@ -92,7 +92,8 @@ The application port `EvidenceReader::read_evidence` takes the bytes of a PDF an
 | --- | --- |
 | `Found` | One value, with the page it came from. |
 | `NotFound` | The PDF does not state it in a form the reader understands. |
-| `Conflicting` | The PDF states different values. The pages are listed and no value is chosen. |
+| `Conflicting` | The PDF states different values. Each one is listed with its page, and no value is chosen. |
+| `Confirmed` | The PDF leaves a gap, and the owner filled it on the review page. The reader never returns this. |
 
 `PdfStatementReader` knows no bank by name. It places words by their position on the page and works from common labels. It uses no AI.
 
@@ -132,7 +133,7 @@ No findings only means the two documents agree. An export needs a little more, a
 
 ### Exporting a statement
 
-`VerifiedStatement::verify` runs the comparison itself and returns either a `VerifiedStatement` or every reason why there is none. Nothing else can create one, so a writer never receives unverified data.
+`VerifiedStatement::verify` runs the comparison itself and returns either a `VerifiedStatement` or every reason why there is none. Only the same checks without a PDF, described [below](#decisions-of-the-owner), can also create one, so a writer never receives unverified data.
 
 | Blocker | Meaning |
 | --- | --- |
@@ -141,8 +142,25 @@ No findings only means the two documents agree. An export needs a little more, a
 | `PostingDateMissing` | A row has only a transaction date. |
 
 - **Rows the PDF does not cover** are left out.
-- **A missing posting date** blocks the export until the owner agrees to use transaction dates as posting dates. The choice applies to the whole statement and is off by default.
+- **A missing posting date** blocks the export until the owner agrees to use transaction dates as posting dates. The setting applies to the whole workspace and is off by default.
 - **Descriptions** keep their first 255 characters. A control character becomes a space, because XML cannot hold it.
+
+### Decisions of the owner
+
+An `OwnerDecision` belongs to the exact set of files it was taken for, by their fingerprints, and has a revision. It holds facts about the CSV, such as the order of day and month, and facts about the statement, such as a balance. `ConfirmedStatement::fill_gaps` puts a fact where the PDF has `NotFound` or `Conflicting`. It never replaces a `Found` value.
+
+`decide` accepts a decision only when all of these hold.
+
+- It is the next revision. Two decisions on the same revision never both count.
+- It answers something new.
+- The files are still the same.
+- With the answer, the statement passes `VerifiedStatement::verify`, or the CSV can be read. An answer about a CSV is also kept while other questions about that file are open.
+
+A CSV without a PDF goes through `VerifiedStatement::verify_without_pdf` once the owner has confirmed its facts. The confirmed period decides which rows count. A row without a posting date counts when its transaction date is in the period. The opening balance and those rows must give the closing balance, as with a PDF.
+
+`run_job` applies the latest decision and verifies the statement again, so a saved decision is never proof by itself. The application port `DecisionStore` describes the storage, and the database refuses to change a saved decision.
+
+A `Category` is a name from the owner's list. It belongs to one revision of one transaction, so a corrected transaction is Unknown again. `Unknown` is the absence of a category and cannot be used as a name.
 
 ### Remembering statements
 
@@ -155,7 +173,7 @@ A statement is identified by its account digits, currency and period. `compare_w
 | `Corrected` | The same statement, every transaction has one recorded partner, and something differs. This becomes the next revision. |
 | `Conflict` | It shares other days with a recorded statement, its transactions cannot all be paired, or its details were forgotten. It goes to review. |
 
-A CSV that overlaps another CSV never creates a duplicate, because rows only count through the PDF whose period covers them.
+A CSV that overlaps another CSV never creates a duplicate, because rows only count through the period of a PDF or of the owner's answer.
 
 Transactions are paired by a bank ID that is unique on both sides, then by equal content, then by a posting date and amount that is unique on both sides. Two purchases of one amount on one day with changed names are not guessed apart. Two different bank IDs are never paired. A bank ID counts only while the transaction still resembles the recorded one. When its date, amount and description all differ, or another recorded transaction is closer, the ID has moved, for example because the bank numbers its rows anew for each file. The statement then goes to review. A correction can add a bank ID or a transaction date, and never loses one that was recorded.
 
@@ -175,7 +193,7 @@ The application ports `StatementHistory` and `JobStore` describe the storage, an
 | `source_unreadable` | A file is damaged, scanned or protected, or a CSV needs a fact from the owner, such as the order of day and month. |
 | `csv_possibly_not_read` | Another file could not be read, and it may be the CSV of this PDF. |
 | `sources_changed` | The files changed after the job started. The next job reads them again. |
-| `pdf_missing` | A CSV has no PDF to check it. |
+| `pdf_missing` | A CSV has no PDF to check it, and the owner has not copied the values yet. |
 | `ai_needed` | A PDF has no CSV. Only AI can read its transactions. |
 | `account_not_found`, `period_not_found`, `opening_balance_not_found`, `closing_balance_not_found`, `balance_date_not_found`, `currency_not_found` | The PDF does not state this in a form SyncEngine recognizes. |
 | `account_conflicting`, `period_conflicting`, `opening_balance_conflicting`, `closing_balance_conflicting`, `balance_date_conflicting`, `currency_conflicting` | The PDF states this more than once, with different values. |

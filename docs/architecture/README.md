@@ -6,9 +6,13 @@ SyncEngine is a private Rust Cargo workspace. The first supported workflow will 
 
 ```text
 syncengine-program (the command syncengine)
-    └── syncengine-mcp-server (serve_assistant)
-          └── syncengine-local-processor (Configuration, LocalProcessor, LocalWorkspace)
-                └── puts together every crate below
+    ├── syncengine-mcp-server (serve_assistant)
+    │     └── depends on local-processor
+    └── syncengine-review-server (review_router, OwnerPassword, choose_password)
+          └── depends on local-processor
+
+syncengine-local-processor (Configuration, LocalProcessor, LocalWorkspace)
+    └── puts together every crate below
 
 tests/ (contract tests across crates)
     ├── syncengine-csv-statements (CsvStatementReader)
@@ -25,16 +29,16 @@ tests/ (contract tests across crates)
     │     └── depends on application and domain
     ├── syncengine-application (StatementSource, FormatDetector, StatementParser,
     │   EvidenceReader, ExportWriter, ExportReader, Outbox, StatementHistory,
-    │   JobStore, take_in_statements, match_statements, plan_extraction, reconcile,
-    │   VerifiedStatement, compare_with_history, start_job, run_job,
-    │   export_statements)
+    │   JobStore, DecisionStore, CategoryStore, take_in_statements, match_statements, plan_extraction, reconcile,
+    │   VerifiedStatement, compare_with_history, assess_group, start_job, run_job,
+    │   review_statements, decide, export_statements)
     │     └── depends on domain
     └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason, Money,
         Currency, Date, EntryDates, Transaction, StatementPeriod, MaskedAccount,
-        AmountOwed, Fingerprint)
+        AmountOwed, Fingerprint, Category)
 ```
 
-Production behavior today is an MCP server over standard input and output, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, and the export of recorded statements as OFX. The readers and the OFX writer work on bytes. `syncengine-statement-files` opens and writes files, and `syncengine-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is an MCP server over standard input and output, a local review page behind a password, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, checked decisions of the owner, and the export of recorded statements as OFX. The readers and the OFX writer work on bytes. `syncengine-statement-files` opens and writes files, and `syncengine-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 
@@ -70,7 +74,7 @@ One owner can keep separate personal and business workspaces. Each has its own d
 | --- | --- | --- |
 | Persistent, the default | Every revision, job and export | Nothing. A restart loses at most the statement that was being processed, and that one is processed again. |
 | Hybrid | Everything until each current transaction of a statement was exported and the chosen number of days has passed. After that only the account digits, currency, period and balances of the statement, its export history and its jobs | The transactions of an old statement. Processing it again goes to review as `details_forgotten`, because a correction can no longer be compared. A full export leaves it out and says so. |
-| Stateless | Nothing on disk | Jobs, corrections and export history end with the process. After a restart every statement counts as new, so an incremental export repeats everything. |
+| Stateless | Nothing on disk | Jobs, corrections, decisions and export history end with the process. After a restart every statement counts as new, so an incremental export repeats everything. |
 
 Old details are forgotten when the store is opened. Switching from Persistent to Hybrid forgets right away what is already old enough, and that cannot be undone. Switching back keeps new details from then on.
 
@@ -78,7 +82,7 @@ A job lists its statements when it starts and processes them in that order. Each
 
 A job runs on a background thread, and the assistant asks for its status. When the assistant disconnects, the program stops and the job is interrupted. The next `process_statements` continues it. In a stateless workspace the job is lost, and its statements are processed again.
 
-The [MCP server](../mcp/README.md) returns opaque job references, progress and minimized summaries. Private review must bind an authenticated user's decision to the account, workspace and revision. The assistant cannot approve an extraction. See [security requirements](../../SECURITY.md).
+The [MCP server](../mcp/README.md) returns opaque job references, progress and minimized summaries. The [review page](../review/README.md) is a separate command. It binds a signed-in owner's decision to the workspace, the exact files and the revision, and checks it with the same rules before it is saved. The assistant cannot approve an extraction. See [security requirements](../../SECURITY.md).
 
 ## Roadmap
 
@@ -101,8 +105,8 @@ Stages are listed in planned order.
 
 Some limits follow from this order.
 
-- Export needs account identity, a statement period and a verified balance. A CSV statement rarely has all of these, so they come from the paired PDF. Once Review exists, a person can also confirm them. A CSV alone cannot be exported before then.
+- Export needs account identity, a statement period and a verified balance. A CSV statement rarely has all of these, so they come from the paired PDF. For a CSV alone, the owner copies them from the statement on the review page.
 - PDF-only statements cannot be processed until the AI stage.
-- An account blocked by uncertainty stays blocked until Review exists.
+- A transaction that differs between a CSV and its PDF stays blocked. The owner downloads the files again.
 
 Performance targets for later measurement on two cores and 4 GB RAM include under 100 MB idle memory, under 1% idle CPU, startup under five seconds and 100,000 CSV rows in under ten seconds with peak memory below 512 MB. Measure external inference separately. Test installation on a clean host against a ten-minute target.
