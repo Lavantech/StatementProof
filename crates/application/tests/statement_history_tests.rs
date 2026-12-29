@@ -131,6 +131,55 @@ fn a_bank_id_that_appears_twice_identifies_nothing() {
 }
 
 #[test]
+fn bank_ids_that_moved_to_other_transactions_go_to_review() {
+    let dinner = |id| purchase(id, day(3, 9), "SYNTHETIC CAFE", 3_000);
+    let bakery = |id| purchase(id, day(3, 5), "SYNTHETIC BAKERY", 450);
+    let renamed_dinner = purchase(Some("1"), day(3, 9), "SYNTHETIC CAFE NORTH", 3_000);
+    let moved = |before, after| {
+        assert_eq!(compare(before, after), Conflict(DiffersFromRecorded));
+    };
+
+    moved(
+        vec![cafe(Some("1")), hotel(Some("2"))],
+        vec![hotel(Some("1")), cafe(Some("2"))],
+    );
+    moved(
+        vec![cafe(Some("1")), dinner(Some("2"))],
+        vec![dinner(Some("1")), cafe(Some("2"))],
+    );
+    moved(
+        vec![cafe(Some("1")), bakery(Some("2"))],
+        vec![bakery(Some("1")), cafe(Some("2"))],
+    );
+    moved(
+        vec![cafe(Some("1")), dinner(Some("2"))],
+        vec![renamed_dinner, cafe(Some("2"))],
+    );
+    moved(
+        vec![cafe(Some("1")), hotel(None)],
+        vec![hotel(Some("1")), cafe(None)],
+    );
+    moved(vec![cafe(Some("1"))], vec![hotel(Some("1"))]);
+}
+
+#[test]
+fn a_correction_may_make_a_transaction_look_like_an_unchanged_one() {
+    let dinner = purchase(Some("2"), day(3, 5), "SYNTHETIC CAFE", 3_000);
+    let raised = purchase(Some("1"), day(3, 5), "SYNTHETIC CAFE", 3_000);
+
+    let correction = corrected(compare(
+        vec![cafe(Some("1")), dinner.clone()],
+        vec![raised.clone(), dinner.clone()],
+    ));
+
+    assert_eq!(correction.changed, BTreeSet::from([0]));
+    assert_eq!(
+        correction.statement.contents().transactions,
+        [raised, dinner]
+    );
+}
+
+#[test]
 fn a_different_bank_id_is_another_transaction() {
     assert_eq!(
         compare(vec![hotel(Some("h-1"))], vec![hotel(Some("h-2"))]),

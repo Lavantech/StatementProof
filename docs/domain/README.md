@@ -157,7 +157,7 @@ A statement is identified by its account digits, currency and period. `compare_w
 
 A CSV that overlaps another CSV never creates a duplicate, because rows only count through the PDF whose period covers them.
 
-Transactions are paired by a bank ID that is unique on both sides, then by equal content, then by a posting date and amount that is unique on both sides. Two purchases of one amount on one day with changed names are not guessed apart. Two different bank IDs are never paired. A correction can add a bank ID or a transaction date, and never loses one that was recorded.
+Transactions are paired by a bank ID that is unique on both sides, then by equal content, then by a posting date and amount that is unique on both sides. Two purchases of one amount on one day with changed names are not guessed apart. Two different bank IDs are never paired. A bank ID counts only while the transaction still resembles the recorded one. When its date, amount and description all differ, or another recorded transaction is closer, the ID has moved, for example because the bank numbers its rows anew for each file. The statement then goes to review. A correction can add a bank ID or a transaction date, and never loses one that was recorded.
 
 The application ports `StatementHistory` and `JobStore` describe the storage, and `WorkspaceStore` implements both with SQLite. The database itself refuses to change a recorded revision. A stored statement is read back through `VerifiedStatement::from_record`, which checks that it still adds up.
 
