@@ -45,6 +45,7 @@ impl TextBudget {
         pdf: &PdfDocument,
         page: usize,
     ) -> Result<(), EvidenceProblem> {
+        self.check_time()?;
         self.bytes_left_on_the_page = MAX_BYTES_ON_A_PAGE;
         let owner = pdf.get_page(page).map_err(problem)?;
         self.check_parts(pdf, &owner)?;
@@ -53,6 +54,7 @@ impl TextBudget {
         self.spend(&drawing)?;
         let mut waiting = drawing.forms;
         while let Some(form) = waiting.pop() {
+            self.check_time()?;
             let drawing = self.read_form(pdf, form)?;
             self.spend(&drawing)?;
             waiting.extend(&drawing.forms);
@@ -83,7 +85,6 @@ impl TextBudget {
     }
 
     fn spend(&mut self, drawing: &Drawing) -> Result<(), EvidenceProblem> {
-        self.check_time()?;
         take(&mut self.work_left, drawing.text_work)?;
         take(&mut self.work_left, drawing.forms.len())?;
         take(&mut self.bytes_left, drawing.bytes)?;
@@ -124,9 +125,8 @@ fn read_drawing(
     content: &[u8],
     owner: &Object,
 ) -> Result<Drawing, EvidenceProblem> {
-    if content.len() > MAX_BYTES_ON_A_PAGE {
-        return Err(EvidenceProblem::TooMuchText);
-    }
+    let mut bytes_left = MAX_BYTES_ON_A_PAGE;
+    take(&mut bytes_left, content.len())?;
     let named = match entry(pdf, owner, "Resources")? {
         Some(resources) => entry(pdf, &resources, "XObject")?,
         None => None,
