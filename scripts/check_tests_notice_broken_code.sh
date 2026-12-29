@@ -20,7 +20,7 @@ fi
 
 status=0
 cargo mutants --in-diff "$work/changes.diff" --output "$work" \
-    --jobs "${JOBS:-2}" --baseline skip --timeout 60 --colors never || status=$?
+    --jobs "${JOBS:-2}" --shard "${PART:-0/1}" --baseline skip --timeout 60 --colors never || status=$?
 if [ "$status" -ne 0 ]; then
     echo 'error: each MISSED line is a way to break the new code that no test in its crate notices.' >&2
     echo 'Add a test that fails for it, or delete the code if it does nothing.' >&2
