@@ -45,5 +45,8 @@ These decisions describe the approved design. Implementation status is tracked s
 | 039 | Hold back a PDF while a possible CSV is unread | Refines 024. Otherwise a new CSV layout would send its PDF to a model and the same transactions could be read twice. |
 | 040 | Set aside CSV rows that a PDF does not cover | Refines 033. A CSV often spans other dates than its PDF, and flagging every extra row would bury the real differences. A row set aside is listed and never verified by that PDF. |
 | 041 | Let the PDF settle a row near the edge of its period | A CSV may give only the transaction date, and the bank may post the row in the next period. If the PDF has the entry, the row is covered. If not, a row before the period or in its last 7 days is set aside. Posting usually takes 1 to 3 business days, so 7 days leaves room for holidays. |
+| 042 | Write OFX 2 with our own small writer and check it with separate code | Refines 015. Every OFX library we tried refuses a transaction without a FITID, which 030 requires us to allow. quick-xml escapes the text and roxmltree reads the file back. A test also reads a file with IDs through ofx-kit, a reader by someone else. |
+| 043 | Export the last four digits as the account ID | Refines 034. OFX requires an account ID, and SyncEngine never keeps the full number. An importer may ask which account to use the first time. |
+| 044 | Name an export by its content and never overwrite one | A repeated export stays one file, and a corrected one never replaces what the owner may already have imported. |
 
 The repository remains private pending license selection and contributor terms. The first release targets credit card statements from any bank.

@@ -2,11 +2,11 @@
 
 A self-hosted statement processor for people who want to import verified transactions into their financial software.
 
-**Current stage: File intake.** The workspace opens statement files from the folders the owner authorizes for each workspace, sets exact copies aside, and pairs each CSV with its PDF by the transactions both contain. It reads CSV statements from any bank whose columns it can identify and turns them into transactions. It asks the owner for what a file leaves unclear. It reads balances, the statement period and the masked account number from the paired PDF without AI, then lists every point where the CSV and the PDF disagree and every row the PDF does not cover. It cannot read transactions from a PDF alone, run an MCP server, call an AI provider or produce financial exports yet. Use synthetic inputs only.
+**Current stage: OFX.** The workspace opens statement files from the folders the owner authorizes for each workspace, sets exact copies aside, and pairs each CSV with its PDF by the transactions both contain. It reads CSV statements from any bank whose columns it can identify and turns them into transactions. It asks the owner for what a file leaves unclear. It reads balances, the statement period and the masked account number from the paired PDF without AI, then lists every point where the CSV and the PDF disagree and every row the PDF does not cover. When a CSV and its PDF agree, it writes the statement as an OFX file, reads that file back to check it, and publishes it in the workspace's outbox. So far these are libraries without a program to run. It cannot read transactions from a PDF alone, run an MCP server or call an AI provider yet. Use synthetic inputs only.
 
 ## Develop on macOS or Linux
 
-Use a POSIX shell and the pinned Rust version. The external Rust libraries so far are [jiff](https://crates.io/crates/jiff) for dates, [csv](https://crates.io/crates/csv) for CSV fields, [rust_decimal](https://crates.io/crates/rust_decimal) for exact decimal amounts, [pdf_oxide](https://crates.io/crates/pdf_oxide) for the text of a PDF, [cap-std](https://crates.io/crates/cap-std) to stay inside authorized folders and [sha2](https://crates.io/crates/sha2) for file fingerprints. The tests build their PDFs with [pdf-writer](https://crates.io/crates/pdf-writer) and their folders with [tempfile](https://crates.io/crates/tempfile).
+Use a POSIX shell and the pinned Rust version. The external Rust libraries so far are [jiff](https://crates.io/crates/jiff) for dates, [csv](https://crates.io/crates/csv) for CSV fields, [rust_decimal](https://crates.io/crates/rust_decimal) for exact decimal amounts, [pdf_oxide](https://crates.io/crates/pdf_oxide) for the text of a PDF, [cap-std](https://crates.io/crates/cap-std) to stay inside authorized folders, [cap-tempfile](https://crates.io/crates/cap-tempfile) to publish a file in one step, [sha2](https://crates.io/crates/sha2) for file fingerprints, [quick-xml](https://crates.io/crates/quick-xml) to write OFX text safely and [roxmltree](https://crates.io/crates/roxmltree) to read it back. The tests build their PDFs with [pdf-writer](https://crates.io/crates/pdf-writer) and their folders with [tempfile](https://crates.io/crates/tempfile), and read an OFX file with [ofx-kit](https://crates.io/crates/ofx-kit), a reader by someone else.
 
 1. Install the native build tools. On macOS run `xcode-select --install`. On Ubuntu or Debian install `build-essential`.
 2. Install [rustup](https://rustup.rs/). `rust-toolchain.toml` pins the Rust version, rustfmt and Clippy for local development and CI. To upgrade Rust, change the version there.
@@ -23,15 +23,17 @@ The script checks formatting, runs Clippy, builds the workspace, runs every test
 | Path | Responsibility |
 | --- | --- |
 | [Domain](crates/domain/src/lib.rs) | Money, currencies, dates, transactions, statement periods, masked accounts, file fingerprints, source formats, routing outcomes and review reasons |
-| [Application](crates/application/src/lib.rs) | Contracts for file access, format detection, statement parsing and PDF evidence. File intake, matching, source selection and reconciliation |
+| [Application](crates/application/src/lib.rs) | Contracts for file access, format detection, statement parsing and PDF evidence. File intake, matching, source selection, reconciliation, verified statements and their export |
 | [CSV statements](crates/csv-statements/src/lib.rs) | Detecting and reading CSV statements from any bank |
 | [PDF statements](crates/pdf-statements/src/lib.rs) | Reading evidence from the PDF statement of any bank |
-| [Statement files](crates/statement-files/src/lib.rs) | Listing and reading files in the authorized folders of each workspace |
+| [Statement files](crates/statement-files/src/lib.rs) | Listing and reading files in the authorized folders of each workspace, and publishing files in its outbox |
+| [OFX export](crates/ofx-export/src/lib.rs) | Writing a verified statement as OFX and reading it back |
 | [Statement text](crates/statement-text/src/lib.rs) | Amounts and dates as statements write them, shared by both readers |
 | [Source selection contract tests](tests/source_selection_contract.rs) | Synthetic adapter and public API checks |
 | [CSV statement contract tests](tests/csv_statement_contract.rs) | Detection, routing and reading together |
 | [PDF evidence contract tests](tests/pdf_evidence_contract.rs) | A CSV checked against its paired PDF |
 | [File intake contract tests](tests/file_intake_contract.rs) | Real folders, both readers and matching together |
+| [OFX export contract tests](tests/ofx_export_contract.rs) | From files in a folder to an OFX file in the outbox |
 | [Architecture](docs/architecture/README.md) | Component boundaries, processing flow and roadmap |
 | [Domain and contracts](docs/domain/README.md) | Vocabulary, verification rules and evolution of interfaces |
 | [Decision register](docs/decisions/README.md) | Approved architecture decisions and tradeoffs |

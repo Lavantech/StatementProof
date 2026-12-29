@@ -3,11 +3,11 @@ use std::path::{Path, PathBuf};
 
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, DirEntry};
-use sha2::{Digest, Sha256};
 use syncengine_application::{
     Document, FileListing, FileProblem, RefusedFile, StatementFile, StatementSource, TooManyFiles,
 };
-use syncengine_domain::Fingerprint;
+
+use crate::file_fingerprint::fingerprint;
 
 const STATEMENT_EXTENSIONS: [&str; 3] = ["csv", "pdf", "xlsx"];
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
@@ -58,7 +58,7 @@ impl StatementSource for WorkspaceFolders {
             .ok_or(FileProblem::UndeclaredFolder)?;
         let bytes = folder.read(file.path())?;
         Ok(Document {
-            fingerprint: Fingerprint::from_sha256(Sha256::digest(&bytes).into()),
+            fingerprint: fingerprint(&bytes),
             bytes,
         })
     }

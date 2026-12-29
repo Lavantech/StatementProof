@@ -10,20 +10,23 @@ tests/ (contract tests across crates)
     │     └── depends on statement-text, application and domain
     ├── syncengine-pdf-statements (PdfStatementReader)
     │     └── depends on statement-text, application and domain
-    ├── syncengine-statement-files (Workspaces, WorkspaceFolders)
+    ├── syncengine-statement-files (Workspaces, WorkspaceFolders, OutboxFolder)
+    │     └── depends on application and domain
+    ├── syncengine-ofx-export (OfxWriter, OfxReader)
     │     └── depends on application and domain
     ├── syncengine-statement-text (parse_cents, parse_date, establish_date_order)
     │     └── depends on application and domain
     ├── syncengine-application (StatementSource, FormatDetector, StatementParser,
-    │   EvidenceReader, take_in_statements, match_statements, plan_extraction,
-    │   reconcile)
+    │   EvidenceReader, ExportWriter, ExportReader, Outbox, take_in_statements,
+    │   match_statements, plan_extraction, reconcile, VerifiedStatement,
+    │   export_statement)
     │     └── depends on domain
     └── syncengine-domain (SourceFormat, ExtractionPlan, ReviewReason, Money,
         Currency, Date, EntryDates, Transaction, StatementPeriod, MaskedAccount,
         AmountOwed, Fingerprint)
 ```
 
-Production behavior today is file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, and the comparison of the two. The readers take bytes, and only `syncengine-statement-files` opens files. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, and the export of a verified statement as OFX. The readers and the OFX writer work on bytes, and only `syncengine-statement-files` opens or writes files. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 
