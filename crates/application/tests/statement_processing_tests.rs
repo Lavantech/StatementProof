@@ -187,6 +187,20 @@ fn a_conflict_with_the_history_goes_to_review() {
 }
 
 #[test]
+fn a_job_covers_only_the_statements_it_started_with() {
+    let january = || pair([1, 2], "CAFE", of_account("1111"));
+    let february = || pair([3, 4], "CAFE", of_account("2222"));
+    let mut store = InMemoryStore::default();
+    start_job(&intake(vec![january(), february()]), &mut store).unwrap();
+    let job = store.job.unwrap();
+
+    assert!(job.covers(&intake(vec![february(), january()])));
+    assert!(job.covers(&intake(vec![january()])));
+    let replaced = pair([3, 5], "CAFE", of_account("2222"));
+    assert!(!job.covers(&intake(vec![january(), replaced])));
+}
+
+#[test]
 fn a_job_that_stopped_continues_with_the_first_unfinished_statement() {
     let accounts = ["1111", "2222", "3333"];
     let groups = (1..).step_by(2).zip(accounts);

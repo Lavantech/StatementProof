@@ -75,7 +75,7 @@ Counts the files of every workspace and lists its recorded statements. It takes 
 
 ### `process_statements`
 
-Starts to process every statement of a workspace in the background. If an earlier job was interrupted, it continues that one. If a job is running, it returns that one.
+Starts to process every statement of a workspace in the background. If an earlier job was interrupted, it continues that one, unless statements were added since. Then it starts a new job for all of them. If a job is running, it returns that one.
 
 Input: `workspace`, needed only when there are several.
 
@@ -85,6 +85,7 @@ Input: `workspace`, needed only when there are several.
 | `job_id` | Random name of the job, for the next two tools |
 | `total` | Number of statements in the job |
 | `is_continued` | Whether the job had started before |
+| `leaves_out_new_files` | Whether statements were added after the running job started. Call the tool again once that job is finished. |
 
 ### `get_status`
 

@@ -120,6 +120,8 @@ fn a_second_call_joins_the_running_job() {
     let second = home.workspace().process().unwrap();
 
     assert_eq!(running.state, JobState::Running);
+    assert!(!first.leaves_out_new_files);
+    assert!(!second.leaves_out_new_files);
     assert_eq!((first.total, first.is_continued), (MANY_MONTHS, false));
     assert_eq!((second.total, second.is_continued), (MANY_MONTHS, true));
     assert_eq!(second.id, first.id);
@@ -131,13 +133,44 @@ fn a_second_call_joins_the_running_job() {
 }
 
 #[test]
-fn an_interrupted_job_continues_with_the_same_id() {
-    let home = Home::new(with_months(2), "");
+fn a_running_job_says_that_it_leaves_out_new_files() {
+    let home = Home::new(with_months(MANY_MONTHS), "");
+    let first = home.workspace().process().unwrap();
+    home.files.add_month("home", MANY_MONTHS);
+
+    let second = home.workspace().process().unwrap();
+
+    assert_eq!(second.id, first.id);
+    assert!(second.leaves_out_new_files);
+    home.wait();
+    assert_eq!(home.outcomes().len(), MANY_MONTHS + 1);
+}
+
+fn interrupted_job(home: &Home) -> JobId {
     let intake = home.workspace().take_in().unwrap();
     let state = home.files.folder("home", "state");
     let mut store = WorkspaceStore::open(&state, Retention::Persistent).unwrap();
-    let interrupted = start_job(&intake, &mut store).unwrap();
-    drop(store);
+    start_job(&intake, &mut store).unwrap()
+}
+
+#[test]
+fn a_statement_added_after_an_interruption_is_not_left_out() {
+    let home = Home::new(with_months(2), "");
+    let interrupted = interrupted_job(&home);
+    home.files.add_month("home", 2);
+
+    let started = home.workspace().process().unwrap();
+
+    assert_ne!(started.id, interrupted);
+    assert_eq!((started.total, started.is_continued), (3, false));
+    assert_eq!(home.wait().state, JobState::Finished);
+    assert_eq!(home.workspace().statements().unwrap().len(), 3);
+}
+
+#[test]
+fn an_interrupted_job_continues_with_the_same_id() {
+    let home = Home::new(with_months(2), "");
+    let interrupted = interrupted_job(&home);
     let before = home.workspace().job(Some(&interrupted)).unwrap().unwrap();
     assert_eq!(before.state, JobState::Interrupted);
 
