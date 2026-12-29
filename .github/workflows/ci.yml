@@ -26,3 +26,23 @@ jobs:
       - name: Run all tests and checks
         shell: sh
         run: sh scripts/check.sh
+
+  tests-notice-broken-code:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        run: rustup toolchain install
+      - name: Install the tool that breaks code on purpose
+        run: cargo install --locked cargo-mutants@27.1.0
+      - name: Break the changed code and check that a test fails each time
+        shell: sh
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          JOBS: 4
+        run: sh scripts/check_tests_notice_broken_code.sh "$BASE"

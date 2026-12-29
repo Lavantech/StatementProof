@@ -416,6 +416,8 @@ fn debug_output_hides_file_names_and_content() {
     let document = InMemoryFiles(&files).read(&file("copy.csv")).unwrap();
     let output = format!("{:?} {document:?}", take_in(&files));
 
+    assert!(output.contains("StatementFile"));
+    assert!(output.contains("Document"));
     for hidden in ["1234", "copy", "inbox", "1250", "SYNTHETIC"] {
         assert!(!output.contains(hidden), "{hidden}");
     }

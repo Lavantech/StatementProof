@@ -16,7 +16,7 @@ Use a POSIX shell and the pinned Rust version. The external Rust libraries so fa
 sh scripts/check.sh
 ```
 
-The script checks formatting, runs Clippy, builds the workspace, runs every test, builds the API documentation, and rejects comments in code, scripts and configuration. Any compiler, Clippy, Cargo or documentation warning fails the check, including a crate that does not inherit the workspace lints. Use `cargo test --workspace --locked` for a shorter feedback loop.
+The script checks formatting, runs Clippy, builds the workspace, runs every test, builds the API documentation, and rejects comments in code, scripts and configuration. Any compiler, Clippy, Cargo or documentation warning fails the check, including a crate that does not inherit the workspace lints. Use `cargo test --workspace --locked` for a shorter feedback loop. [Contributing](CONTRIBUTING.md#tests) explains a second script that checks whether the tests notice broken code.
 
 ## Find your way around
 
