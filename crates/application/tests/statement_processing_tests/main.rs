@@ -7,5 +7,6 @@ mod groups;
 #[path = "../support/in_memory_store.rs"]
 mod in_memory_store;
 mod job_run_tests;
+mod owner_confirmation_tests;
 mod owner_decision_tests;
 mod scripted_ai;

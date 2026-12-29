@@ -150,7 +150,7 @@ fn read_job(
     Ok(Some(Job { id, items }))
 }
 
-fn statement_key(row: &Row<'_>) -> rusqlite::Result<StatementKey> {
+pub(crate) fn statement_key(row: &Row<'_>) -> rusqlite::Result<StatementKey> {
     let Stored(account) = row.get("account_digits")?;
     let Stored(currency) = row.get("currency")?;
     let Stored(first): Stored<Date> = row.get("first_day")?;

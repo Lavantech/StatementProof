@@ -1,7 +1,7 @@
 #[path = "../crates/pdf-statements/tests/support/mod.rs"]
 mod support;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::symlink;
 
@@ -165,6 +165,7 @@ fn a_csv_over_two_statements_is_checked_against_both_pdfs() {
     let agrees_except = |rows_not_covered: &[u64]| Reconciliation {
         findings: Vec::new(),
         rows_not_covered: rows_not_covered.to_vec(),
+        unproven_posting_dates: BTreeSet::new(),
     };
     assert_eq!(
         checks,

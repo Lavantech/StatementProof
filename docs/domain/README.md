@@ -37,7 +37,7 @@ The application port `StatementSource` lists the statement files of one workspac
 - **Any other set of several matches** forms one group, which goes to review.
 - **A smaller overlap** goes to review when neither file has a better match. So does a PDF without clear dates or without readable entries that may cover the same dates. One purchase that two cards happen to share does not disturb two clear pairs.
 - **A CSV without a match** is planned alone, without PDF evidence.
-- **A PDF without a match** is planned as PDF only, unless a file in the workspace could not be read. That file may be its CSV, so the PDF goes to review as `PossibleCsvNotRead`.
+- **A PDF without a match** is planned as PDF only, unless a file that could not be read holds more than half of the PDF's amounts. That file is probably its CSV, so the PDF goes to review as `PossibleCsvNotRead`. When the PDF has no readable entries, any unread file with amounts holds it back. A file that could not be opened, or an XLSX file, holds nothing back.
 - **A CSV that needs a confirmed fact, and a PDF the reader refused,** go to review as `UnreadableSource`. A scanned PDF is one of these.
 
 A CSV that covers half of a PDF or less goes to review.
@@ -76,13 +76,13 @@ A `ParsedRow` holds the line number and either a `Transaction` or a `RowProblem`
 
 - **Columns** are found by common names, in any order, separated by commas, semicolons or tabs. A layout needs a date, a description and an amount. The amount may be one signed column, a debit and a credit column, or one column for each currency. Two columns for the same fact leave the owner to choose. A column that is not understood is listed as unused.
 - **The transaction ID** comes from a column such as `Transaction ID` or `Reference Number`. It is kept as written, even when two rows share it. A column named only `Reference` or `ID` is listed as unused, because it may hold a note or a row number that repeats in other files.
-- **Unknown names** are reported when a line of at least three names stands right above a row with a date and an amount. A name has a letter, at most three digits and at most 60 characters, so a line with a card number is never taken for a header. The owner then [matches the columns](#matching-unknown-columns).
+- **Unknown names** are reported when a line of at least three names stands right above a row with a date and an amount. A name has a letter, at most three digits and at most 60 characters, so a line with a card number is never taken for a header. When two lines could be the header, none is used. The owner then [matches the columns](#matching-unknown-columns).
 - **Text above the header** is skipped within the first 50 lines. When the first line is already a row, the owner names the columns.
 - **Dates** may be written in several ways, always with a real calendar date. `03/02/2026` has two readings, so one clear date such as `03/25/2026` must settle the order for the whole file. Otherwise the owner confirms it.
-- **A single date column** named `Date` is the posting date. Beside a posting date, it is the transaction date.
+- **A single date column** named `Date` is the posting date. Beside a posting date, it is the transaction date. A row that was posted before it was made is a problem.
 - **The sign** of a single amount column comes from types that always mean money out, such as `Purchase` or `Fee`, or money in, such as `Refund`. They must all agree. When every amount has the same sign, each type must be one of these. `Payment` never settles the sign, because it means money in on a card and money out on a bank account.
 - **Amounts** have up to two decimals and may use a dollar sign, comma thousands separators or parentheses. Anything else is a problem.
-- **The currency** comes from a currency column or the amount's column name. Otherwise the owner confirms it.
+- **The currency** comes from a currency column or the amount's column name. When both name one, they must agree. Otherwise the owner confirms it.
 - **Each line is one row**, read on its own, so a damaged row cannot hide the next one. Repeated identical rows are all kept.
 - **A type that contradicts the sign** is a problem for that row, even after the owner confirms the sign. Here `Payment` counts as money in.
 
@@ -92,9 +92,9 @@ A match says which `StatementField` each column of the header holds, or that it 
 
 `assess_group` suggests a match for the owner to check. It comes from the first of these that exists.
 
-1. A match the owner confirmed for another file with exactly the same names.
+1. The latest match the owner confirmed for another file with exactly the same names. It is suggested as it is, and nothing is added to it.
 2. A match from the application port `ColumnMatcher`, which `ColumnNameReader` in `syncengine-ai-reading` implements. It gets the names and nothing else. An answer that uses a field twice, or names a column that does not exist, is asked for once more and then refused. A model cannot propose a transaction ID, because a wrong one would make an importer drop transactions.
-3. The names SyncEngine knows. They also fill the columns the first two leave open.
+3. The names SyncEngine knows. They also fill the columns that the model leaves open.
 
 `ColumnMatchStore` keeps what a model proposed for each list of names, so the same header is asked about once. `take_back_csv_answers` forgets the owner's answers about a CSV as long as its statement still waits.
 
@@ -133,6 +133,7 @@ The application port `EvidenceReader::read_evidence` takes the bytes of a PDF an
 | `BalanceDateOutsidePeriod` | The balance date falls outside the period. |
 | `CurrencyDiffers` | A covered row uses another currency than the PDF, or than the first covered row when the PDF names none. |
 | `BalanceChangeDiffers` | The opening balance plus every covered row does not give the closing balance. |
+| `NoRowInPeriod` | The CSV has rows, and the period the owner wrote covers none of them. Only a CSV without a PDF can have this. |
 
 Many banks let the owner pick any dates for a CSV, so it may cover more than its PDF. A row outside the PDF's period is not a mismatch. It is listed in `rows_not_covered`, and this PDF never verifies it.
 
@@ -143,6 +144,10 @@ Many banks let the owner pick any dates for a CSV, so it may cover more than its
 
 Banks print charges as positive or negative amounts, and a single date may be the transaction date or the posting date. The comparison tries each reading for the whole statement and keeps the one with the fewest differences. When a PDF prints no negative amount at all, amounts are compared without their sign and the balance check settles the direction. Descriptions are not compared, because banks shorten them differently.
 
+When a PDF prints two dates for a transaction, the earlier one is the transaction date and the later one is the posting date. A posting date in the CSV that matches only the earlier one is listed in `unproven_posting_dates`. It then counts as a transaction date.
+
+`left_out` lists what no statement holds. It names every file that could not be opened, and every readable CSV row that none of the planned statements covers. The review page shows the list, and the assistant gets two counts.
+
 No findings only means the two documents agree. An export needs a little more, as described next.
 
 ### Exporting a statement
@@ -152,8 +157,8 @@ No findings only means the two documents agree. An export needs a little more, a
 | Blocker | Meaning |
 | --- | --- |
 | `Disagreement` | The comparison has a finding. This includes a missing account, period, balance or balance date. |
-| `CurrencyNotStated` | The PDF names no currency and there is no covered row to take it from. |
-| `PostingDateMissing` | A row has only a transaction date. |
+| `CurrencyNotStated` | The PDF names no currency and there is no readable row to take it from. |
+| `PostingDateMissing` | A row has only a transaction date, or its posting date is not proven. |
 
 - **Rows the PDF does not cover** are left out.
 - **A missing posting date** blocks the export until the owner agrees to use transaction dates as posting dates. The setting applies to the whole workspace and is off by default.
@@ -161,7 +166,17 @@ No findings only means the two documents agree. An export needs a little more, a
 
 ### Decisions of the owner
 
-An `OwnerDecision` belongs to the exact set of files it was taken for, by their fingerprints, and has a revision. It holds facts about the CSV, such as the order of day and month, and facts about the statement, such as a balance. `ConfirmedStatement::fill_gaps` puts a fact where the PDF has `NotFound` or `Conflicting`. It never replaces a `Found` value.
+An `OwnerDecision` belongs to the exact set of files it was taken for, by their fingerprints, and has a revision. It holds facts about the CSV, such as the order of day and month, and facts about the statement, such as a balance. `ConfirmedStatement::fill_gaps` puts a fact where the PDF has `NotFound` or `Conflicting`. It never replaces a `Found` value. When the PDF shows several account numbers, only one of them is accepted.
+
+Three questions cannot be settled by a check, so the owner answers them with a `Confirmation`.
+
+| Confirmation | Needed when |
+| --- | --- |
+| `Direction` | The owner answered which column or sign means a purchase, and the two balances are equal. The balances would be right with every amount turned around. |
+| `NoBankIds` | The bank gave one transaction ID to several transactions. The statement is then exported without IDs. |
+| `AnotherAccount` | The same CSV was recorded under another account number for some of the same days. |
+
+A new answer about the CSV takes back a confirmed direction.
 
 `decide` accepts a decision only when all of these hold.
 
@@ -188,13 +203,15 @@ A PDF alone has no trusted rows, so its transactions are proposals until they pa
 
 A `ProposedTransaction` holds text as printed, the lines it is printed on, and whether it increases or reduces the debt. It holds no number and no parsed date.
 
-- **A page is accepted** when every text is printed on the named lines and no printed amount is used twice. After two unusable answers the statement goes to review.
+- **A page is accepted** when every text is printed on the named lines. No line belongs to two transactions. The description stands on or beside a line with the date or the amount. Two dates need two places on the page, and a separate sign such as `CR` may not be left out. After two unusable answers the statement goes to review.
 - **Amounts** take their value from the print and their meaning from the direction. A printed minus or `CR` on something that increases the debt makes the row unreadable.
-- **Dates** without a year take it from the period. When the order of day and month is not certain, the order that makes more rows readable is used. If both read the same number of rows, the rows whose dates differ are unreadable.
-- **`VerifiedStatement::verify_proposals`** then needs the same facts and balances as a CSV with a PDF. Every row counts. An entry that `PdfStatementReader` found and no row matches is a finding.
+- **Dates** without a year take it from the period. When the order of day and month is not certain, the order that makes more rows readable is used. If both read the same number of rows, the rows whose dates differ are unreadable. A posting date outside the period is unreadable too.
+- **A posting date** that only the model names does not count. The page has to print it beside a transaction date, or `PdfStatementReader` has to find it. Otherwise it is a transaction date.
+- **`VerifiedStatement::verify_proposals`** then needs the same facts and balances as a CSV with a PDF. Every row counts. An entry that `PdfStatementReader` found and no row matches is a finding. Rows that match no entry and cancel each other out are findings as well, because the balances cannot prove them.
+- **A recorded statement** with the same balances is unchanged, so its PDF is not sent to a model when the CSV is gone.
 - **The bank's transaction IDs** are not taken from a PDF, so these transactions have none.
 
-`run_job` asks the proposer only about pages without kept proposals. After an outage or a refusal it asks no more in that job, and every other file that needs AI gets the same cause. `discard_wrong_reading` forgets the kept proposals of a statement that needs review, so that the next job reads it again.
+`run_job` asks the proposer only about pages without kept proposals. After an outage or a refused key or model it asks no more in that job, and every other file that needs AI gets the same cause. A model that declines one page does not stop the next file. `discard_wrong_reading` forgets the kept proposals of a statement that needs review, so that the next job reads it again.
 
 ### Remembering statements
 
@@ -209,7 +226,7 @@ A statement is identified by its account digits, currency and period. `compare_w
 
 A CSV that overlaps another CSV never creates a duplicate, because rows only count through the period of a PDF or of the owner's answer.
 
-Transactions are paired by a bank ID that is unique on both sides, then by equal content, then by a posting date and amount that is unique on both sides. Two purchases of one amount on one day with changed names are not guessed apart. Two different bank IDs are never paired. A bank ID counts only while the transaction still resembles the recorded one. When its date, amount and description all differ, or another recorded transaction is closer, the ID has moved, for example because the bank numbers its rows anew for each file. The statement then goes to review. A correction can add a bank ID or a transaction date, and never loses one that was recorded.
+Transactions are paired by a bank ID that is unique on both sides, then by equal content, then by a posting date and amount that is unique on both sides. Two purchases of one amount on one day with changed names are not guessed apart. Two different bank IDs are never paired. A bank ID counts only while the transaction still resembles the recorded one. When its date, amount and description all differ, or another recorded transaction is closer, the ID has moved, for example because the bank numbers its rows anew for each file. The statement then goes to review. An ID that the bank gave to two transactions of an account goes to review too, because a finance app would skip one of them. A correction can add a bank ID or a transaction date, and never loses one that was recorded.
 
 The application ports `StatementHistory` and `JobStore` describe the storage, and `WorkspaceStore` implements both with SQLite. The database itself refuses to change a recorded revision. A stored statement is read back through `VerifiedStatement::from_record`, which checks that it still adds up.
 
@@ -226,15 +243,17 @@ The application ports `StatementHistory` and `JobStore` describe the storage, an
 | `sources_ambiguous` | Several files may belong together, and their transactions do not settle which. |
 | `source_unreadable` | A file is damaged, scanned or protected, a CSV has more than 200,000 lines or 200 columns, or it needs a fact from the owner, such as the order of day and month. |
 | `columns_unknown` | The CSV names its columns in a way SyncEngine does not know, and the owner has not matched them yet. |
-| `csv_possibly_not_read` | Another file could not be read, and it may be the CSV of this PDF. |
+| `csv_possibly_not_read` | Another file could not be read. It holds most of the amounts of this PDF, so it may be its CSV. |
 | `sources_changed` | The files changed after the job started. The next job reads them again. |
 | `pdf_missing` | A CSV has no PDF to check it, and the owner has not copied the values yet. |
 | `ai_needed` | A PDF has no CSV. Only AI can read its transactions, and the workspace has not chosen a model. |
 | `ai_reading_unfinished` | AI has not read every page of the PDF, or has not proposed a match for the columns of the CSV yet. |
 | `ai_unavailable` | The model could not be reached, was too busy or took too long. Pages it already read are kept. |
-| `ai_refused` | The model or its service refused the question, for example because of a wrong key or an unknown model name. |
+| `ai_refused` | The service refused to answer at all, for example because of a wrong key or an unknown model name. |
+| `ai_declined` | The model declined this question, for example because a page is too long for it. |
 | `ai_answer_unusable` | The model answered twice with something that is not in the file, or that is not in the required form. |
 | `ai_row_unread` | The date or the amount of a transaction read by AI is not clear, or its sign contradicts what AI says it is. |
+| `ai_row_not_on_pdf` | AI read transactions that cancel each other out, and SyncEngine cannot find them on the PDF. |
 | `pdf_entry_not_read_by_ai` | SyncEngine sees a transaction on the PDF that AI left out. |
 | `account_not_found`, `period_not_found`, `opening_balance_not_found`, `closing_balance_not_found`, `balance_date_not_found`, `currency_not_found` | The PDF does not state this in a form SyncEngine recognizes. |
 | `account_conflicting`, `period_conflicting`, `opening_balance_conflicting`, `closing_balance_conflicting`, `balance_date_conflicting`, `currency_conflicting` | The PDF states this more than once, with different values. |
@@ -243,8 +262,12 @@ The application ports `StatementHistory` and `JobStore` describe the storage, an
 | `csv_row_unread` | A CSV row could not be read as a transaction. |
 | `csv_row_not_on_pdf` | The CSV has a transaction that the PDF does not show. |
 | `pdf_entry_not_in_csv` | The PDF shows a transaction that the CSV does not have. |
+| `no_row_in_period` | The CSV has rows, and none is in the period the owner wrote. |
 | `balance_change_differs` | The transactions do not add up to the change between the two balances. |
-| `posting_date_missing` | A transaction has no posting date, and OFX needs one. |
+| `direction_unproven` | The two balances are equal, so they cannot prove the owner's answer about purchases and payments. |
+| `posting_date_missing` | A transaction has no posting date, or the PDF does not prove the one it has. OFX needs one. |
+| `bank_ids_repeat` | The bank gave the same transaction ID to different transactions. |
+| `recorded_for_another_account` | The same CSV was recorded before under another account number, for some of the same days. |
 | `overlaps_another_statement` | The period shares days with another recorded statement of the account. |
 | `differs_from_recorded` | The statement was recorded before, and its changed transactions cannot all be paired with the recorded ones. |
 | `details_forgotten` | The transactions of the recorded statement were forgotten, so a change cannot be compared. |

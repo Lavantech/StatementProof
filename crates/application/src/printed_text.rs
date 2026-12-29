@@ -15,8 +15,20 @@ pub struct PrintedPage {
     pub lines: Vec<String>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Place {
+    pub(crate) line: usize,
+    first_word: usize,
+}
+
+impl Place {
+    pub(crate) fn is_beside(self, other: Self) -> bool {
+        self.line.abs_diff(other.line) <= 1
+    }
+}
+
 impl PrintedPage {
-    pub(crate) fn places_of(&self, text: &str, lines: &RangeInclusive<usize>) -> Vec<usize> {
+    pub(crate) fn places_of(&self, text: &str, lines: &RangeInclusive<usize>) -> Vec<Place> {
         let wanted: Vec<&str> = text.split_whitespace().collect();
         if wanted.is_empty() {
             return Vec::new();
@@ -34,7 +46,13 @@ impl PrintedPage {
                     .zip(&wanted)
                     .all(|((line, word), wanted)| lines.contains(line) && word == wanted)
             })
-            .map(|(place, _)| place)
+            .filter_map(|(first_word, printed)| {
+                let (line, _) = printed.first()?;
+                Some(Place {
+                    line: *line,
+                    first_word,
+                })
+            })
             .collect()
     }
 }

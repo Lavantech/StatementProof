@@ -1,14 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, Write};
 use std::ops::ControlFlow;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use syncengine_application::{
     CategoryStore, ConfirmedFacts, DecisionProblem, DecisionStore, ExportScope, ExportTools, Job,
-    JobId, JobProblem, JobStore, OwnerDecision, RecordedStatement, ReviewItem, SourceSet,
-    StatementExport, StatementHistory, StatementIntake, StatementReaders, StatementRevision,
-    StoreProblem, TooManyFiles, decide, discard_wrong_reading, export_statements,
-    review_statements, run_job, start_job, take_back_csv_answers, take_in_statements,
+    JobId, JobProblem, JobStore, LeftOut, OwnerDecision, RecordedStatement, SourceSet,
+    StatementExport, StatementHistory, StatementIntake, StatementReaders, StatementReview,
+    StatementRevision, StoreProblem, TooManyFiles, decide, discard_wrong_reading,
+    export_statements, left_out, review_statements, run_job, start_job, take_back_csv_answers,
+    take_in_statements,
 };
 use syncengine_csv_statements::CsvStatementReader;
 use syncengine_domain::{Category, Fingerprint};
@@ -41,6 +43,13 @@ pub struct StartedJob {
 pub struct JobStatus {
     pub job: Job,
     pub state: JobState,
+    pub stopped_by: Option<JobFailure>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobFailure {
+    Store(StoreProblem),
+    Internal,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,7 +68,8 @@ pub enum ProcessingProblem {
 #[derive(Debug)]
 struct BackgroundJob {
     id: JobId,
-    thread: JoinHandle<Result<ControlFlow<()>, JobProblem>>,
+    thread: JoinHandle<()>,
+    failure: Arc<OnceLock<JobFailure>>,
 }
 
 impl LocalWorkspace {
@@ -84,7 +94,15 @@ impl LocalWorkspace {
             .map_err(|TooManyFiles| ProcessingProblem::TooManyFiles)
     }
 
-    pub fn review(&self) -> Result<Vec<ReviewItem>, ProcessingProblem> {
+    pub fn left_out(&self) -> Result<LeftOut, ProcessingProblem> {
+        let decisions = self.store.decisions().map_err(ProcessingProblem::Store)?;
+        let intake = self
+            .read_files(&decisions.csv_facts())
+            .map_err(|TooManyFiles| ProcessingProblem::TooManyFiles)?;
+        Ok(left_out(&intake, &decisions))
+    }
+
+    pub fn review(&self) -> Result<StatementReview, ProcessingProblem> {
         review_statements(
             self.take_in()?,
             &self.ai.rules(self.policy.missing_posting_dates),
@@ -187,14 +205,18 @@ impl LocalWorkspace {
             None => self.store.latest_job().map_err(ProcessingProblem::Store)?,
         };
         Ok(job.map(|job| {
-            let state = if is_finished(&job) {
-                JobState::Finished
+            let (state, stopped_by) = if is_finished(&job) {
+                (JobState::Finished, None)
             } else if running.as_ref() == Some(&job.id) {
-                JobState::Running
+                (JobState::Running, None)
             } else {
-                JobState::Interrupted
+                (JobState::Interrupted, self.failure_of(&job.id))
             };
-            JobStatus { job, state }
+            JobStatus {
+                job,
+                state,
+                stopped_by,
+            }
         }))
     }
 
@@ -238,16 +260,29 @@ impl LocalWorkspace {
         let missing_posting_dates = self.policy.missing_posting_dates;
         let ai = self.ai.clone();
         let job = id.clone();
+        let failure = Arc::new(OnceLock::new());
+        let reported = Arc::clone(&failure);
         let thread = thread::spawn(move || {
-            run_job(
+            let result = run_job(
                 &job,
                 &intake,
                 &ai.rules(missing_posting_dates),
                 &mut store,
                 &mut |_| ControlFlow::Continue(()),
-            )
+            );
+            if let Err(problem) = result {
+                reported.get_or_init(|| JobFailure::from(problem));
+                drop(writeln!(
+                    io::stderr(),
+                    "syncengine: a job stopped: {problem:?}"
+                ));
+            }
         });
-        BackgroundJob { id, thread }
+        BackgroundJob {
+            id,
+            thread,
+            failure,
+        }
     }
 
     fn running_job(&self) -> Option<JobId> {
@@ -256,6 +291,12 @@ impl LocalWorkspace {
             .as_ref()
             .and_then(BackgroundJob::running)
             .cloned()
+    }
+
+    fn failure_of(&self, id: &JobId) -> Option<JobFailure> {
+        let background = self.background();
+        let stopped = background.as_ref().filter(|job| job.id == *id)?;
+        Some(stopped.failure())
     }
 
     fn background(&self) -> MutexGuard<'_, Option<BackgroundJob>> {
@@ -279,6 +320,19 @@ impl StartedJob {
 impl BackgroundJob {
     fn running(&self) -> Option<&JobId> {
         (!self.thread.is_finished()).then_some(&self.id)
+    }
+
+    fn failure(&self) -> JobFailure {
+        self.failure.get().copied().unwrap_or(JobFailure::Internal)
+    }
+}
+
+impl From<JobProblem> for JobFailure {
+    fn from(problem: JobProblem) -> Self {
+        match problem {
+            JobProblem::Store(problem) => Self::Store(problem),
+            JobProblem::UnknownJob => Self::Internal,
+        }
     }
 }
 

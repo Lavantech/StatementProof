@@ -13,6 +13,7 @@ const LONGEST_ANSWER_OF_A_CLOUD_MODEL: Duration = Duration::from_mins(5);
 const LARGEST_ANSWER_IN_BYTES: u64 = 4 * 1024 * 1024;
 const REQUEST_TIMEOUT: u16 = 408;
 const TOO_MANY_REQUESTS: u16 = 429;
+const PROBLEMS_OF_THIS_QUESTION: [u16; 3] = [400, 413, 422];
 
 pub(crate) struct Connection {
     agent: Agent,
@@ -54,6 +55,9 @@ impl Connection {
             || [REQUEST_TIMEOUT, TOO_MANY_REQUESTS].contains(&status.as_u16())
         {
             return Err(AiProblem::Unavailable);
+        }
+        if PROBLEMS_OF_THIS_QUESTION.contains(&status.as_u16()) {
+            return Err(AiProblem::Declined);
         }
         if !status.is_success() {
             return Err(AiProblem::Refused);

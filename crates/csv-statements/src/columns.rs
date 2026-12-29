@@ -28,7 +28,10 @@ pub(crate) enum AmountColumns {
 }
 
 pub(crate) enum CurrencySource {
-    Column(usize),
+    Column {
+        column: usize,
+        in_header: Option<Currency>,
+    },
     Header(Currency),
     AmountColumn,
     NotStated,
@@ -86,7 +89,7 @@ impl Columns {
             }
         };
         let of_the_currency = match self.currency {
-            CurrencySource::Column(column) => Some(column),
+            CurrencySource::Column { column, .. } => Some(column),
             CurrencySource::Header(_)
             | CurrencySource::AmountColumn
             | CurrencySource::NotStated => None,
@@ -185,27 +188,23 @@ fn one_per_currency(names: &ColumnNames, columns: &[usize]) -> Option<Vec<(usize
 
 fn currency_source(names: &ColumnNames, amount: &AmountColumns) -> Option<CurrencySource> {
     let column = names.only(StatementField::Currency).ok()?;
-    match (column, amount) {
-        (Some(column), AmountColumns::Signed(_) | AmountColumns::DebitAndCredit { .. }) => {
-            Some(CurrencySource::Column(column))
+    let amount_columns = match amount {
+        AmountColumns::Signed(amount) => vec![*amount],
+        AmountColumns::DebitAndCredit { debit, credit } => vec![*debit, *credit],
+        AmountColumns::OnePerCurrency(_) => {
+            return column.is_none().then_some(CurrencySource::AmountColumn);
         }
-        (Some(_), AmountColumns::OnePerCurrency(_)) => None,
-        (None, AmountColumns::OnePerCurrency(_)) => Some(CurrencySource::AmountColumn),
-        (None, AmountColumns::Signed(amount)) => currency_in_header(names, &[*amount]),
-        (None, AmountColumns::DebitAndCredit { debit, credit }) => {
-            currency_in_header(names, &[*debit, *credit])
-        }
-    }
-}
-
-fn currency_in_header(names: &ColumnNames, amount_columns: &[usize]) -> Option<CurrencySource> {
+    };
     let mut stated = amount_columns
         .iter()
         .filter_map(|column| names.currency_of(*column));
-    let Some(first) = stated.next() else {
-        return Some(CurrencySource::NotStated);
-    };
-    stated
-        .all(|currency| currency == first)
-        .then_some(CurrencySource::Header(first))
+    let in_header = stated.next();
+    if stated.any(|currency| Some(currency) != in_header) {
+        return None;
+    }
+    Some(match (column, in_header) {
+        (Some(column), in_header) => CurrencySource::Column { column, in_header },
+        (None, Some(currency)) => CurrencySource::Header(currency),
+        (None, None) => CurrencySource::NotStated,
+    })
 }

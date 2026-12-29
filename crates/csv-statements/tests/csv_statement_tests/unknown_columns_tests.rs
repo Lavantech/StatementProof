@@ -374,3 +374,52 @@ fn an_empty_name_and_an_empty_last_cell_are_allowed() {
     assert_eq!(unknown.names(), ["Datum", "", "Tekst", "Bedrag"]);
     assert_eq!(unknown.columns[2].example, "SYNTHETIC");
 }
+
+#[test]
+fn a_row_without_a_date_is_never_taken_for_the_names() {
+    let pending = ";;In behandeling;TRANSFER SYNTHETIC;;CAD";
+    let names = "Datum;Boekdatum;Status;Omschrijving;Bedrag;Valuta";
+    let row = "2026-03-02;2026-03-03;Geboekt;SYNTHETIC GROCER;4.25;CAD";
+    let document = format!("{names}\n{pending}\n{row}\n");
+    let unknown = unknown(&document);
+    assert_eq!(unknown.names()[0], "Datum");
+    assert_eq!(unknown.columns[3].example, "SYNTHETIC GROCER");
+
+    let columns = matched([
+        ("Datum", Some(Field::TransactionDate)),
+        ("Boekdatum", Some(Field::PostingDate)),
+        ("Status", None),
+        ("Omschrijving", Some(Field::Description)),
+        ("Bedrag", Some(Field::Amount)),
+        ("Valuta", Some(Field::Currency)),
+    ]);
+    let statement = parse(&document, Some(columns)).unwrap();
+    assert_eq!(statement.header_line, Some(1));
+    let readable: Vec<bool> = statement
+        .rows
+        .iter()
+        .map(|row| row.outcome.is_ok())
+        .collect();
+    assert_eq!(readable, [false, true]);
+
+    let without_names = format!("{row}\n{row}\nx;y;In behandeling;TRANSFER;z;CAD\n{row}\n");
+    assert_eq!(
+        parse(&without_names, None),
+        Err(StatementProblem::NeedsConfirmation(vec![
+            MissingFact::Columns
+        ]))
+    );
+}
+
+#[test]
+fn two_lines_that_could_both_be_the_names_are_refused() {
+    let row = "2026-03-02,SYNTHETIC,1.00";
+    let both_complete = "Naam,SYNTHETIC OWNER,Kaart\nDatum,Tekst,Bedrag";
+    assert_eq!(
+        CsvStatementReader.detect(format!("{both_complete}\n{row}\n").as_bytes()),
+        SourceFormat::Unknown
+    );
+    let partly_named = "Naam,SYNTHETIC OWNER,Kaart,\nDatum,Tekst,Bedrag,Saldo";
+    let unknown = unknown(&format!("{partly_named}\n{row},2.00\n"));
+    assert_eq!(unknown.names(), ["Datum", "Tekst", "Bedrag", "Saldo"]);
+}

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use syncengine_application::{
@@ -85,6 +86,7 @@ pub(crate) fn confirmed() -> ConfirmedStatement {
         closing_balance: Some(AmountOwed::from_cents(CLOSING_CENTS)),
         balance_date: Some(march(31)),
         currency: None,
+        confirmations: BTreeSet::new(),
     }
 }
 

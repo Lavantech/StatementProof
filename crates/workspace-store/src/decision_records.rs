@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, Row, params};
 use syncengine_application::{
-    ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionStore, MatchedColumn,
-    OwnerDecision, OwnerDecisions, SourceSet, StatementField, StoreProblem,
+    Confirmation, ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionStore,
+    MatchedColumn, OwnerDecision, OwnerDecisions, SourceSet, StatementField, StoreProblem,
 };
 use syncengine_domain::{AmountOwed, Date, Fingerprint, SourceSign, StatementPeriod};
 
@@ -70,19 +70,27 @@ impl DecisionStore for WorkspaceStore {
                 )
                 .map_err(store_problem)?;
         }
+        for confirmation in &statement.confirmations {
+            transaction
+                .execute(
+                    "INSERT INTO owner_confirmations (decision, confirmation) VALUES (?1, ?2)",
+                    params![id, confirmation.code()],
+                )
+                .map_err(store_problem)?;
+        }
         transaction.commit().map_err(store_problem)
     }
 }
 
 fn read_decisions(connection: &Connection) -> rusqlite::Result<OwnerDecisions> {
     connection
-        .prepare_cached("SELECT * FROM current_decisions")?
+        .prepare_cached("SELECT * FROM current_decisions ORDER BY id")?
         .query_map([], |row| {
             Ok(OwnerDecision {
                 sources: read_sources(&row.get::<_, String>("sources")?)?,
                 revision: row.get("revision")?,
                 csv: read_csv_facts(connection, row)?,
-                statement: read_statement_facts(row)?,
+                statement: read_statement_facts(connection, row)?,
             })
         })?
         .collect()
@@ -158,7 +166,23 @@ fn read_columns(connection: &Connection, decision: i64) -> rusqlite::Result<Conf
         .map(ConfirmedColumns::Matched)
 }
 
-fn read_statement_facts(row: &Row<'_>) -> rusqlite::Result<ConfirmedStatement> {
+fn read_confirmations(
+    connection: &Connection,
+    decision: i64,
+) -> rusqlite::Result<BTreeSet<Confirmation>> {
+    connection
+        .prepare_cached("SELECT confirmation FROM owner_confirmations WHERE decision = ?1")?
+        .query_map([decision], |row| {
+            let code: String = row.get(0)?;
+            Confirmation::from_code(&code).ok_or(FromSqlError::InvalidType.into())
+        })?
+        .collect()
+}
+
+fn read_statement_facts(
+    connection: &Connection,
+    row: &Row<'_>,
+) -> rusqlite::Result<ConfirmedStatement> {
     let first: Option<Date> = optional(row, "first_day")?;
     let last: Option<Date> = optional(row, "last_day")?;
     let period = first
@@ -176,6 +200,7 @@ fn read_statement_facts(row: &Row<'_>) -> rusqlite::Result<ConfirmedStatement> {
         closing_balance: balance("closing_cents")?,
         balance_date: optional(row, "balance_date")?,
         currency: optional(row, "currency")?,
+        confirmations: read_confirmations(connection, row.get("id")?)?,
     })
 }
 

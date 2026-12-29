@@ -133,6 +133,55 @@ fn a_gap_in_the_pdf_is_filled_and_checked() {
 }
 
 #[test]
+fn an_account_the_pdf_does_not_show_is_refused_when_it_shows_several() {
+    let shown = |digits| Candidate {
+        value: key(digits).account,
+        page: 1,
+    };
+    let group = pair([1, 2], "CAFE", |evidence| {
+        evidence.account = Evidence::Conflicting {
+            candidates: vec![shown("1234"), shown("9876")],
+        };
+    });
+    let choosing = |digits| ConfirmedStatement {
+        account: Some(key(digits).account),
+        ..ConfirmedStatement::default()
+    };
+
+    assert_eq!(accepted(&group, &choosing("9876")).key, key("9876"));
+    assert_eq!(
+        assess(&group, &choosing("1243")).result,
+        ItemResult::NeedsReview(BTreeSet::from([ReviewCause::AccountConflicting]))
+    );
+}
+
+#[test]
+fn a_period_without_any_row_of_the_csv_is_refused() {
+    let in_april = |day| Date::new(2026, 4, day).unwrap();
+    let mistyped = ConfirmedStatement {
+        period: StatementPeriod::new(in_april(1), in_april(30)),
+        balance_date: Some(in_april(30)),
+        closing_balance: Some(AmountOwed::from_cents(OPENING_CENTS)),
+        ..confirmed()
+    };
+
+    assert_eq!(
+        assess(&csv_alone(1), &mistyped),
+        refused(
+            vec![Disagreement(Finding::NoRowInPeriod)],
+            &[ReviewCause::NoRowInPeriod]
+        )
+    );
+    let mut empty = csv_alone(1);
+    empty.sources[0].content = SourceContent::Csv(Ok(agreeing_pair(&[]).0));
+    let in_canadian_dollars = ConfirmedStatement {
+        currency: Some(Currency::Cad),
+        ..mistyped
+    };
+    assert_eq!(accepted(&empty, &in_canadian_dollars).transactions.len(), 0);
+}
+
+#[test]
 fn a_value_the_pdf_states_cannot_be_replaced() {
     let other = ConfirmedStatement {
         account: key("9876").account.into(),
@@ -141,6 +190,7 @@ fn a_value_the_pdf_states_cannot_be_replaced() {
         closing_balance: Some(AmountOwed::from_cents(2)),
         balance_date: Some(march(30)),
         currency: Some(Currency::Usd),
+        confirmations: BTreeSet::new(),
     };
 
     let contents = accepted(&pair([1, 2], "CAFE", |_| {}), &other);

@@ -19,6 +19,8 @@ pub(crate) const WITHOUT_AI: AssessmentRules<'static> = AssessmentRules {
     ai: None,
 };
 
+const DAY_BEFORE: &str = "4";
+
 pub(crate) struct CentsReader;
 
 pub(crate) struct ScriptedAi {
@@ -113,7 +115,7 @@ pub(crate) fn proposed(line: usize, printed: [&str; 3]) -> ProposedTransaction {
     ProposedTransaction {
         first_line: line,
         last_line: line,
-        transaction_date: None,
+        transaction_date: Some(DAY_BEFORE.to_owned()),
         posting_date: Some(day.to_owned()),
         description: description.to_owned(),
         amount: amount.to_owned(),
@@ -125,15 +127,23 @@ fn read_cents(
     proposal: &ProposedTransaction,
     currency: Currency,
 ) -> Result<Transaction, RowProblem> {
-    let day = proposal.posting_date.as_ref().unwrap().parse().unwrap();
+    let day = |text: &Option<String>| Some(march(text.as_ref()?.parse().unwrap()));
+    let dates = match (day(&proposal.transaction_date), day(&proposal.posting_date)) {
+        (Some(transacted), Some(posted)) => EntryDates::Both { transacted, posted },
+        (Some(transacted), None) => EntryDates::Transacted(transacted),
+        (None, posted) => EntryDates::Posted(posted.unwrap()),
+    };
     let cents = proposal.amount.parse();
     Ok(Transaction::new(
         None,
-        EntryDates::Posted(march(day)),
+        dates,
         proposal.description.clone(),
         None,
         Money::from_cents(cents.map_err(|_| RowProblem::InvalidAmount)?, currency),
-        SourceSign::PurchasesPositive,
+        match proposal.direction {
+            Direction::IncreasesDebt => SourceSign::PurchasesPositive,
+            Direction::ReducesDebt => SourceSign::PurchasesNegative,
+        },
     )
     .unwrap())
 }

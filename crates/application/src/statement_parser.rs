@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use syncengine_domain::{Currency, SourceSign, Transaction};
 
 use crate::{StatementField, UnknownColumns};
@@ -8,6 +10,8 @@ pub trait StatementParser {
         document: &[u8],
         confirmed: &ConfirmedFacts,
     ) -> Result<ParsedStatement, StatementProblem>;
+
+    fn amounts_in(&self, document: &[u8]) -> BTreeSet<u64>;
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

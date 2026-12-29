@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use syncengine_application::AiProblem::{self, AnswerUnusable, Refused};
+use syncengine_application::AiProblem::{self, AnswerUnusable, Declined};
 use syncengine_language_models::AnthropicModel;
 
 use crate::fake_server::{FakeServer, Reply};
@@ -47,7 +47,7 @@ fn a_question_is_sent_with_the_key_and_the_answer_is_read() {
 
 #[test]
 fn only_a_finished_answer_is_used() {
-    assert_eq!(answer(&stopped("refusal")).0, Err(Refused));
+    assert_eq!(answer(&stopped("refusal")).0, Err(Declined));
     for reason in ["max_tokens", "schema_enforcement_failed", "tool_use"] {
         assert_eq!(answer(&stopped(reason)).0, Err(AnswerUnusable));
     }

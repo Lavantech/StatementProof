@@ -78,30 +78,41 @@ impl UnknownColumns {
             .collect()
     }
 
-    pub(crate) fn suggest(&self, earlier: Option<ColumnMatch>) -> ColumnMatch {
-        let earlier = earlier.unwrap_or_default();
+    fn fill_with_known_names(&self, proposed: &ColumnMatch) -> ColumnMatch {
         self.columns
             .iter()
             .enumerate()
             .map(|(position, column)| {
                 let known_as = column
                     .known_as
-                    .filter(|_| !earlier.contains(&column.known_as));
-                earlier.get(position).copied().flatten().or(known_as)
+                    .filter(|_| !proposed.contains(&column.known_as));
+                proposed.get(position).copied().flatten().or(known_as)
             })
             .collect()
     }
 }
 
-pub(crate) fn earlier_match(
+pub(crate) struct Suggestion {
+    pub(crate) columns: ColumnMatch,
+    pub(crate) needs_ai: bool,
+}
+
+pub(crate) fn suggest_match(
     columns: &UnknownColumns,
     records: &(impl DecisionStore + ColumnMatchStore),
-) -> Result<Option<ColumnMatch>, StoreProblem> {
+) -> Result<Suggestion, StoreProblem> {
     let names = columns.names();
-    match records.decisions()?.confirmed_match(&names) {
-        Some(confirmed) => Ok(Some(confirmed)),
-        None => records.proposed_match(&names),
+    if let Some(confirmed) = records.decisions()?.confirmed_match(&names) {
+        return Ok(Suggestion {
+            columns: confirmed.clone(),
+            needs_ai: false,
+        });
     }
+    let proposed = records.proposed_match(&names)?;
+    Ok(Suggestion {
+        needs_ai: proposed.is_none(),
+        columns: columns.fill_with_known_names(&proposed.unwrap_or_default()),
+    })
 }
 
 impl fmt::Debug for UnknownColumns {

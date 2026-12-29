@@ -2,10 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use syncengine_domain::Fingerprint;
 
+use crate::reconciliation::unread_rows;
 use crate::{
-    AssessmentRules, ColumnMatch, ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, ItemResult,
-    ReviewCause, SourceContent, SourceSet, StatementIntake, StatementProblem, StatementRecords,
-    StoreProblem, TooManyFiles, assess_group,
+    AssessmentRules, ColumnMatch, Confirmation, ConfirmedColumns, ConfirmedFacts,
+    ConfirmedStatement, ExportBlocker, ItemResult, ReviewCause, SourceContent, SourceSet,
+    StatementIntake, StatementProblem, StatementRecords, StoreProblem, TooManyFiles, assess_group,
 };
 
 pub trait DecisionStore {
@@ -25,13 +26,17 @@ pub struct OwnerDecision {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OwnerDecisions {
     latest: BTreeMap<SourceSet, OwnerDecision>,
+    latest_matches: BTreeMap<Vec<String>, ColumnMatch>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DecisionProblem {
     NothingDecided,
     Outdated,
-    StillBlocked(BTreeSet<ReviewCause>),
+    StillBlocked {
+        causes: BTreeSet<ReviewCause>,
+        blockers: Vec<ExportBlocker>,
+    },
     TooManyFiles,
     Store(StoreProblem),
 }
@@ -65,14 +70,8 @@ impl OwnerDecisions {
         }
     }
 
-    pub(crate) fn confirmed_match(&self, names: &[String]) -> Option<ColumnMatch> {
-        self.latest.values().find_map(|decision| {
-            let Some(ConfirmedColumns::Matched(columns)) = &decision.csv.columns else {
-                return None;
-            };
-            let has_the_same_names = columns.iter().map(|column| &column.name).eq(names);
-            has_the_same_names.then(|| columns.iter().map(|column| column.field).collect())
-        })
+    pub(crate) fn confirmed_match(&self, names: &[String]) -> Option<&ColumnMatch> {
+        self.latest_matches.get(names)
     }
 
     pub(crate) fn csv_answers_about(&self, sources: &SourceSet) -> Vec<&OwnerDecision> {
@@ -83,7 +82,19 @@ impl OwnerDecisions {
             .collect()
     }
 
+    pub(crate) fn settles_the_direction(&self, sources: &SourceSet) -> bool {
+        self.csv_answers_about(sources)
+            .into_iter()
+            .any(|decision| decision.csv.source_sign.is_some() || decision.csv.columns.is_some())
+    }
+
     fn add(&mut self, decision: OwnerDecision) {
+        if let Some(ConfirmedColumns::Matched(columns)) = &decision.csv.columns {
+            self.latest_matches.insert(
+                columns.iter().map(|column| column.name.clone()).collect(),
+                columns.iter().map(|column| column.field).collect(),
+            );
+        }
         self.latest.insert(decision.sources.clone(), decision);
     }
 }
@@ -149,11 +160,23 @@ pub fn take_back_csv_answers<S: StatementRecords>(
     if !matches!(assessment.result, ItemResult::NeedsReview(_)) {
         return Ok(());
     }
-    for answered in decisions.csv_answers_about(sources) {
-        store.record_decision(&OwnerDecision {
-            csv: ConfirmedFacts::default(),
-            ..decisions.next(&answered.sources)
-        })?;
+    let mut answered: BTreeSet<&SourceSet> = decisions
+        .csv_answers_about(sources)
+        .into_iter()
+        .map(|decision| &decision.sources)
+        .collect();
+    let confirmed = decisions.statement_facts(sources).confirmations;
+    if confirmed.contains(&Confirmation::Direction) {
+        answered.insert(sources);
+    }
+    for sources in answered {
+        let mut decision = decisions.next(sources);
+        decision.csv = ConfirmedFacts::default();
+        decision
+            .statement
+            .confirmations
+            .remove(&Confirmation::Direction);
+        store.record_decision(&decision)?;
     }
     Ok(())
 }
@@ -172,7 +195,10 @@ fn check_statement(
     let assessment =
         assess_group(group, &decision.statement, rules, records).map_err(DecisionProblem::Store)?;
     match assessment.result {
-        ItemResult::NeedsReview(causes) => Err(DecisionProblem::StillBlocked(causes)),
+        ItemResult::NeedsReview(causes) => Err(DecisionProblem::StillBlocked {
+            causes,
+            blockers: assessment.blockers,
+        }),
         ItemResult::New(_) | ItemResult::Unchanged(_) | ItemResult::Corrected(_) => Ok(()),
     }
 }
@@ -186,24 +212,30 @@ fn check_csv(decision: &OwnerDecision, intake: &StatementIntake) -> Result<(), D
         .map(|source| &source.content);
     match content {
         Some(SourceContent::Csv(Ok(statement))) if statement.is_unreadable() => {
-            Err(DecisionProblem::StillBlocked(BTreeSet::from([
-                ReviewCause::CsvRowUnread,
-            ])))
+            Err(DecisionProblem::StillBlocked {
+                causes: BTreeSet::from([ReviewCause::CsvRowUnread]),
+                blockers: unread_rows(statement)
+                    .map(ExportBlocker::Disagreement)
+                    .collect(),
+            })
         }
         Some(SourceContent::Csv(Ok(_))) => Ok(()),
         Some(SourceContent::Csv(Err(StatementProblem::UnknownColumns(_)))) => {
-            Err(DecisionProblem::StillBlocked(BTreeSet::from([
-                ReviewCause::ColumnsUnknown,
-            ])))
+            Err(still_blocked(ReviewCause::ColumnsUnknown))
         }
         Some(SourceContent::Csv(Err(StatementProblem::NeedsConfirmation(missing))))
             if !missing.iter().any(|fact| decision.csv.answers(*fact)) =>
         {
             Ok(())
         }
-        Some(_) => Err(DecisionProblem::StillBlocked(BTreeSet::from([
-            ReviewCause::SourceUnreadable,
-        ]))),
+        Some(_) => Err(still_blocked(ReviewCause::SourceUnreadable)),
         None => Err(DecisionProblem::Outdated),
+    }
+}
+
+fn still_blocked(cause: ReviewCause) -> DecisionProblem {
+    DecisionProblem::StillBlocked {
+        causes: BTreeSet::from([cause]),
+        blockers: Vec::new(),
     }
 }

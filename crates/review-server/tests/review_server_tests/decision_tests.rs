@@ -72,7 +72,7 @@ async fn a_csv_without_a_pdf_is_recorded_after_the_owner_copies_the_values() {
     let mut waiting = Waiting::new(&files).await;
     let page = waiting.open().await;
     assert!(page.has("There is no PDF to check this CSV."));
-    assert!(page.has("This statement is not exported until this is resolved."));
+    assert!(page.has("SyncEngine records nothing from these files until this is resolved."));
 
     let saved = waiting.save(&format!("revision=1&{RIGHT_VALUES}")).await;
 
@@ -203,7 +203,7 @@ async fn a_transaction_that_differs_is_shown_without_a_way_to_approve_it() {
     let page = waiting.open().await;
 
     assert!(page.has("CSV line 2") && page.has("SYNTHETIC CAFE") && page.has("-4.52"));
-    assert!(page.has("PDF page 1") && page.has("-4.25"));
+    assert!(page.has("PDF page 1") && page.has(">4.25<"));
     assert!(!page.has("Check and save"));
     let page = waiting.refuse(&format!("revision=1&{RIGHT_VALUES}")).await;
     assert!(page.has("The CSV has a transaction that the PDF does not show."));
@@ -234,6 +234,7 @@ async fn questions_about_a_csv_are_answered_one_by_one() {
         assert_eq!(waiting.save(&first).await.goes_to(), "/");
         let page = waiting.open().await;
         assert!(page.has("name=\"date_order\"") && !page.has("name=\"csv_currency\""));
+        assert!(page.has("Check and save"));
         let second = format!("revision=2&date_order={date_order}");
         assert_eq!(waiting.save(&second).await.goes_to(), "/");
         assert!(waiting.open().await.has("name=\"closing_balance\""));
@@ -242,6 +243,85 @@ async fn questions_about_a_csv_are_answered_one_by_one() {
 
         assert!(waiting.is_recorded().await, "{date_order}");
     }
+}
+
+#[tokio::test]
+async fn a_row_that_an_answer_makes_unreadable_is_shown() {
+    let csv = "Date,Posting Date,Description,Amount\n\
+        01/03/2020,01/04/2020,SYNTHETIC CAFE,-4.25\n\
+        01/05/2020,01/36/2020,SYNTHETIC SHOP,-615.50\n";
+    let files = csv_alone(csv);
+    let mut waiting = Waiting::new(&files).await;
+    let first = "revision=1&csv_currency=CAD&source_sign=purchases_negative";
+    assert_eq!(waiting.save(first).await.goes_to(), "/");
+
+    let second = "revision=2&date_order=month_first";
+    assert_eq!(waiting.save(second).await.goes_to(), "/");
+
+    let page = waiting.refuse(&format!("revision=3&{RIGHT_VALUES}")).await;
+
+    assert!(page.has("A row of the CSV cannot be read as a transaction."));
+    assert!(page.has("CSV line 3") && page.has("This row cannot be read."));
+}
+
+#[tokio::test]
+async fn equal_balances_ask_the_owner_to_confirm_the_direction() {
+    let csv = "Date,Posting Date,Description,Amount\n\
+        2020-01-03,2020-01-04,SYNTHETIC SHOP,4.25\n\
+        2020-01-05,2020-01-06,SYNTHETIC PAYMENT,-4.25\n";
+    let files = csv_alone(csv);
+    let mut waiting = Waiting::new(&files).await;
+    let sign = "revision=1&csv_currency=CAD&source_sign=purchases_positive";
+    assert_eq!(waiting.save(sign).await.goes_to(), "/");
+    let values = RIGHT_VALUES.replace("699.75", "80.00");
+
+    let page = waiting.refuse(&format!("revision=2&{values}")).await;
+
+    assert!(page.has("The amounts are the right way round"));
+    assert!(page.has("How SyncEngine reads the amounts"));
+    let shop = "<td>SYNTHETIC SHOP</td><td>You owe more</td><td class=\"amount\">-4.25</td>";
+    assert!(page.has(shop));
+    assert!(page.has("name=\"confirm-direction\"") && !page.has("checked"));
+    assert!(!waiting.is_recorded().await);
+
+    let confirmed = format!("revision=2&{values}&confirm-direction=yes");
+    assert_eq!(waiting.save(&confirmed).await.goes_to(), "/");
+    assert!(waiting.is_recorded().await);
+}
+
+#[tokio::test]
+async fn a_repeated_bank_id_and_a_wrong_account_need_the_word_of_the_owner() {
+    let csv = "Transaction ID,Transaction Date,Posting Date,Description,Debit (CAD),Credit (CAD)\n\
+        7,2020-01-03,2020-01-04,SYNTHETIC CAFE,4.25,\n\
+        7,2020-01-15,2020-01-16,SYNTHETIC SHOP,615.50,\n";
+    let files = csv_alone(csv);
+    let mut waiting = Waiting::new(&files).await;
+    let mistyped = RIGHT_VALUES.replace("1234", "1243");
+    let form = format!("revision=1&{mistyped}");
+    let page = waiting.refuse(&form).await;
+    assert!(page.has("The bank gave the same ID to different transactions."));
+    assert!(page.has("Export this statement without the bank's IDs"));
+    assert!(!page.has("confirm-direction"));
+    let form = format!("{form}&confirm-no_bank_ids=yes");
+    assert_eq!(waiting.save(&form).await.goes_to(), "/");
+    assert!(waiting.browser.home_when_done().await.has("•••• 1243"));
+
+    files.write("home", "alone.pdf", statement_pdf(&[STATEMENT]));
+    waiting.browser.post("/workspaces/home/process", "").await;
+    let home = waiting.browser.home_when_done().await;
+    waiting.item = home.links_to("/workspaces/home/items/").remove(0);
+
+    let page = waiting.open().await;
+    assert!(page.has("recorded before under another account number"));
+    assert!(page.has("I will not import the file with the other number"));
+    assert!(page.has("Check and save"));
+    let page = waiting
+        .refuse("revision=1&confirm-another_account=yes")
+        .await;
+    assert!(page.has("name=\"confirm-another_account\" value=\"yes\" checked"));
+    let both = "revision=1&confirm-another_account=yes&confirm-no_bank_ids=yes";
+    assert_eq!(waiting.save(both).await.goes_to(), "/");
+    assert!(waiting.is_recorded().await);
 }
 
 #[tokio::test]

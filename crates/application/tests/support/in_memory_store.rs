@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use syncengine_application::{
     ColumnMatch, ColumnMatchStore, DecisionStore, ItemOutcome, ItemResult, Job, JobId, JobItem,
     JobStore, OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction,
-    PublishedFile, RecordedDetails, RecordedStatement, SourceSet, StatementHistory,
+    PublishedFile, RecordedDetails, RecordedStatement, SourceSet, StatementHistory, StatementKey,
     StatementRevision, StoreProblem, VerifiedStatement,
 };
 use syncengine_domain::{Currency, Fingerprint, MaskedAccount};
@@ -61,6 +61,19 @@ impl StatementHistory for InMemoryStore {
             recorded.revision.key.account == *account && recorded.revision.key.currency == currency
         });
         Ok(statements)
+    }
+
+    fn recorded_from(&self, sources: &SourceSet) -> Result<Vec<StatementKey>, StoreProblem> {
+        let items = self.job.iter().flat_map(|job| &job.items);
+        let keys = items
+            .filter(|item| !item.sources.is_disjoint(sources))
+            .filter_map(|item| match item.outcome.as_ref()? {
+                ItemOutcome::Recorded(key)
+                | ItemOutcome::Unchanged(key)
+                | ItemOutcome::Corrected(key) => Some(key.clone()),
+                ItemOutcome::NeedsReview(_) => None,
+            });
+        Ok(keys.collect())
     }
 
     fn record_export(

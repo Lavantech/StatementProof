@@ -4,7 +4,7 @@ use rmcp::model::{CallToolResponse, CallToolResult};
 use serde_json::json;
 use strum::IntoStaticStr;
 use syncengine_application::StoreProblem;
-use syncengine_local_processor::ProcessingProblem;
+use syncengine_local_processor::{JobFailure, ProcessingProblem};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
@@ -24,9 +24,26 @@ impl From<ProcessingProblem> for ToolProblem {
     fn from(problem: ProcessingProblem) -> Self {
         match problem {
             ProcessingProblem::TooManyFiles => Self::TooManyFiles,
-            ProcessingProblem::Store(StoreProblem::Unavailable) => Self::StateUnavailable,
-            ProcessingProblem::Store(StoreProblem::Damaged) => Self::StateDamaged,
-            ProcessingProblem::Store(StoreProblem::ChangedMeanwhile) => Self::StateChangedMeanwhile,
+            ProcessingProblem::Store(problem) => problem.into(),
+        }
+    }
+}
+
+impl From<JobFailure> for ToolProblem {
+    fn from(failure: JobFailure) -> Self {
+        match failure {
+            JobFailure::Store(problem) => problem.into(),
+            JobFailure::Internal => Self::Internal,
+        }
+    }
+}
+
+impl From<StoreProblem> for ToolProblem {
+    fn from(problem: StoreProblem) -> Self {
+        match problem {
+            StoreProblem::Unavailable => Self::StateUnavailable,
+            StoreProblem::Damaged => Self::StateDamaged,
+            StoreProblem::ChangedMeanwhile => Self::StateChangedMeanwhile,
         }
     }
 }

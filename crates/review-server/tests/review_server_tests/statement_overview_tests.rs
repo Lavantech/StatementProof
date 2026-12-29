@@ -1,7 +1,11 @@
+use std::fs;
+use std::os::unix::fs::symlink;
+
 use axum::http::StatusCode;
 
 use crate::bank_files::BankFiles;
 use crate::browser::Browser;
+use crate::full_disk::{accept_results, refuse_results};
 use crate::synthetic_statement::{csv_of, pdf_of};
 
 #[tokio::test]
@@ -44,6 +48,65 @@ async fn a_running_job_shows_its_progress() {
 }
 
 #[tokio::test]
+async fn a_job_that_stopped_early_says_why_until_it_is_done() {
+    let files = BankFiles::new(&["home"]);
+    files.add_month("home", 0);
+    let mut browser = Browser::signed_in(&files, "").await;
+    refuse_results(&files, "home");
+    browser.post("/workspaces/home/process", "").await;
+
+    let home = browser.home_when_done().await;
+
+    assert!(home.has("The last job stopped early."));
+    assert!(home.has("The disk may be full."));
+    accept_results(&files, "home");
+    browser.post("/workspaces/home/process", "").await;
+    let home = browser.home_when_done().await;
+    assert!(!home.has("stopped early") && home.has("2 transactions"));
+}
+
+#[tokio::test]
+async fn rows_and_files_that_no_statement_holds_are_listed() {
+    let files = BankFiles::new(&["home"]);
+    let february = csv_of(1);
+    let (_, rows_of_february) = february.split_once('\n').unwrap();
+    files.write("home", "two-months.csv", csv_of(0) + rows_of_february);
+    files.write("home", "january.pdf", pdf_of(0));
+    let elsewhere = files.folder("home", "state").join("elsewhere.csv");
+    fs::write(&elsewhere, csv_of(2)).unwrap();
+    symlink(
+        &elsewhere,
+        files.folder("home", "statements").join("link.csv"),
+    )
+    .unwrap();
+    let mut browser = Browser::signed_in(&files, "").await;
+
+    let home = browser.get("/").await;
+
+    assert!(home.has("Left out") && home.has("two-months.csv"));
+    assert!(home.has("No statement covers 2 rows from 2020-02-04 to 2020-02-16."));
+    assert!(home.has("link.csv") && home.has("leads outside the statement folders"));
+    files.write("home", "february.pdf", pdf_of(1));
+    let home = browser.get("/").await;
+    assert!(!home.has("two-months.csv") && home.has("link.csv"));
+}
+
+#[tokio::test]
+async fn one_broken_workspace_does_not_hide_the_others() {
+    let files = BankFiles::new(&["broken", "home"]);
+    files.add_month("home", 0);
+    let mut browser = Browser::signed_in(&files, &files.settings("broken", "")).await;
+    let state = files.folder("broken", "state");
+    fs::write(state.join("syncengine.sqlite"), "not a database").unwrap();
+
+    let home = browser.get("/").await;
+
+    assert_eq!(home.status, StatusCode::OK);
+    assert!(home.has("The database of this workspace cannot be used."));
+    assert!(home.has("1 checked and not recorded yet."));
+}
+
+#[tokio::test]
 async fn an_empty_workspace_says_so() {
     let files = BankFiles::new(&["home"]);
     let mut browser = Browser::signed_in(&files, "").await;
@@ -51,6 +114,7 @@ async fn an_empty_workspace_says_so() {
     let home = browser.get("/").await;
 
     assert!(home.has("Nothing.") && home.has("Nothing yet."));
+    assert!(!home.has("Left out"));
     assert!(!home.has(">Record<"));
     let unknown = browser.post("/workspaces/other/process", "").await;
     assert_eq!(unknown.status, StatusCode::NOT_FOUND);

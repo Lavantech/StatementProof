@@ -1,5 +1,5 @@
 use serde_json::json;
-use syncengine_application::AiProblem::{self, AnswerUnusable, Refused, Unavailable};
+use syncengine_application::AiProblem::{self, AnswerUnusable, Declined, Refused, Unavailable};
 use syncengine_language_models::AnthropicModel;
 
 use crate::fake_server::{FakeServer, Reply};
@@ -35,11 +35,22 @@ fn a_busy_or_broken_service_is_an_outage() {
 }
 
 #[test]
-fn a_rejected_question_is_a_refusal() {
-    for status in [400, 401, 403, 404] {
+fn a_service_that_rejects_the_key_or_the_model_refuses() {
+    for status in [401, 403, 404] {
         assert_eq!(
             problem_with(move || Reply::with_status(status, "{}")),
             Refused,
+            "{status}"
+        );
+    }
+}
+
+#[test]
+fn a_question_the_model_cannot_take_is_declined() {
+    for status in [400, 413, 422] {
+        assert_eq!(
+            problem_with(move || Reply::with_status(status, "{}")),
+            Declined,
             "{status}"
         );
     }

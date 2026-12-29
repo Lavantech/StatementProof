@@ -12,7 +12,7 @@ You can ask your assistant, for example, "process my new statements and export t
    cargo build --release --locked --package syncengine-program
    ```
 
-2. Create three folders that do not contain each other: one for your statements, one for exports and one for SyncEngine's own state. Keep all of them outside any folder your assistant can read.
+2. Create one folder for your statements, one for exports and one for SyncEngine's own state. None of them may contain another. Keep all of them outside any folder your assistant can read.
 3. Write a configuration file, also outside those folders. Use full paths.
 
    ```toml
@@ -103,6 +103,7 @@ Input: `workspace`, and `job_id`. Without a job ID it reports the latest job.
 | `state` | `running`, `interrupted` or `finished` |
 | `finished` | Statements done so far |
 | `recorded`, `unchanged`, `corrected`, `needs_review` | Results of the finished statements |
+| `stopped_by` | Why an interrupted job stopped, as one of the [errors](#errors) below. It is empty after a restart of the program. |
 
 ### `list_review_items`
 
@@ -116,6 +117,8 @@ Input: the same as `get_status`.
 | `items` | One entry per statement, with the fields below |
 | `item` | Position of the statement in the job, from 1 |
 | `causes` | Reason codes, explained under [review causes](../domain/README.md#review-causes) |
+| `rows_left_out` | Number of CSV rows that no statement covers now. The review page lists the files. |
+| `files_not_opened` | Number of files SyncEngine cannot open. The review page names them. |
 
 ### `export_ofx`
 
@@ -149,7 +152,7 @@ A call that cannot be answered returns one field, `error`.
 | `no_job_yet` | Nothing was processed in this workspace yet |
 | `unknown_job` | This workspace has no job with that ID |
 | `too_many_files` | The statement folders hold more than 10,000 files and folders |
-| `state_unavailable` | The database could not be read or written |
+| `state_unavailable` | The database could not be read or written. The disk may be full. |
 | `state_damaged` | The database holds something SyncEngine cannot understand |
 | `state_changed_meanwhile` | Another program changed the database at the same time. Try again. |
 | `internal` | A fault in SyncEngine |

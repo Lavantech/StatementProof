@@ -151,7 +151,7 @@ fn compare(rows: &[Row<'_>], evidence: &StatementEvidence) -> Likeness {
     }
 }
 
-fn is_most(shared: usize, total: usize) -> bool {
+pub(crate) fn is_most(shared: usize, total: usize) -> bool {
     shared > total / 2
 }
 

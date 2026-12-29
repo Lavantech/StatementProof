@@ -1,6 +1,9 @@
-use syncengine_application::FormatDetector;
+use syncengine_application::{ConfirmedFacts, FormatDetector, RowProblem};
 use syncengine_csv_statements::CsvStatementReader;
 use syncengine_domain::SourceFormat::{Csv, Unknown};
+use syncengine_domain::{Currency, SourceSign};
+
+use crate::reading::parse_with;
 
 #[test]
 fn columns_are_found_by_name_in_any_order_and_style() {
@@ -64,4 +67,26 @@ fn a_layout_with_two_columns_for_the_same_fact_is_unknown() {
             "{header}"
         );
     }
+}
+
+#[test]
+fn a_currency_column_must_not_contradict_the_name_of_the_amount() {
+    let read = |amount: &str, currency: &str| {
+        let document = format!(
+            "Post Date,Description,{amount},Currency\n2026-03-03,SYNTHETIC,1.00,{currency}\n"
+        );
+        let confirmed = ConfirmedFacts {
+            source_sign: Some(SourceSign::PurchasesPositive),
+            ..ConfirmedFacts::default()
+        };
+        let row = parse_with(&document, confirmed).rows.remove(0);
+        row.outcome.map(|row| row.source_amount().currency())
+    };
+
+    assert_eq!(read("Amount", "USD"), Ok(Currency::Usd));
+    assert_eq!(read("Amount (CAD)", "CAD"), Ok(Currency::Cad));
+    assert_eq!(
+        read("Amount (CAD)", "USD"),
+        Err(RowProblem::UnsupportedCurrency)
+    );
 }

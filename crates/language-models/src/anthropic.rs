@@ -68,7 +68,7 @@ impl LanguageModel for AnthropicModel {
         let reply: Reply = self.connection.ask("/v1/messages", &headers, &body)?;
         match reply.stop_reason.as_deref() {
             Some(COMPLETE) => {}
-            Some(REFUSED) => return Err(AiProblem::Refused),
+            Some(REFUSED) => return Err(AiProblem::Declined),
             _ => return Err(AiProblem::AnswerUnusable),
         }
         reply

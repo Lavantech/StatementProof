@@ -110,6 +110,11 @@ fn read_proposal(
         RowProblem::InvalidTransactionDate,
     )?;
     let posted = read(&proposal.posting_date, RowProblem::InvalidPostingDate)?;
+    if let (Some(posted), Some(period)) = (posted, period)
+        && !period.contains(posted)
+    {
+        return Err(RowProblem::InvalidPostingDate);
+    }
     let dates = match (transacted, posted) {
         (Some(transacted), Some(posted)) if posted < transacted => {
             return Err(RowProblem::PostedBeforeTransacted);

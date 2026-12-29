@@ -1,7 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use syncengine_domain::{ExtractionPlan, Fingerprint, ReviewReason, SourceFormat};
 
+use crate::statement_matching::is_most;
 use crate::{
     ConfirmedFacts, Document, EvidenceProblem, EvidenceReader, FormatDetector, MatchCertainty,
     ParsedStatement, RefusedFile, StatementEvidence, StatementFile, StatementMatch,
@@ -79,6 +80,7 @@ pub fn take_in_statements(
     let mut duplicates = Vec::new();
     let mut originals: BTreeMap<Fingerprint, StatementFile> = BTreeMap::new();
     let mut sources = Vec::new();
+    let mut unread_amounts = Vec::new();
     for file in files {
         let document = match source.read(&file) {
             Ok(document) => document,
@@ -95,17 +97,20 @@ pub fn take_in_statements(
             continue;
         }
         originals.insert(document.fingerprint, file.clone());
-        sources.push(SourceFile {
+        let source = SourceFile {
             file,
             fingerprint: document.fingerprint,
             content: read_content(&document, readers, confirmed),
-        });
+        };
+        if may_be_an_unread_csv(&source) {
+            unread_amounts.push(readers.csv.amounts_in(&document.bytes));
+        }
+        sources.push(source);
     }
     refused.sort_by(|left, right| left.file.cmp(&right.file));
 
-    let is_a_csv_unread = !refused.is_empty() || sources.iter().any(may_be_an_unread_csv);
     Ok(StatementIntake {
-        groups: group_by_content(&sources, is_a_csv_unread),
+        groups: group_by_content(&sources, &unread_amounts),
         duplicates,
         refused,
         other_files: listing.other_files,
@@ -144,7 +149,10 @@ fn may_be_an_unread_csv(source: &SourceFile) -> bool {
     }
 }
 
-fn group_by_content(sources: &[SourceFile], is_a_csv_unread: bool) -> Vec<StatementGroup> {
+fn group_by_content(
+    sources: &[SourceFile],
+    unread_amounts: &[BTreeSet<u64>],
+) -> Vec<StatementGroup> {
     let (csv_positions, statements): (Vec<usize>, Vec<&ParsedStatement>) = sources
         .iter()
         .enumerate()
@@ -173,8 +181,16 @@ fn group_by_content(sources: &[SourceFile], is_a_csv_unread: bool) -> Vec<Statem
                 .filter_map(|position| sources.get(*position).cloned())
                 .collect();
             sources.sort_by(|left, right| left.file.cmp(&right.file));
+            let is_its_csv_unread = sources
+                .iter()
+                .filter_map(|source| source.content.evidence())
+                .any(|evidence| {
+                    unread_amounts
+                        .iter()
+                        .any(|amounts| may_list_the_same_entries(amounts, evidence))
+                });
             StatementGroup {
-                plan: plan_match(matched, is_a_csv_unread),
+                plan: plan_match(matched, is_its_csv_unread),
                 sources,
             }
         })
@@ -192,6 +208,19 @@ fn group_by_content(sources: &[SourceFile], is_a_csv_unread: bool) -> Vec<Statem
     groups
 }
 
+fn may_list_the_same_entries(amounts: &BTreeSet<u64>, evidence: &StatementEvidence) -> bool {
+    let entries = &evidence.entries;
+    let shared = entries
+        .iter()
+        .filter(|entry| amounts.contains(&entry.printed_cents.unsigned_abs()))
+        .count();
+    if entries.is_empty() {
+        !amounts.is_empty()
+    } else {
+        is_most(shared, entries.len())
+    }
+}
+
 fn plan_unread(content: &SourceContent) -> Option<ExtractionPlan> {
     match content {
         SourceContent::Csv(Ok(_)) | SourceContent::Pdf(Ok(_)) => None,
@@ -202,7 +231,7 @@ fn plan_unread(content: &SourceContent) -> Option<ExtractionPlan> {
     }
 }
 
-fn plan_match(matched: &StatementMatch, is_a_csv_unread: bool) -> ExtractionPlan {
+fn plan_match(matched: &StatementMatch, is_its_csv_unread: bool) -> ExtractionPlan {
     if matched.certainty == MatchCertainty::Unclear {
         return ExtractionPlan::Review(ReviewReason::AmbiguousSources);
     }
@@ -213,7 +242,7 @@ fn plan_match(matched: &StatementMatch, is_a_csv_unread: bool) -> ExtractionPlan
         .chain(matched.pdfs.iter().map(|_| SourceFormat::Pdf))
         .collect();
     match plan_extraction(&formats) {
-        ExtractionPlan::PdfOnly if is_a_csv_unread => {
+        ExtractionPlan::PdfOnly if is_its_csv_unread => {
             ExtractionPlan::Review(ReviewReason::PossibleCsvNotRead)
         }
         plan => plan,

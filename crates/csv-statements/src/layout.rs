@@ -7,7 +7,7 @@ use syncengine_statement_text::{parse_cents, parse_date};
 
 use crate::column_names::ColumnNames;
 use crate::columns::{Columns, known_fields};
-use crate::lines::{DELIMITERS, numbered_lines, only_record, read_row};
+use crate::lines::{DELIMITERS, numbered_lines, only_record};
 
 const LINES_SEARCHED_FOR_A_HEADER: usize = 50;
 const FEWEST_COLUMNS: usize = 3;
@@ -116,27 +116,57 @@ fn find_known_header(document: &[u8]) -> Option<Layout> {
 }
 
 fn find_unknown_header(document: &[u8]) -> Option<UnknownHeader> {
-    let lines = || {
-        numbered_lines(document)
+    DELIMITERS.into_iter().find_map(|delimiter| {
+        let records: Vec<(u64, StringRecord)> = numbered_lines(document)
             .take(LINES_SEARCHED_FOR_A_HEADER.saturating_add(1))
-            .filter(|(_, text)| !text.trim_ascii().is_empty())
-    };
-    lines()
-        .zip(lines().skip(1))
-        .find_map(|((line, header), (_, row))| {
-            DELIMITERS.into_iter().find_map(|delimiter| {
-                let names = only_record(header, delimiter).filter(holds_names)?;
-                let first_row = read_row(row, delimiter, names.len())
-                    .ok()
-                    .filter(is_a_transaction)?;
-                Some(UnknownHeader {
-                    line,
-                    delimiter,
-                    names: names.iter().map(|name| name.trim().to_owned()).collect(),
-                    first_row,
-                })
+            .filter_map(|(line, text)| Some((line, only_record(text, delimiter)?)))
+            .collect();
+        let mut transactions = records
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, record))| is_a_transaction(record));
+        transactions.find_map(|(position, (_, first_row))| {
+            let (line, names) = only_header_of(first_row, records.get(..position)?)?;
+            Some(UnknownHeader {
+                line: *line,
+                delimiter,
+                names: names.iter().map(|name| name.trim().to_owned()).collect(),
+                first_row: first_row.clone(),
             })
         })
+    })
+}
+
+fn only_header_of<'a>(
+    first_row: &StringRecord,
+    above: &'a [(u64, StringRecord)],
+) -> Option<&'a (u64, StringRecord)> {
+    let has_the_same_columns = |record: &StringRecord| {
+        record.len() <= first_row.len() && first_row.iter().skip(record.len()).all(str::is_empty)
+    };
+    let of_the_table: Vec<&(u64, StringRecord)> = above
+        .iter()
+        .filter(|(_, record)| has_the_same_columns(record))
+        .collect();
+    if of_the_table
+        .iter()
+        .any(|(_, record)| is_a_transaction(record))
+    {
+        return None;
+    }
+    let headers: Vec<&(u64, StringRecord)> = of_the_table
+        .into_iter()
+        .filter(|(_, record)| holds_names(record))
+        .collect();
+    let complete: Vec<&(u64, StringRecord)> = headers
+        .iter()
+        .filter(|(_, record)| record.iter().all(|name| !name.trim().is_empty()))
+        .copied()
+        .collect();
+    match (complete.as_slice(), headers.as_slice()) {
+        ([only], _) | ([], [only]) => Some(only),
+        _ => None,
+    }
 }
 
 fn named_layout(document: &[u8], names: &[String]) -> Option<Layout> {

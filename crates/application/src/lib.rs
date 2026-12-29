@@ -3,11 +3,13 @@ mod ai_reading;
 mod assessment;
 mod categories;
 mod column_matching;
+mod confirmation;
 mod confirmed_statement;
 mod entry_matching;
 mod file_intake;
 mod format_detector;
 mod job;
+mod left_out;
 mod owner_decision;
 mod printed_text;
 mod reconciliation;
@@ -36,6 +38,7 @@ pub use column_matching::{
     ColumnMatch, ColumnMatchStore, ColumnMatcher, NeededColumn, PrintedColumn, StatementField,
     UnknownColumns,
 };
+pub use confirmation::Confirmation;
 pub use confirmed_statement::ConfirmedStatement;
 pub use file_intake::{
     DuplicateFile, SourceContent, SourceFile, StatementGroup, StatementIntake, StatementReaders,
@@ -43,6 +46,7 @@ pub use file_intake::{
 };
 pub use format_detector::FormatDetector;
 pub use job::{ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, SourceSet};
+pub use left_out::{LeftOut, RowsLeftOut, left_out};
 pub use owner_decision::{
     DecisionProblem, DecisionStore, OwnerDecision, OwnerDecisions, decide, take_back_csv_answers,
 };
@@ -71,7 +75,7 @@ pub use statement_parser::{
     ParsedStatement, RowProblem, StatementParser, StatementProblem,
 };
 pub use statement_processing::{JobProblem, JobProgress, run_job, start_job};
-pub use statement_review::{ReviewItem, review_statements};
+pub use statement_review::{ReviewItem, StatementReview, review_statements};
 pub use statement_source::{
     Document, FileListing, FileProblem, RefusedFile, StatementFile, StatementSource, TooManyFiles,
 };

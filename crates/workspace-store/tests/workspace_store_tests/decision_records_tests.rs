@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use strum::IntoEnumIterator;
 use syncengine_application::{
-    ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionStore, MatchedColumn,
-    OwnerDecision, OwnerDecisions, SourceSet, StatementField, StoreProblem,
+    Confirmation, ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, DecisionStore,
+    MatchedColumn, OwnerDecision, OwnerDecisions, SourceSet, StatementField, StoreProblem,
 };
 use syncengine_domain::{
     AmountOwed, Currency, Fingerprint, MaskedAccount, SourceSign, StatementPeriod,
@@ -41,6 +41,7 @@ fn everything_answered() -> OwnerDecision {
             closing_balance: Some(AmountOwed::from_cents(i64::MAX)),
             balance_date: Some(day(3, 27)),
             currency: Some(Currency::Aud),
+            confirmations: Confirmation::ALL.into(),
         },
     }
 }
@@ -214,4 +215,26 @@ fn decisions_are_not_written_without_storage() {
 
     assert_eq!(store.decisions().unwrap(), collected(&[decision]));
     assert!(!state.file().exists());
+}
+
+#[test]
+fn decisions_come_back_in_the_order_they_were_made() {
+    let state = State::new();
+    let with = |file, field| OwnerDecision {
+        csv: ConfirmedFacts {
+            columns: Some(matched(&[("Datum", Some(field))])),
+            ..ConfirmedFacts::default()
+        },
+        ..nothing_answered(sources(file))
+    };
+    let earlier = with(9, StatementField::PostingDate);
+    let later = with(1, StatementField::TransactionDate);
+    let mut store = state.open();
+    store.record_decision(&earlier).unwrap();
+    store.record_decision(&later).unwrap();
+
+    let decisions = store.decisions().unwrap();
+
+    assert_eq!(decisions, collected(&[earlier.clone(), later.clone()]));
+    assert_ne!(decisions, collected(&[later, earlier]));
 }

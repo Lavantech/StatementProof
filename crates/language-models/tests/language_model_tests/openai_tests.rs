@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use syncengine_application::AiProblem::{self, AnswerUnusable, Refused};
+use syncengine_application::AiProblem::{self, AnswerUnusable, Declined};
 use syncengine_language_models::OpenAiModel;
 
 use crate::fake_server::{FakeServer, Reply};
@@ -56,7 +56,7 @@ fn a_question_asks_the_provider_not_to_keep_it() {
 fn a_refusal_is_not_an_answer() {
     let (answer, _) = answer(&completed(json!({ "type": "refusal", "refusal": "No." })));
 
-    assert_eq!(answer, Err(Refused));
+    assert_eq!(answer, Err(Declined));
 }
 
 #[test]

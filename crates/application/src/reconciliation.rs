@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use syncengine_domain::AmountOwed;
 
-use crate::entry_matching::{Row, match_entries, readable_rows};
+use crate::entry_matching::{Matching, Row, match_entries, readable_rows};
 use crate::statement_coverage::Coverage;
-use crate::{Evidence, ParsedStatement, StatementEntry, StatementEvidence};
+use crate::{Evidence, ParsedStatement, PrintedDates, StatementEntry, StatementEvidence};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatementFact {
@@ -26,17 +26,20 @@ pub enum Finding {
     CurrencyDiffers { line: u64 },
     BalanceDateOutsidePeriod,
     BalanceChangeDiffers,
+    NoRowInPeriod,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reconciliation {
     pub findings: Vec<Finding>,
     pub rows_not_covered: Vec<u64>,
+    pub unproven_posting_dates: BTreeSet<u64>,
 }
 
 struct Comparison<'a> {
     covered: Vec<Row<'a>>,
     not_covered: BTreeSet<u64>,
+    unproven_posting_dates: BTreeSet<u64>,
     findings: Vec<Finding>,
 }
 
@@ -59,14 +62,59 @@ pub fn reconcile_proposals(
     evidence: &StatementEvidence,
 ) -> Reconciliation {
     let covered = readable_rows(proposed);
-    let left_out = match_entries(&covered, &evidence.entries).entries;
-    let findings = entries_not_in_rows(&left_out).collect();
+    let matching = match_entries(&covered, &evidence.entries);
+    let invented = rows_that_cancel_out(&matching.unmatched_rows);
     let comparison = Comparison {
-        covered,
         not_covered: BTreeSet::new(),
-        findings,
+        unproven_posting_dates: posting_dates_only_ai_claims(&matching),
+        findings: rows_not_on_statement(&invented)
+            .chain(entries_not_in_rows(&matching.unmatched_entries))
+            .collect(),
+        covered,
     };
     conclude(proposed, evidence, comparison)
+}
+
+fn rows_that_cancel_out<'a>(rows: &[Row<'a>]) -> Vec<Row<'a>> {
+    let cents = |row: &Row<'_>| i128::from(row.transaction.customer_amount().cents());
+    let is_nothing_in_total = rows.iter().map(cents).sum::<i128>() == 0;
+    let cancels = |one: &Row<'_>, other: &Row<'_>| cents(one).checked_neg() == Some(cents(other));
+    rows.iter()
+        .filter(|row| cents(row) != 0)
+        .filter(|row| is_nothing_in_total || rows.iter().any(|other| cancels(other, row)))
+        .copied()
+        .collect()
+}
+
+fn posting_dates_only_ai_claims(matching: &Matching<'_>) -> BTreeSet<u64> {
+    let is_the_only_date = |row: &Row<'_>| row.transaction.transaction_date().is_none();
+    let on_an_entry = matching
+        .pairs
+        .iter()
+        .filter(|(row, entry)| {
+            !row.posting_date_is_printed_by(entry)
+                && (is_the_only_date(row) || matches!(entry.dates, PrintedDates::One(_)))
+        })
+        .map(|(row, _)| row.line);
+    let elsewhere = matching
+        .unmatched_rows
+        .iter()
+        .filter(|row| is_the_only_date(row))
+        .map(|row| row.line);
+    on_an_entry.chain(elsewhere).collect()
+}
+
+fn transaction_dates_named_posting_dates(matching: &Matching<'_>) -> BTreeSet<u64> {
+    matching
+        .pairs
+        .iter()
+        .filter(|(row, entry)| {
+            row.transaction.posting_date().is_some()
+                && matches!(entry.dates, PrintedDates::Two(..))
+                && !row.posting_date_is_printed_by(entry)
+        })
+        .map(|(row, _)| row.line)
+        .collect()
 }
 
 fn compare_entries<'a>(
@@ -74,11 +122,11 @@ fn compare_entries<'a>(
     evidence: &'a StatementEvidence,
 ) -> Comparison<'a> {
     let coverage = Coverage::of(&readable_rows(statement), evidence);
-    let unmatched = match_entries(&coverage.may_be_inside(), &evidence.entries);
+    let matching = match_entries(&coverage.may_be_inside(), &evidence.entries);
     let near_the_edge = lines(&coverage.near_the_edge);
-    let (posted_elsewhere, missing): (Vec<Row<'_>>, Vec<Row<'_>>) = unmatched
-        .rows
-        .into_iter()
+    let (posted_elsewhere, missing): (Vec<Row<'_>>, Vec<Row<'_>>) = matching
+        .unmatched_rows
+        .iter()
         .partition(|row| near_the_edge.contains(&row.line));
     let mut not_covered = lines(&coverage.outside);
     not_covered.extend(lines(&posted_elsewhere));
@@ -87,15 +135,19 @@ fn compare_entries<'a>(
         .into_iter()
         .filter(|row| !not_covered.contains(&row.line))
         .collect();
-    let missing = missing
-        .iter()
-        .map(|row| Finding::RowNotOnStatement { line: row.line });
-    let extra = entries_not_in_rows(&unmatched.entries);
     Comparison {
         covered,
         not_covered,
-        findings: missing.chain(extra).collect(),
+        unproven_posting_dates: transaction_dates_named_posting_dates(&matching),
+        findings: rows_not_on_statement(&missing)
+            .chain(entries_not_in_rows(&matching.unmatched_entries))
+            .collect(),
     }
+}
+
+fn rows_not_on_statement(rows: &[Row<'_>]) -> impl Iterator<Item = Finding> {
+    rows.iter()
+        .map(|row| Finding::RowNotOnStatement { line: row.line })
 }
 
 fn entries_not_in_rows(entries: &[&StatementEntry]) -> impl Iterator<Item = Finding> {
@@ -119,10 +171,16 @@ fn select_by_period<'a>(
         });
     let mut not_covered = lines(&coverage.outside);
     not_covered.extend(lines(&too_early));
+    let covered = [coverage.inside, near_the_end].concat();
+    let is_another_period = covered.is_empty() && !not_covered.is_empty();
     Comparison {
-        covered: [coverage.inside, near_the_end].concat(),
+        covered,
         not_covered,
-        findings: Vec::new(),
+        unproven_posting_dates: BTreeSet::new(),
+        findings: is_another_period
+            .then_some(Finding::NoRowInPeriod)
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -138,6 +196,7 @@ fn conclude(
     let Comparison {
         covered,
         not_covered,
+        unproven_posting_dates,
         findings: differences,
     } = comparison;
     let mut findings = unusable_facts(evidence);
@@ -149,10 +208,11 @@ fn conclude(
     Reconciliation {
         findings,
         rows_not_covered: not_covered.into_iter().collect(),
+        unproven_posting_dates,
     }
 }
 
-fn unread_rows(statement: &ParsedStatement) -> impl Iterator<Item = Finding> {
+pub(crate) fn unread_rows(statement: &ParsedStatement) -> impl Iterator<Item = Finding> {
     statement
         .rows
         .iter()

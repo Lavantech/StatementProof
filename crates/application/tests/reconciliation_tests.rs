@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use syncengine_application::Finding::{
     BalanceChangeDiffers, BalanceDateOutsidePeriod, Conflicting, CurrencyDiffers, EntryNotInRows,
     NotFound, RowNotOnStatement, UnreadRow,
@@ -278,6 +280,23 @@ fn a_csv_with_one_date_matches_the_same_date_in_the_pdf() {
     ];
 
     assert_eq!(findings(&statement(rows), &evidence()), []);
+}
+
+#[test]
+fn a_transaction_date_in_the_posting_date_column_is_not_proven() {
+    let posted_on = |day| vec![row(2, EntryDates::Posted(day), -8_420)];
+    let evidence = StatementEvidence {
+        closing_balance: found(AmountOwed::from_cents(18_420)),
+        entries: vec![entry(10, PrintedDates::Two(date(3, 5), date(3, 6)), 8_420)],
+        ..evidence()
+    };
+
+    let wrong = reconcile(&statement(posted_on(date(3, 5))), &evidence);
+    let right = reconcile(&statement(posted_on(date(3, 6))), &evidence);
+
+    assert_eq!((wrong.findings, right.findings), (vec![], vec![]));
+    assert_eq!(wrong.unproven_posting_dates, BTreeSet::from([2]));
+    assert_eq!(right.unproven_posting_dates, BTreeSet::new());
 }
 
 #[test]

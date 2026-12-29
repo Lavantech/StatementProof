@@ -71,7 +71,7 @@ Only the text of pages that show an amount is sent, never the PDF itself. With `
 
 | On the page | Sent |
 | --- | --- |
-| Dates and anything in the form of a date, a year next to the name of a month, and a number of one or two digits that stands alone | As printed |
+| Dates and anything in the form of a date, a month or a year beside the rest of its date, and a number of one or two digits that has no other number beside it | As printed |
 | Words that every statement uses, such as `Payment`, `Interest` or `Previous balance`, and currency codes | As printed |
 | An amount, such as `$84.75` | A code such as `A12`, with a minus sign when it is negative |
 | Everything else, such as names, addresses, merchants and account numbers | A code such as `W13` |
@@ -86,14 +86,15 @@ OpenAI is told not to store the request. Every provider can still keep what it r
 
 ## What happens to an answer about a PDF
 
-1. Every date, description and amount must be printed on the lines the model names. An amount on the page counts once. Otherwise the page is asked about once more, and then the statement waits.
+1. Every date, description and amount must be printed on the lines the model names, and a line counts for one transaction only. Otherwise the page is asked about once more, and then the statement waits.
 2. SyncEngine reads the printed dates and amounts itself. The model never supplies a number.
 3. The opening balance and the transactions must add up to the closing balance. The balances, the period and the account come from the PDF without AI, or from you.
-4. A transaction that SyncEngine finds on the PDF and the model left out blocks the statement.
+4. A transaction that SyncEngine finds on the PDF and the model left out blocks the statement. So do transactions that cancel each other out and that SyncEngine cannot find.
+5. A posting date counts only when the PDF proves it. Otherwise the date is a transaction date, and the setting `missing_posting_dates` decides.
 
 A statement that passes is recorded like any other. If it does not, it waits on the [review page](../review/README.md), which shows what is missing.
 
-These checks cannot find everything. Two errors that cancel each other out leave the total right, such as a purchase and a refund of the same amount with their directions swapped. A description from a neighbouring line can also pass when both lines belong to one transaction. Look at a statement that AI read before you rely on it.
+These checks cannot find everything. Two errors that cancel each other out leave the total right, such as a purchase and a refund of the same amount with their directions swapped. A description from the line above or below a transaction can also pass. Look at a statement that AI read before you rely on it.
 
 ## When something goes wrong
 
@@ -102,7 +103,8 @@ Pages the model already read are kept in the state folder, so an interruption co
 | The page says | What you can do |
 | --- | --- |
 | The model could not be reached or was too busy | Start the model, or wait. Then process the statements again. |
-| The model refused | Check the model name, the address and the key. |
+| The model refused to read this file | Check the model name, the address and the key. |
+| The model declined to read a page | Choose a model that takes longer texts, or add the CSV. The other files are still read. |
 | The answer does not fit the file | Process the statements again, or choose another model. For a CSV, you can also match the columns yourself. |
 | The transactions do not add up, or one was left out | Choose another model, then use **Read again with AI** on the page of the statement. |
 

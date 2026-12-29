@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use csv::StringRecord;
 use syncengine_application::{
     ConfirmedFacts, DateOrder, FormatDetector, MissingFact, ParsedRow, ParsedStatement, RowProblem,
@@ -8,7 +10,7 @@ use syncengine_statement_text::{establish_date_order, parse_cents, parse_date};
 
 use crate::columns::{AmountColumns, Columns, CurrencySource, DateColumns};
 use crate::layout::{Layout, find_layout, is_recognized};
-use crate::lines::{filled_lines, read_row};
+use crate::lines::{DELIMITERS, filled_lines, only_record, read_row};
 use crate::source_sign::{establish_source_sign, sign_contradicts_type};
 
 const MAX_LINES: usize = 200_000;
@@ -76,6 +78,23 @@ impl StatementParser for CsvStatementReader {
             unused_columns,
         })
     }
+
+    fn amounts_in(&self, document: &[u8]) -> BTreeSet<u64> {
+        filled_lines(document)
+            .take(MAX_LINES)
+            .flat_map(|(_, line)| amounts_of(line))
+            .collect()
+    }
+}
+
+fn amounts_of(line: &[u8]) -> impl Iterator<Item = u64> {
+    DELIMITERS
+        .into_iter()
+        .filter_map(|delimiter| only_record(line, delimiter))
+        .flat_map(|record| {
+            let cents = record.iter().filter_map(|cell| parse_cents(cell.trim()));
+            cents.map(i64::unsigned_abs).collect::<Vec<u64>>()
+        })
 }
 
 fn cell(row: &StringRecord, column: usize) -> &str {
@@ -109,7 +128,7 @@ fn establish_facts(
     let currency = match columns.currency {
         CurrencySource::Header(currency) => Some(currency),
         CurrencySource::NotStated => confirmed.currency,
-        CurrencySource::Column(_) | CurrencySource::AmountColumn => None,
+        CurrencySource::Column { .. } | CurrencySource::AmountColumn => None,
     };
     let currency_is_known = currency.is_some()
         || rows.is_empty()
@@ -155,7 +174,9 @@ fn parse_row(
         return Err(RowProblem::SignContradictsType);
     }
     let currency = match columns.currency {
-        CurrencySource::Column(column) => Currency::from_code(cell(row, column)).ok(),
+        CurrencySource::Column { column, in_header } => Currency::from_code(cell(row, column))
+            .ok()
+            .filter(|currency| in_header.is_none_or(|stated| stated == *currency)),
         CurrencySource::AmountColumn => amount.currency,
         CurrencySource::Header(_) | CurrencySource::NotStated => facts.currency,
     }
@@ -192,10 +213,11 @@ fn parse_dates(
             if cell(row, transaction_column).is_empty() {
                 return Ok(EntryDates::Posted(posted));
             }
-            Ok(EntryDates::Both {
-                transacted: transacted(transaction_column)?,
-                posted,
-            })
+            let transacted = transacted(transaction_column)?;
+            if posted < transacted {
+                return Err(RowProblem::PostedBeforeTransacted);
+            }
+            Ok(EntryDates::Both { transacted, posted })
         }
     }
 }

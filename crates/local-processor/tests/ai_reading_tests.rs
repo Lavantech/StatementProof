@@ -184,7 +184,7 @@ fn a_workspace_without_ai_never_reaches_the_model_of_another() {
 }
 
 fn only_item(workspace: &LocalWorkspace) -> ReviewItem {
-    let mut items = workspace.review().unwrap();
+    let mut items = workspace.review().unwrap().items;
     assert_eq!(items.len(), 1);
     items.remove(0)
 }

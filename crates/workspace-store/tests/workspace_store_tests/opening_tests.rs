@@ -49,7 +49,7 @@ fn opening_again_keeps_the_version_and_the_data() {
 
     assert_eq!(state.open().statements().unwrap().len(), 1);
 
-    assert_eq!(before, 4);
+    assert_eq!(before, 5);
     assert_eq!(version(), before);
 }
 

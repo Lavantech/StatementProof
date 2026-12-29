@@ -80,5 +80,12 @@ These decisions describe the approved design. Implementation status is tracked s
 | 074 | Check dependencies with cargo-deny and the history with gitleaks in CI | Extends 019. Both are maintained tools with a clear answer. A new dependency needs a license from a short list. A known flaw in any of them fails the check, and so does a withdrawn version. |
 | 075 | Release source code first, no ready-made program or image | Refines 018 and 073. A build for others has to carry the license texts of more than 250 libraries and needs a signature. Users build the image from a tag. |
 | 076 | Count retention from the first export, and forget at the start of each job | Refines 049. A home server runs for months without opening its database again, and a repeated export should not keep data longer. |
+| 077 | A file that cannot be read holds back only the PDF whose amounts it holds | Refines 039. The bytes of a damaged CSV still show most of its amounts. When they are more than half of the amounts on a PDF, that PDF waits. Every other statement goes on. |
+| 078 | The owner confirms what the files cannot prove, one box for each question | Refines 056. Equal balances cannot show whether purchases are positive. The bank can repeat an ID, or the owner can mistype an account number. Each case blocks the statement until the owner ticks its own box. |
+| 079 | A posting date counts only when the PDF prints it as one | Refines 041. Two date columns are easy to swap, and the balances still agree. Of two printed dates, the later one is the posting date. |
+| 080 | List every file and row that no statement holds | A file that cannot be opened, or a CSV row outside every period, was easy to miss. The review page names them, and the assistant gets the two counts. |
+| 081 | A model may decline one page without stopping the others | Refines 062. A page can be too long or a model can refuse it. That says nothing about the next file, unlike a wrong key. |
+| 082 | Count fonts, notes and form fields before reading a PDF | The PDF library reads them in one step that cannot be stopped. A file of 1 MB took more than 3 minutes, and another one used 6 GB of memory. |
+| 083 | Test the whole pipeline with made-up statements | proptest adds 3 packages, for tests only. It makes up statements, adds one mistake and checks that nothing is exported. A fixed seed gives the same statements on every run. |
 
 The repository remains private pending license selection and contributor terms. The first release targets credit card statements from any bank.

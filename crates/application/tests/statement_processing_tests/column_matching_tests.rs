@@ -7,10 +7,11 @@ use syncengine_application::StatementField::{
     self, Amount, Currency, Debit, Description, PostingDate, TransactionId,
 };
 use syncengine_application::{
-    AssessmentRules, ConfirmedColumns, ConfirmedFacts, DecisionProblem, ItemOutcome, ItemResult,
-    MatchedColumn, NeededColumn, OwnerDecision, OwnerDecisions, PrintedColumn, ReviewCause,
-    ReviewItem, RowProblem, SourceContent, SourceSet, StatementGroup, StatementProblem,
-    UnknownColumns, decide, review_statements, run_job, start_job, take_back_csv_answers,
+    AssessmentRules, ConfirmedColumns, ConfirmedFacts, DecisionProblem, ExportBlocker, Finding,
+    ItemOutcome, ItemResult, MatchedColumn, NeededColumn, OwnerDecision, OwnerDecisions,
+    PrintedColumn, ReviewCause, ReviewItem, RowProblem, SourceContent, SourceSet, StatementGroup,
+    StatementProblem, UnknownColumns, decide, review_statements, run_job, start_job,
+    take_back_csv_answers,
 };
 use syncengine_domain::{ExtractionPlan, Fingerprint, ReviewReason};
 
@@ -82,6 +83,7 @@ fn waits_for(more: &[ReviewCause]) -> BTreeSet<ReviewCause> {
 fn show(store: &InMemoryStore, rules: &AssessmentRules<'_>, group: StatementGroup) -> ReviewItem {
     review_statements(intake(vec![group]), rules, store)
         .unwrap()
+        .items
         .remove(0)
 }
 
@@ -276,14 +278,62 @@ fn a_confirmed_match_is_suggested_for_the_same_names_without_asking_ai() {
 }
 
 #[test]
+fn a_column_the_owner_did_not_need_stays_unused_in_the_next_file() {
+    let store = InMemoryStore {
+        decisions: vec![matched_by_the_owner(9, NAMES)],
+        ..InMemoryStore::default()
+    };
+
+    let item = show(
+        &store,
+        &WITHOUT_AI,
+        knowing(1, [None, None, None, Some(TransactionId)]),
+    );
+
+    assert_eq!(item.assessment.suggested_columns, right().unwrap());
+}
+
+#[test]
+fn the_latest_confirmed_match_is_suggested() {
+    let mut other = matched_by_the_owner(1, NAMES);
+    if let Some(ConfirmedColumns::Matched(columns)) = &mut other.csv.columns {
+        columns[3].field = Some(TransactionId);
+    }
+    let first = matched_by_the_owner(9, NAMES);
+    let with_id = vec![
+        Some(PostingDate),
+        Some(Description),
+        Some(Amount),
+        Some(TransactionId),
+    ];
+
+    for (decisions, latest) in [
+        (vec![first.clone(), other.clone()], with_id),
+        (vec![other, first], right().unwrap()),
+    ] {
+        let store = InMemoryStore {
+            decisions,
+            ..InMemoryStore::default()
+        };
+        let item = show(&store, &WITHOUT_AI, unknown_csv(2));
+        assert_eq!(item.assessment.suggested_columns, latest);
+    }
+}
+
+#[test]
 fn a_match_is_kept_when_the_file_can_be_read_with_it() {
     let decision = matched_by_the_owner(1, NAMES);
     assert_eq!(deciding(&decision, csv_alone(1)), Ok(()));
 
-    let blocked = |cause| Err(DecisionProblem::StillBlocked(BTreeSet::from([cause])));
+    let blocked = |cause, blockers| {
+        Err(DecisionProblem::StillBlocked {
+            causes: BTreeSet::from([cause]),
+            blockers,
+        })
+    };
     assert_eq!(
         deciding(&decision, unknown_csv(1)),
-        blocked(ReviewCause::ColumnsUnknown)
+        blocked(ReviewCause::ColumnsUnknown, Vec::new())
     );
     let mut unreadable = csv_alone(1);
     if let SourceContent::Csv(Ok(statement)) = &mut unreadable.sources[0].content {
@@ -291,7 +341,10 @@ fn a_match_is_kept_when_the_file_can_be_read_with_it() {
     }
     assert_eq!(
         deciding(&decision, unreadable),
-        blocked(ReviewCause::CsvRowUnread)
+        blocked(
+            ReviewCause::CsvRowUnread,
+            vec![ExportBlocker::Disagreement(Finding::UnreadRow { line: 2 })]
+        )
     );
 }
 
