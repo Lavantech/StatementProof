@@ -5,7 +5,10 @@ use syncengine_domain::{
 };
 
 use crate::entry_matching::{Row, readable_rows};
-use crate::{Finding, ParsedStatement, StatementEvidence, reconcile};
+use crate::{
+    ConfirmedStatement, Finding, ParsedStatement, Reconciliation, StatementEvidence, reconcile,
+    reconcile_without_pdf,
+};
 
 const LONGEST_DESCRIPTION: usize = 255;
 
@@ -63,6 +66,25 @@ impl VerifiedStatement {
         missing_posting_dates: MissingPostingDates,
     ) -> Result<Self, Vec<ExportBlocker>> {
         let reconciliation = reconcile(statement, evidence);
+        Self::conclude(statement, evidence, missing_posting_dates, reconciliation)
+    }
+
+    pub fn verify_without_pdf(
+        statement: &ParsedStatement,
+        confirmed: &ConfirmedStatement,
+        missing_posting_dates: MissingPostingDates,
+    ) -> Result<Self, Vec<ExportBlocker>> {
+        let confirmed = confirmed.as_evidence();
+        let reconciliation = reconcile_without_pdf(statement, &confirmed);
+        Self::conclude(statement, &confirmed, missing_posting_dates, reconciliation)
+    }
+
+    fn conclude(
+        statement: &ParsedStatement,
+        evidence: &StatementEvidence,
+        missing_posting_dates: MissingPostingDates,
+        reconciliation: Reconciliation,
+    ) -> Result<Self, Vec<ExportBlocker>> {
         let rows: Vec<Row<'_>> = readable_rows(statement)
             .into_iter()
             .filter(|row| {

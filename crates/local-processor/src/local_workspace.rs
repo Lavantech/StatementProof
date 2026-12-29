@@ -1,25 +1,29 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use syncengine_application::{
-    ExportScope, ExportTools, Job, JobId, JobProblem, JobStore, MissingPostingDates,
-    RecordedStatement, StatementExport, StatementHistory, StatementIntake, StatementReaders,
-    StoreProblem, TooManyFiles, export_statements, run_job, start_job, take_in_statements,
+    CategoryStore, ConfirmedFacts, DecisionProblem, DecisionStore, ExportScope, ExportTools, Job,
+    JobId, JobProblem, JobStore, OwnerDecision, RecordedStatement, ReviewItem, StatementExport,
+    StatementHistory, StatementIntake, StatementReaders, StatementRevision, StoreProblem,
+    TooManyFiles, decide, export_statements, review_statements, run_job, start_job,
+    take_in_statements,
 };
 use syncengine_csv_statements::CsvStatementReader;
+use syncengine_domain::{Category, Fingerprint};
 use syncengine_ofx_export::{OfxReader, OfxWriter};
 use syncengine_pdf_statements::PdfStatementReader;
 use syncengine_statement_files::Workspace;
 
+use crate::WorkspacePolicy;
 use crate::shared_store::SharedStore;
 
 #[derive(Debug)]
 pub struct LocalWorkspace {
     folders: Workspace,
     store: SharedStore,
-    missing_posting_dates: MissingPostingDates,
+    policy: WorkspacePolicy,
     background: Mutex<Option<BackgroundJob>>,
 }
 
@@ -57,27 +61,65 @@ struct BackgroundJob {
 }
 
 impl LocalWorkspace {
-    pub(crate) fn new(
-        folders: Workspace,
-        store: SharedStore,
-        missing_posting_dates: MissingPostingDates,
-    ) -> Self {
+    pub(crate) fn new(folders: Workspace, store: SharedStore, policy: WorkspacePolicy) -> Self {
         Self {
             folders,
             store,
-            missing_posting_dates,
+            policy,
             background: Mutex::default(),
         }
     }
 
     pub fn take_in(&self) -> Result<StatementIntake, ProcessingProblem> {
-        let readers = StatementReaders {
-            detectors: &[&CsvStatementReader, &PdfStatementReader],
-            csv: &CsvStatementReader,
-            pdf: &PdfStatementReader,
-        };
-        take_in_statements(self.folders.statements(), &readers, &BTreeMap::new())
+        let decisions = self.store.decisions().map_err(ProcessingProblem::Store)?;
+        self.read_files(&decisions.csv_facts())
             .map_err(|TooManyFiles| ProcessingProblem::TooManyFiles)
+    }
+
+    pub fn review(&self) -> Result<Vec<ReviewItem>, ProcessingProblem> {
+        review_statements(
+            self.take_in()?,
+            self.policy.missing_posting_dates,
+            &self.store,
+        )
+        .map_err(ProcessingProblem::Store)
+    }
+
+    pub fn decide(&self, decision: &OwnerDecision) -> Result<(), DecisionProblem> {
+        decide(
+            decision,
+            |csv_facts| self.read_files(csv_facts),
+            self.policy.missing_posting_dates,
+            &mut self.store.clone(),
+        )
+    }
+
+    #[must_use]
+    pub fn category_names(&self) -> &BTreeSet<Category> {
+        &self.policy.categories
+    }
+
+    pub fn categories(
+        &self,
+        statement: &StatementRevision,
+    ) -> Result<BTreeMap<usize, Category>, ProcessingProblem> {
+        let mut categories = self
+            .store
+            .categories(statement)
+            .map_err(ProcessingProblem::Store)?;
+        categories.retain(|_, category| self.policy.categories.contains(category));
+        Ok(categories)
+    }
+
+    pub fn set_categories(
+        &self,
+        statement: &StatementRevision,
+        categories: &BTreeMap<usize, Option<Category>>,
+    ) -> Result<(), ProcessingProblem> {
+        self.store
+            .clone()
+            .set_categories(statement, categories)
+            .map_err(ProcessingProblem::Store)
     }
 
     pub fn statements(&self) -> Result<Vec<RecordedStatement>, ProcessingProblem> {
@@ -129,6 +171,18 @@ impl LocalWorkspace {
         export_statements(scope, &mut self.store.clone(), &tools).map_err(ProcessingProblem::Store)
     }
 
+    fn read_files(
+        &self,
+        csv_facts: &BTreeMap<Fingerprint, ConfirmedFacts>,
+    ) -> Result<StatementIntake, TooManyFiles> {
+        let readers = StatementReaders {
+            detectors: &[&CsvStatementReader, &PdfStatementReader],
+            csv: &CsvStatementReader,
+            pdf: &PdfStatementReader,
+        };
+        take_in_statements(self.folders.statements(), &readers, csv_facts)
+    }
+
     fn stored_job(&self, id: &JobId) -> Result<Option<Job>, ProcessingProblem> {
         self.store.job(id).map_err(ProcessingProblem::Store)
     }
@@ -145,7 +199,7 @@ impl LocalWorkspace {
 
     fn run_in_background(&self, id: JobId, intake: StatementIntake) -> BackgroundJob {
         let mut store = self.store.clone();
-        let missing_posting_dates = self.missing_posting_dates;
+        let missing_posting_dates = self.policy.missing_posting_dates;
         let job = id.clone();
         let thread = thread::spawn(move || {
             run_job(

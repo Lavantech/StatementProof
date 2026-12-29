@@ -23,7 +23,14 @@ pub enum EvidenceProblem {
 pub enum Evidence<T> {
     Found { value: T, page: usize },
     NotFound,
-    Conflicting { pages: Vec<usize> },
+    Conflicting { candidates: Vec<Candidate<T>> },
+    Confirmed { value: T },
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Candidate<T> {
+    pub value: T,
+    pub page: usize,
 }
 
 #[derive(Clone)]
@@ -55,7 +62,7 @@ pub enum PrintedDates {
 impl<T> Evidence<T> {
     pub fn found(&self) -> Option<&T> {
         match self {
-            Self::Found { value, .. } => Some(value),
+            Self::Found { value, .. } | Self::Confirmed { value } => Some(value),
             Self::NotFound | Self::Conflicting { .. } => None,
         }
     }
@@ -69,11 +76,21 @@ impl<T> fmt::Debug for Evidence<T> {
                 .field("page", page)
                 .finish_non_exhaustive(),
             Self::NotFound => formatter.write_str("NotFound"),
-            Self::Conflicting { pages } => formatter
+            Self::Conflicting { candidates } => formatter
                 .debug_struct("Conflicting")
-                .field("pages", pages)
+                .field("candidates", candidates)
                 .finish(),
+            Self::Confirmed { .. } => formatter.write_str("Confirmed"),
         }
+    }
+}
+
+impl<T> fmt::Debug for Candidate<T> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Candidate")
+            .field("page", &self.page)
+            .finish_non_exhaustive()
     }
 }
 

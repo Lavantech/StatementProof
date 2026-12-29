@@ -1,10 +1,8 @@
-mod support;
-
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
 
-use support::{State, cafe, key, record, refund, statement};
-use syncengine_application::StatementHistory;
+use crate::state::{State, cafe, key, record, refund, statement};
+use syncengine_application::{DecisionStore, OwnerDecisions, StatementHistory};
 use syncengine_workspace_store::Retention::Persistent;
 use syncengine_workspace_store::{OpenProblem, WorkspaceStore};
 
@@ -39,8 +37,33 @@ fn opening_again_keeps_the_version_and_the_data() {
 
     assert_eq!(state.open().statements().unwrap().len(), 1);
 
-    assert_eq!(before, 1);
+    assert_eq!(before, 2);
     assert_eq!(version(), before);
+}
+
+#[test]
+fn a_database_without_the_review_tables_is_extended() {
+    let state = State::new();
+    let older = state.raw();
+    older
+        .execute_batch(include_str!("../../src/migrations/0001_initial.sql"))
+        .unwrap();
+    older.pragma_update(None, "user_version", 1).unwrap();
+    older
+        .execute_batch(
+            "INSERT INTO statements (id, account_digits, currency, first_day, last_day)
+            VALUES (1, '1234', 'CAD', '2026-03-01', '2026-03-28');
+            INSERT INTO statement_revisions
+                (statement, revision, opening_cents, closing_cents, balance_date)
+            VALUES (1, 1, 10000, 10000, '2026-03-28');",
+        )
+        .unwrap();
+    drop(older);
+
+    let store = state.open();
+
+    assert_eq!(store.statements().unwrap().len(), 1);
+    assert_eq!(store.decisions().unwrap(), OwnerDecisions::default());
 }
 
 #[test]

@@ -40,11 +40,8 @@ impl LocalProcessor {
                         problem,
                     },
                 )?;
-                let workspace = LocalWorkspace::new(
-                    folders,
-                    SharedStore::new(store),
-                    settings.missing_posting_dates,
-                );
+                let workspace =
+                    LocalWorkspace::new(folders, SharedStore::new(store), settings.policy.clone());
                 Ok((name, workspace))
             })
             .collect::<Result<_, _>>()?;

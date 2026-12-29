@@ -5,14 +5,19 @@ mod file_names;
 #[path = "../../pdf-statements/tests/support/mod.rs"]
 mod pdf;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use bank_files::{BankFiles, csv_of, pdf_of};
 use file_names::file_names;
 use syncengine_application::ExportScope::{Everything, NewAndCorrected};
-use syncengine_application::{ItemOutcome, JobId, ReviewCause, start_job};
+use syncengine_application::{
+    ConfirmedStatement, DecisionProblem, ItemOutcome, JobId, ReviewCause, start_job,
+};
+use syncengine_domain::{
+    AmountOwed, Category, Currency, Date, ExtractionPlan, MaskedAccount, StatementPeriod,
+};
 use syncengine_local_processor::{
     Configuration, JobState, JobStatus, LocalProcessor, LocalWorkspace, ProcessingProblem,
 };
@@ -34,6 +39,10 @@ impl Home {
             files,
             processor: LocalProcessor::open(&configuration).unwrap(),
         }
+    }
+
+    fn reopened(self, settings: &str) -> Self {
+        Self::new(self.files, settings)
     }
 
     fn workspace(&self) -> &LocalWorkspace {
@@ -69,6 +78,10 @@ fn with_months(months: usize) -> BankFiles {
         files.add_month("home", month);
     }
     files
+}
+
+fn january(day: i8) -> Date {
+    Date::new(2020, 1, day).unwrap()
 }
 
 fn without_posting_dates() -> BankFiles {
@@ -202,6 +215,92 @@ fn a_pdf_without_a_csv_waits_for_ai_and_stops_nothing_else() {
     assert_eq!(outcomes.len(), 2);
     assert!(outcomes.contains(&waiting));
     assert_eq!(home.workspace().export(NewAndCorrected).unwrap().len(), 1);
+}
+
+#[test]
+fn a_decision_is_checked_remembered_and_used_by_the_next_job() {
+    let files = BankFiles::new(&["home"]);
+    files.write("home", "alone.csv", csv_of(0));
+    let home = Home::new(files, "");
+    let [item] = &home.workspace().review().unwrap()[..] else {
+        panic!("one statement waits");
+    };
+    let mut decision = item.next_decision.clone();
+    let mut confirm = |closing_cents| {
+        decision.statement = ConfirmedStatement {
+            account: MaskedAccount::from_printed("1234"),
+            period: StatementPeriod::new(january(1), january(28)),
+            opening_balance: Some(AmountOwed::from_cents(80_00)),
+            closing_balance: Some(AmountOwed::from_cents(closing_cents)),
+            balance_date: Some(january(28)),
+            currency: None,
+        };
+        home.workspace().decide(&decision)
+    };
+
+    assert_eq!(
+        confirm(699_76),
+        Err(DecisionProblem::StillBlocked(BTreeSet::from([
+            ReviewCause::BalanceChangeDiffers
+        ])))
+    );
+    assert_eq!(confirm(699_75), Ok(()));
+
+    let restarted = home.reopened("");
+    assert!(matches!(
+        restarted.outcomes()[..],
+        [ItemOutcome::Recorded(_)]
+    ));
+    assert_eq!(
+        restarted.workspace().export(NewAndCorrected).unwrap().len(),
+        1
+    );
+}
+
+#[test]
+fn an_answer_about_a_csv_is_used_when_the_files_are_read_again() {
+    let files = BankFiles::new(&["home"]);
+    files.write("home", "alone.csv", csv_of(0).replace(" (CAD)", ""));
+    let home = Home::new(files, "");
+    let mut decision = home.workspace().review().unwrap()[0].next_decision.clone();
+    decision.csv.currency = Some(Currency::Usd);
+
+    assert_eq!(home.workspace().decide(&decision), Ok(()));
+
+    assert_eq!(
+        home.workspace().take_in().unwrap().groups[0].plan,
+        ExtractionPlan::Csv {
+            has_pdf_evidence: false
+        }
+    );
+    assert_eq!(
+        home.workspace().decide(&decision),
+        Err(DecisionProblem::Outdated)
+    );
+}
+
+#[test]
+fn a_category_that_left_the_list_is_unknown_again() {
+    let home = Home::new(with_months(1), "categories = [\"Food\", \"Fun\"]");
+    home.outcomes();
+    let statement = home.workspace().statements().unwrap()[0].revision.clone();
+    let [food, fun] = ["Food", "Fun"].map(|name| Category::new(name).unwrap());
+    let chosen = BTreeMap::from([(0, Some(food.clone())), (1, Some(fun))]);
+
+    home.workspace()
+        .set_categories(&statement, &chosen)
+        .unwrap();
+
+    assert_eq!(home.workspace().categories(&statement).unwrap().len(), 2);
+    let home = home.reopened("categories = [\"Food\"]");
+    assert_eq!(
+        home.workspace().category_names(),
+        &BTreeSet::from([food.clone()])
+    );
+    assert_eq!(
+        home.workspace().categories(&statement),
+        Ok(BTreeMap::from([(0, food)]))
+    );
 }
 
 #[test]

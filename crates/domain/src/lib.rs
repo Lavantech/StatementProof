@@ -1,3 +1,4 @@
+mod category;
 mod currency;
 mod extraction_plan;
 mod fingerprint;
@@ -6,6 +7,7 @@ mod source_format;
 mod statement_facts;
 mod transaction;
 
+pub use category::Category;
 pub use currency::{Currency, UnsupportedCurrency};
 pub use extraction_plan::{ExtractionPlan, ReviewReason};
 pub use fingerprint::Fingerprint;

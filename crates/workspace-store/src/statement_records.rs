@@ -208,10 +208,10 @@ pub(crate) fn insert_correction(
 }
 
 pub(crate) fn find_statement(
-    transaction: &Transaction<'_>,
+    connection: &Connection,
     key: &StatementKey,
 ) -> Result<i64, StoreProblem> {
-    transaction
+    connection
         .query_row(
             "SELECT id FROM statements
             WHERE account_digits = ?1 AND currency = ?2 AND first_day = ?3 AND last_day = ?4",

@@ -2,7 +2,7 @@ use syncengine_application::{PublishedFile, StatementHistory, StatementRevision,
 use syncengine_domain::Fingerprint;
 use syncengine_workspace_store::WorkspaceStore;
 
-use crate::support::key;
+use crate::state::key;
 
 pub(crate) fn export(
     store: &mut WorkspaceStore,

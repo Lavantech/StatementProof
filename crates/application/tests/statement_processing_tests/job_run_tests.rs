@@ -1,82 +1,16 @@
-#[path = "support/agreeing_pair.rs"]
-mod agreeing_pair;
-#[path = "support/in_memory_store.rs"]
-mod in_memory_store;
-
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
-use std::path::PathBuf;
 
-use agreeing_pair::{Entry, agreeing_pair, march};
-use in_memory_store::{InMemoryStore, JOB};
 use syncengine_application::ItemOutcome::{Corrected, NeedsReview, Recorded, Unchanged};
 use syncengine_application::{
-    Evidence, ItemOutcome, JobId, JobProblem, JobProgress, MissingPostingDates, ReviewCause,
-    SourceContent, SourceFile, StatementEvidence, StatementFile, StatementGroup, StatementIntake,
-    StatementKey, StoreProblem, run_job, start_job,
+    ConfirmedFacts, Evidence, ItemOutcome, JobId, JobProblem, JobProgress, MissingPostingDates,
+    OwnerDecision, ReviewCause, StatementEvidence, StatementGroup, StatementIntake, StoreProblem,
+    run_job, start_job,
 };
-use syncengine_domain::{
-    Currency, EntryDates, ExtractionPlan, Fingerprint, MaskedAccount, ReviewReason, StatementPeriod,
-};
+use syncengine_domain::{ExtractionPlan, ReviewReason};
 
-const PAIR: ExtractionPlan = ExtractionPlan::Csv {
-    has_pdf_evidence: true,
-};
-
-fn source(fingerprint: u8, content: SourceContent) -> SourceFile {
-    SourceFile {
-        file: StatementFile::new(PathBuf::from("inbox"), PathBuf::from("file")),
-        fingerprint: Fingerprint::from_sha256([fingerprint; 32]),
-        content,
-    }
-}
-
-fn pair(
-    fingerprints: [u8; 2],
-    description: &'static str,
-    change: impl Fn(&mut StatementEvidence),
-) -> StatementGroup {
-    let (statement, mut evidence) = agreeing_pair(&[Entry {
-        id: None,
-        dates: EntryDates::Posted(march(5)),
-        description,
-        cents: -450,
-    }]);
-    change(&mut evidence);
-    StatementGroup {
-        plan: PAIR,
-        sources: vec![
-            source(fingerprints[0], SourceContent::Csv(Ok(statement))),
-            source(fingerprints[1], SourceContent::Pdf(Ok(evidence))),
-        ],
-    }
-}
-
-fn of_account(digits: &'static str) -> impl Fn(&mut StatementEvidence) {
-    move |evidence| {
-        evidence.account = Evidence::Found {
-            value: MaskedAccount::from_printed(digits).unwrap(),
-            page: 1,
-        };
-    }
-}
-
-fn key(digits: &str) -> StatementKey {
-    StatementKey {
-        account: MaskedAccount::from_printed(digits).unwrap(),
-        currency: Currency::Cad,
-        period: StatementPeriod::new(march(1), march(31)).unwrap(),
-    }
-}
-
-fn intake(groups: Vec<StatementGroup>) -> StatementIntake {
-    StatementIntake {
-        groups,
-        duplicates: Vec::new(),
-        refused: Vec::new(),
-        other_files: 0,
-    }
-}
+use crate::groups::{CSV_ALONE, PAIR, confirmed, csv_alone, intake, key, of_account, pair};
+use crate::in_memory_store::{InMemoryStore, JOB};
 
 fn run(
     store: &mut InMemoryStore,
@@ -153,14 +87,11 @@ fn a_group_that_cannot_be_verified_goes_to_review_with_its_cause() {
         plan,
         ..pair([1, 2], "CAFE", |_| {})
     };
-    let csv_alone = ExtractionPlan::Csv {
-        has_pdf_evidence: false,
-    };
     let mut without_pdf = planned(PAIR);
     without_pdf.sources.truncate(1);
 
     for (group, cause) in [
-        (planned(csv_alone), ReviewCause::PdfMissing),
+        (planned(CSV_ALONE), ReviewCause::PdfMissing),
         (planned(ExtractionPlan::PdfOnly), ReviewCause::AiNeeded),
         (
             planned(ExtractionPlan::Review(ReviewReason::AmbiguousSources)),
@@ -291,5 +222,26 @@ fn an_unknown_job_is_refused() {
     assert_eq!(
         run(&mut InMemoryStore::default(), &id, &intake(Vec::new())),
         Err(JobProblem::UnknownJob)
+    );
+}
+
+#[test]
+fn a_statement_the_owner_completed_is_recorded() {
+    let mut store = InMemoryStore::default();
+    assert_eq!(
+        process(&mut store, vec![csv_alone(1)]),
+        [review(ReviewCause::PdfMissing)]
+    );
+
+    store.decisions = vec![OwnerDecision {
+        sources: csv_alone(1).source_set(),
+        revision: 1,
+        csv: ConfirmedFacts::default(),
+        statement: confirmed(),
+    }];
+
+    assert_eq!(
+        process(&mut store, vec![csv_alone(1), csv_alone(2)]),
+        [Recorded(key("1234")), review(ReviewCause::PdfMissing)]
     );
 }

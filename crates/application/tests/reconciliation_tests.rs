@@ -3,8 +3,8 @@ use syncengine_application::Finding::{
     NotFound, RowNotOnStatement, UnreadRow,
 };
 use syncengine_application::{
-    Evidence, Finding, ParsedRow, ParsedStatement, PrintedDates, RowProblem, StatementEntry,
-    StatementEvidence, StatementFact, reconcile,
+    Candidate, Evidence, Finding, ParsedRow, ParsedStatement, PrintedDates, RowProblem,
+    StatementEntry, StatementEvidence, StatementFact, reconcile,
 };
 use syncengine_domain::{
     AmountOwed, Currency, Date, EntryDates, MaskedAccount, Money, SourceSign, StatementPeriod,
@@ -57,6 +57,16 @@ fn entry(line: usize, dates: PrintedDates, printed_cents: i64) -> StatementEntry
 
 fn found<T>(value: T) -> Evidence<T> {
     Evidence::Found { value, page: 1 }
+}
+
+fn conflicting<T>(values: [T; 2]) -> Evidence<T> {
+    let candidates = values
+        .into_iter()
+        .zip(1..)
+        .map(|(value, page)| Candidate { value, page });
+    Evidence::Conflicting {
+        candidates: candidates.collect(),
+    }
 }
 
 fn rows() -> Vec<ParsedRow> {
@@ -306,8 +316,8 @@ fn every_missing_or_conflicting_fact_is_flagged() {
     );
 
     let conflicting = StatementEvidence {
-        closing_balance: Evidence::Conflicting { pages: vec![1, 3] },
-        currency: Evidence::Conflicting { pages: vec![1, 2] },
+        closing_balance: conflicting([1, 2].map(AmountOwed::from_cents)),
+        currency: conflicting([Currency::Cad, Currency::Usd]),
         ..evidence()
     };
     assert_eq!(

@@ -2,7 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use syncengine_application::MissingPostingDates;
-use syncengine_local_processor::{Configuration, ConfigurationProblem, WorkspaceSettings};
+use syncengine_local_processor::{
+    Configuration, ConfigurationProblem, ReviewSettings, WorkspaceSettings,
+};
 use syncengine_workspace_store::Retention;
 
 const FOLDERS: &str = "statements = [\"/in\", \"/more\"]\noutbox = \"/out\"\nstate = \"/state\"\n";
@@ -31,9 +33,10 @@ fn a_workspace_needs_only_its_folders() {
     assert_eq!(settings.folders.state, Path::new("/state"));
     assert_eq!(settings.retention, Retention::Persistent);
     assert_eq!(
-        settings.missing_posting_dates,
+        settings.policy.missing_posting_dates,
         MissingPostingDates::BlockExport
     );
+    assert!(settings.policy.categories.is_empty());
 }
 
 #[test]
@@ -59,7 +62,9 @@ fn each_retention_mode_can_be_chosen() {
 #[test]
 fn missing_posting_dates_can_be_replaced_only_by_the_owner() {
     let policy = |written: &str| {
-        settings(&format!("missing_posting_dates = \"{written}\"")).missing_posting_dates
+        settings(&format!("missing_posting_dates = \"{written}\""))
+            .policy
+            .missing_posting_dates
     };
 
     assert_eq!(policy("block_export"), MissingPostingDates::BlockExport);
@@ -118,8 +123,54 @@ fn every_folder_needs_its_full_path() {
         let text = format!("[workspaces.home]\n{FOLDERS}").replace(folder, relative);
         assert_eq!(
             Configuration::parse(&text).unwrap_err(),
-            ConfigurationProblem::RelativeFolder(PathBuf::from(relative))
+            ConfigurationProblem::RelativePath(PathBuf::from(relative))
         );
+    }
+}
+
+#[test]
+fn categories_are_the_owners_own_list() {
+    let categories = settings("categories = [\"Food\", \" Rent \", \"Food\"]")
+        .policy
+        .categories;
+
+    let names: Vec<String> = categories.iter().map(ToString::to_string).collect();
+    assert_eq!(names, ["Food", "Rent"]);
+    assert_eq!(
+        parse("home", "categories = [\"Food\", \"Unknown\"]").unwrap_err(),
+        ConfigurationProblem::CategoryName("Unknown".to_owned())
+    );
+}
+
+#[test]
+fn the_review_page_needs_a_password_file() {
+    let review = |written: &str| {
+        let text = format!("[workspaces.home]\n{FOLDERS}\n[review]\n{written}");
+        Configuration::parse(&text).map(|configuration| configuration.review)
+    };
+    let settings = |port| ReviewSettings {
+        password_file: PathBuf::from("/keys/password"),
+        port,
+    };
+
+    assert_eq!(parse("home", "").unwrap().review, None);
+    assert_eq!(
+        review("password_file = \"/keys/password\"").unwrap(),
+        Some(settings(8420))
+    );
+    assert_eq!(
+        review("password_file = \"/keys/password\"\nport = 9000").unwrap(),
+        Some(settings(9000))
+    );
+    assert_eq!(
+        review("password_file = \"password\"").unwrap_err(),
+        ConfigurationProblem::RelativePath(PathBuf::from("password"))
+    );
+    for unclear in ["", "password_file = \"/keys/password\"\nhost = \"0.0.0.0\""] {
+        assert!(matches!(
+            review(unclear).unwrap_err(),
+            ConfigurationProblem::Invalid(_)
+        ));
     }
 }
 
@@ -157,8 +208,12 @@ fn each_problem_says_what_to_change() {
             "the workspace name \"A\" may only use a to z, 0 to 9, - and _, and at most 64 characters",
         ),
         (
-            ConfigurationProblem::RelativeFolder(PathBuf::from("in")),
-            "write the full path of the folder in",
+            ConfigurationProblem::RelativePath(PathBuf::from("in")),
+            "write the full path of in",
+        ),
+        (
+            ConfigurationProblem::CategoryName(String::new()),
+            "the category \"\" is empty, too long or reserved",
         ),
     ];
     for (problem, expected) in problems {

@@ -16,6 +16,18 @@ pub struct ConfirmedFacts {
     pub source_sign: Option<SourceSign>,
 }
 
+impl ConfirmedFacts {
+    #[must_use]
+    pub fn answers(&self, fact: MissingFact) -> bool {
+        match fact {
+            MissingFact::Columns => self.columns.is_some(),
+            MissingFact::Currency => self.currency.is_some(),
+            MissingFact::DateOrder => self.date_order.is_some(),
+            MissingFact::SourceSign => self.source_sign.is_some(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DateOrder {
     MonthFirst,

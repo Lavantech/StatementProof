@@ -1,11 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use syncengine_application::{
-    ItemResult, Job, JobId, JobStore, PublishedFile, RecordedStatement, SourceSet,
-    StatementHistory, StatementRevision, StoreProblem,
+    CategoryStore, DecisionStore, ItemResult, Job, JobId, JobStore, OwnerDecision, OwnerDecisions,
+    PublishedFile, RecordedStatement, SourceSet, StatementHistory, StatementRevision, StoreProblem,
 };
-use syncengine_domain::{Currency, MaskedAccount};
+use syncengine_domain::{Category, Currency, MaskedAccount};
 use syncengine_workspace_store::WorkspaceStore;
 
 #[derive(Debug, Clone)]
@@ -68,5 +68,32 @@ impl StatementHistory for SharedStore {
         file: &PublishedFile,
     ) -> Result<(), StoreProblem> {
         self.lock().record_export(exported, positions, file)
+    }
+}
+
+impl DecisionStore for SharedStore {
+    fn decisions(&self) -> Result<OwnerDecisions, StoreProblem> {
+        self.lock().decisions()
+    }
+
+    fn record_decision(&mut self, decision: &OwnerDecision) -> Result<(), StoreProblem> {
+        self.lock().record_decision(decision)
+    }
+}
+
+impl CategoryStore for SharedStore {
+    fn categories(
+        &self,
+        statement: &StatementRevision,
+    ) -> Result<BTreeMap<usize, Category>, StoreProblem> {
+        self.lock().categories(statement)
+    }
+
+    fn set_categories(
+        &mut self,
+        statement: &StatementRevision,
+        categories: &BTreeMap<usize, Option<Category>>,
+    ) -> Result<(), StoreProblem> {
+        self.lock().set_categories(statement, categories)
     }
 }

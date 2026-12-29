@@ -12,7 +12,10 @@ path = "src/main.rs"
 [dependencies]
 syncengine-local-processor.workspace = true
 syncengine-mcp-server.workspace = true
+syncengine-review-server.workspace = true
+axum.workspace = true
 clap.workspace = true
+rpassword.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]

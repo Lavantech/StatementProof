@@ -1,14 +1,8 @@
-#[path = "support/correction.rs"]
-mod correction;
-#[path = "support/exports.rs"]
-mod exports;
-mod support;
-
 use std::fs;
 
-use correction::correction;
-use exports::{export, not_exported};
-use support::{State, cafe, key, record, refund, sources, statement};
+use crate::correction::correction;
+use crate::exports::{export, not_exported};
+use crate::state::{State, cafe, key, record, refund, sources, statement};
 use syncengine_application::{JobStore, StatementHistory};
 use syncengine_domain::AmountOwed;
 use syncengine_workspace_store::Retention::{self, Hybrid, Persistent, Stateless};
