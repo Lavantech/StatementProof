@@ -187,8 +187,8 @@ Measured in Docker, limited to two processors and 2 GB of memory. A real AI mode
 
 | | Target | Measured |
 | --- | --- | --- |
-| Start until the first answer | 5 s | 0.3 s |
-| Memory while idle | 100 MB | 11 MB |
+| Start until the first answer | 5 s | 0.2 s |
+| Memory while idle | 100 MB | 15 MB |
 | Processor while idle | 1 % | 0.0 % |
-| 120 statements with 5 pages and 200 transactions each | 60 s | |
-| Most memory during that | 512 MB | |
+| 120 statements with 5 pages and 200 transactions each | 60 s | 3.4 s |
+| Most memory during that | 512 MB | 36 MB |
