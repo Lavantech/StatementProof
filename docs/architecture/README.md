@@ -94,7 +94,7 @@ Stages are listed in planned order.
 
 | Stage | Completion evidence |
 | --- | --- |
-| Foundation | Cargo workspace, synthetic routing contract, build, format, tests, Rustdoc and CI configuration |
+| Foundation | Cargo workspace, synthetic routing contract, build, format, tests and CI configuration |
 | Financial model | Exact money, currency, signed direction, dates and tested invariants |
 | CSV statements | One deterministic reader for any bank's column layout, checked against independently calculated transactions. Anything a file leaves unclear is confirmed by the owner, never guessed |
 | PDF evidence | Read balances, period and masked account identity from a paired PDF without AI. Reconcile them with the CSV and flag contradictions without silent changes |

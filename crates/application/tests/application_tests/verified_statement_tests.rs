@@ -1,7 +1,3 @@
-#[path = "support/agreeing_pair.rs"]
-mod agreeing_pair;
-
-use agreeing_pair::{Entry, agreeing_pair, march};
 use statementproof_application::ExportBlocker::{
     CurrencyNotStated, Disagreement, PostingDateMissing,
 };
@@ -12,6 +8,8 @@ use statementproof_application::{
 };
 use statementproof_domain::EntryDates::{Both, Posted, Transacted};
 use statementproof_domain::{AmountOwed, Currency, Money, StatementPeriod};
+
+use crate::agreeing_pair::{Entry, agreeing_pair, march};
 
 fn entry(id: Option<&'static str>, cents: i64) -> Entry {
     Entry {

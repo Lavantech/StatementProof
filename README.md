@@ -18,7 +18,7 @@ Use a POSIX shell and the pinned Rust version. The external Rust libraries so fa
 sh scripts/check.sh
 ```
 
-The script checks formatting, runs Clippy, builds the workspace, runs every test, builds the API documentation, and rejects comments in code, scripts and configuration. Any compiler, Clippy, Cargo or documentation warning fails the check, including a crate that does not inherit the workspace lints. Use `cargo test --workspace --locked` for a shorter feedback loop. [Contributing](CONTRIBUTING.md#tests) explains three more scripts. They check whether the tests notice broken code, whether a dependency has a known flaw or an unsuitable license, and whether the history holds a secret.
+The script rejects comments and Rust files that are never compiled, checks formatting, runs Clippy, and runs every test. Any compiler, Clippy or Cargo warning fails the check, including a crate that does not inherit the workspace lints. Use `cargo test --workspace --locked` for a shorter feedback loop. [Contributing](CONTRIBUTING.md#tests) explains three more scripts. They check whether the tests notice broken code, whether a dependency has a known flaw or an unsuitable license, and whether the history holds a secret.
 
 ## Find your way around
 
@@ -35,12 +35,7 @@ The script checks formatting, runs Clippy, builds the workspace, runs every test
 | [MCP server](crates/mcp-server/src/lib.rs) | The tools an assistant can call, what they answer, the forms with questions for the owner, and the key for calls over HTTP |
 | [Program](crates/program/src/main.rs) | The command `statementproof` |
 | [Statement text](crates/statement-text/src/lib.rs) | Amounts and dates as statements write them, shared by both readers |
-| [Source selection contract tests](tests/source_selection_contract.rs) | Synthetic adapter and public API checks |
-| [CSV statement contract tests](tests/csv_statement_contract.rs) | Detection, routing and reading together |
-| [PDF evidence contract tests](tests/pdf_evidence_contract.rs) | A CSV checked against its paired PDF |
-| [File intake contract tests](tests/file_intake_contract.rs) | Real folders, both readers and matching together |
-| [OFX export contract tests](tests/ofx_export_contract.rs) | From files in a folder to an OFX file in the outbox |
-| [Persistence contract tests](tests/persistence_contract.rs) | A crash in the middle of a job, corrections and incremental exports |
+| [Tests across crates](tests/main.rs) | From files in a folder to an OFX file in the outbox, a crash in the middle of a job, and made-up statements with one mistake each |
 | [Program tests](crates/program/tests/program_tests/main.rs) | The built program driven by an MCP client, directly and over HTTP |
 | [Container tests](crates/program/tests/container_tests/main.rs) | The Docker setup, a backup and its recovery, and the performance targets |
 | [Acceptance tests](crates/program/tests/acceptance_tests/main.rs) | The run with real statements outside the repository |

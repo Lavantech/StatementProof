@@ -1,13 +1,9 @@
-#[path = "../crates/pdf-statements/tests/support/mod.rs"]
-mod pdf;
-#[path = "support/processor.rs"]
-mod processor;
-
 use std::collections::BTreeSet;
 
-use processor::Processor;
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
 use statementproof_application::{ItemOutcome, ReviewCause};
+
+use crate::processor::Processor;
 
 const PDF: &str = "\
 Statement period: Nov 15, 2026 – Dec 14, 2026

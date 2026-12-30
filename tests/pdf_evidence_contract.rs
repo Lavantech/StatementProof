@@ -1,6 +1,3 @@
-#[path = "../crates/pdf-statements/tests/support/mod.rs"]
-mod support;
-
 use std::collections::BTreeSet;
 
 use statementproof_application::{
@@ -10,7 +7,8 @@ use statementproof_application::{
 use statementproof_csv_statements::CsvStatementReader;
 use statementproof_domain::ExtractionPlan;
 use statementproof_pdf_statements::PdfStatementReader;
-use support::statement_pdf;
+
+use crate::pdf::statement_pdf;
 
 const CSV: &str = "\
 Transaction Date,Posting Date,Description,Debit (CAD),Credit (CAD)

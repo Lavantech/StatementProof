@@ -1,17 +1,13 @@
-#[path = "../crates/pdf-statements/tests/support/mod.rs"]
-mod pdf;
-#[path = "support/processor.rs"]
-mod processor;
-
 use std::env;
 use std::ops::ControlFlow;
 use std::path::Path;
 use std::process::{self, Command};
 
-use processor::Processor;
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
 use statementproof_application::ItemOutcome::{Corrected, Recorded, Unchanged};
 use statementproof_application::{ItemOutcome, StatementHistory, start_job};
+
+use crate::processor::Processor;
 
 const CRASH_FOLDER: &str = "STATEMENTPROOF_TEST_CRASH_FOLDER";
 const MONTHS: [(&str, &str, &str, &str); 3] = [
@@ -88,7 +84,10 @@ fn a_job_resumes_after_a_crash_and_repeats_nothing() {
     let processor = Processor::in_folder(root.path());
     add_months(&processor);
     let crashed = Command::new(env::current_exe().unwrap())
-        .args(["--exact", "crash_after_the_first_statement_when_asked"])
+        .args([
+            "--exact",
+            "persistence_contract::crash_after_the_first_statement_when_asked",
+        ])
         .env(CRASH_FOLDER, root.path())
         .output()
         .unwrap();

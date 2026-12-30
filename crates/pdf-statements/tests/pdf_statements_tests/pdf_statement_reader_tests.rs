@@ -1,5 +1,3 @@
-mod support;
-
 use statementproof_application::{
     Candidate, Evidence, EvidenceProblem, EvidenceReader, FormatDetector, PrintedDates,
     StatementEvidence,
@@ -8,7 +6,8 @@ use statementproof_domain::{
     AmountOwed, Currency, Date, MaskedAccount, SourceFormat, StatementPeriod,
 };
 use statementproof_pdf_statements::PdfStatementReader;
-use support::statement_pdf;
+
+use crate::support::statement_pdf;
 
 const STATEMENT: &str = "\
 SYNTHETIC credit card statement

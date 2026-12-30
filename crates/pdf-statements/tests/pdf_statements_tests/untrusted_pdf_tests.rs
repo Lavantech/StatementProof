@@ -1,5 +1,3 @@
-mod support;
-
 use std::iter::repeat_n;
 use std::time::{Duration, Instant};
 
@@ -9,7 +7,8 @@ use pdf_oxide::editor::{
 use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str};
 use statementproof_application::{EvidenceProblem, EvidenceReader, StatementEvidence};
 use statementproof_pdf_statements::PdfStatementReader;
-use support::statement_pdf;
+
+use crate::support::statement_pdf;
 
 const FONT: Name<'static> = Name(b"F1");
 const FORM: Name<'static> = Name(b"X");

@@ -6,10 +6,10 @@ These mistakes happened more than once. A check now fails when they come back.
 
 | Mistake | What fails |
 | --- | --- |
-| A wrong amount, date, sign or name reaches an export | `tests/made_up_statements_contract.rs` |
-| A file or row disappears without a word | `tests/made_up_statements_contract.rs` |
-| One bad file stops every other statement | `tests/made_up_statements_contract.rs` |
-| A small file takes minutes or gigabytes | `crates/pdf-statements/tests/untrusted_pdf_tests.rs` |
+| A wrong amount, date, sign or name reaches an export | `tests/made_up_statements/` |
+| A file or row disappears without a word | `tests/made_up_statements/` |
+| One bad file stops every other statement | `tests/made_up_statements/` |
+| A small file takes minutes or gigabytes | `crates/pdf-statements/tests/pdf_statements_tests/untrusted_pdf_tests.rs` |
 | A test passes although the code is broken | `scripts/check_tests_notice_broken_code.sh` |
 | A comment in the code | `scripts/check_comments.sh` |
 

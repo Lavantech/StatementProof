@@ -1,5 +1,3 @@
-mod support;
-
 use std::path::PathBuf;
 
 use statementproof_application::{
@@ -8,7 +6,8 @@ use statementproof_application::{
     StatementIntake, left_out,
 };
 use statementproof_domain::{ExtractionPlan, Fingerprint, ReviewReason, StatementPeriod};
-use support::{Purchase, csv_with, march, pdf_between, pdf_with};
+
+use crate::support::{Purchase, csv_with, march, pdf_between, pdf_with};
 
 const PURCHASES: [Purchase; 4] = [(3, 100), (12, 200), (20, 300), (28, 400)];
 const PAIR: ExtractionPlan = ExtractionPlan::Csv {

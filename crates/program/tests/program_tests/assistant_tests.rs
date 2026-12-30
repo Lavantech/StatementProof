@@ -2,11 +2,10 @@ use std::fs;
 
 use crate::assistant::{ask, connect, process};
 use crate::bank_files::BankFiles;
+use crate::fake_ollama::{FakeOllama, Mood};
 use crate::file_names::file_names;
 use crate::program::{Configured, start_problem};
 use crate::synthetic_statement::pdf_of;
-
-const MANY_MONTHS: usize = 60;
 
 #[tokio::test]
 async fn an_assistant_processes_and_exports_statements_through_the_program() {
@@ -54,13 +53,14 @@ async fn a_restart_remembers_what_was_recorded_and_exported() {
 #[tokio::test]
 async fn a_job_cut_off_by_a_lost_assistant_continues_later() {
     let files = BankFiles::new(&["home"]);
-    for month in 0..MANY_MONTHS {
-        files.add_month("home", month);
-    }
-    let configured = Configured::new(files);
+    files.write("home", "alone.pdf", pdf_of(0));
+    let ollama = FakeOllama::start(Mood::Right);
+    let configured = Configured::with(files, &ollama.settings());
     let first = connect(&configured.path).await;
+    let unanswered = ollama.hold_answers();
     let started = ask(&first, "process_statements").await;
     first.cancel().await.unwrap();
+    drop(unanswered);
 
     let second = connect(&configured.path).await;
 
@@ -68,7 +68,7 @@ async fn a_job_cut_off_by_a_lost_assistant_continues_later() {
     let continued = ask(&second, "process_statements").await;
     assert_eq!(continued["job_id"], started["job_id"]);
     assert_eq!(continued["is_continued"], true);
-    assert_eq!(process(&second).await["recorded"], MANY_MONTHS);
+    assert_eq!(process(&second).await["recorded"], 1);
 }
 
 #[test]

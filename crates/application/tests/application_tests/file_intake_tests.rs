@@ -1,5 +1,3 @@
-mod support;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
@@ -14,7 +12,8 @@ use statementproof_domain::ReviewReason::{
     AmbiguousSources, PossibleCsvNotRead, UnreadableSource, UnsupportedFormat,
 };
 use statementproof_domain::{Currency, Fingerprint, SourceFormat, SourceSign};
-use support::{Purchase, csv_with, csv_writing, march, pdf_between, pdf_with};
+
+use crate::support::{Purchase, csv_with, csv_writing, march, pdf_between, pdf_with};
 
 const CSV_ALONE: ExtractionPlan = ExtractionPlan::Csv {
     has_pdf_evidence: false,

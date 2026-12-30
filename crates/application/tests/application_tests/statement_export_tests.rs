@@ -1,13 +1,6 @@
-#[path = "support/in_memory_store.rs"]
-mod in_memory_store;
-#[path = "support/recorded.rs"]
-mod recorded;
-
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
-use in_memory_store::InMemoryStore;
-use recorded::{day, key, purchase, recorded, statement};
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
 use statementproof_application::{
     ExportProblem, ExportReader, ExportScope, ExportTools, ExportWriter, ExportedFile,
@@ -16,6 +9,9 @@ use statementproof_application::{
     VerifiedExport, export_statements,
 };
 use statementproof_domain::Fingerprint;
+
+use crate::in_memory_store::InMemoryStore;
+use crate::recorded::{day, key, purchase, recorded, statement};
 
 struct CountingWriter;
 

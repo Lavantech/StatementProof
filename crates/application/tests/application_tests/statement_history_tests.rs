@@ -1,9 +1,5 @@
-#[path = "support/recorded.rs"]
-mod recorded;
-
 use std::collections::BTreeSet;
 
-use recorded::{day, key, purchase, recorded, statement};
 use statementproof_application::HistoryComparison::{Conflict, Corrected, New, Unchanged};
 use statementproof_application::HistoryConflict::{
     DetailsForgotten, DiffersFromRecorded, OverlapsAnotherStatement,
@@ -13,6 +9,8 @@ use statementproof_application::{
     VerifiedStatement, compare_with_history,
 };
 use statementproof_domain::{AmountOwed, Currency, MaskedAccount};
+
+use crate::recorded::{day, key, purchase, recorded, statement};
 
 fn march() -> StatementKey {
     key(day(3, 1), day(3, 31))

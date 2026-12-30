@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::{Value, json};
 
@@ -35,6 +35,10 @@ impl FakeOllama {
 
     pub(crate) fn set(&self, mood: Mood) {
         *self.mood.lock().unwrap() = mood;
+    }
+
+    pub(crate) fn hold_answers(&self) -> MutexGuard<'_, Mood> {
+        self.mood.lock().unwrap()
     }
 
     pub(crate) fn settings(&self) -> String {

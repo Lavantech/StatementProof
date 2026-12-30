@@ -1,13 +1,11 @@
-#[path = "../../application/tests/support/agreeing_pair.rs"]
-mod agreeing_pair;
-
-use agreeing_pair::{Entry, agreeing_pair, march};
 use statementproof_application::{
     ExportReader, ExportWriter, ExportedStatement, ExportedTransaction, MissingPostingDates,
     UnreadableExport, VerifiedStatement,
 };
 use statementproof_domain::EntryDates;
 use statementproof_ofx_export::{OfxReader, OfxWriter};
+
+use crate::agreeing_pair::{Entry, agreeing_pair, march};
 
 fn file() -> String {
     let long_name = Entry {
