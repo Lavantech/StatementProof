@@ -1,6 +1,6 @@
 use std::fs;
 
-use crate::assistant::{ask, connect, process};
+use crate::assistant::{ask, connect, finish_job, process};
 use crate::bank_files::BankFiles;
 use crate::fake_ollama::{FakeOllama, Mood};
 use crate::file_names::file_names;
@@ -73,7 +73,7 @@ async fn a_job_cut_off_by_a_lost_assistant_continues_later() {
     let continued = ask(&second, "process_statements").await;
     assert_eq!(continued["job_id"], started["job_id"]);
     assert_eq!(continued["is_continued"], true);
-    assert_eq!(process(&second).await["recorded"], 1);
+    assert_eq!(finish_job(&second).await["recorded"], 1);
 }
 
 #[test]
