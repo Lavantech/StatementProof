@@ -53,7 +53,7 @@ cargo test --package statementproof-program --test container_tests -- --ignored 
 
 The [acceptance run](docs/release/README.md#acceptance-run-with-real-statements) reads real statements from a folder outside this checkout. It is opt-in and refuses to run in CI.
 
-Two more checks run in CI. `sh scripts/check_dependencies.sh` looks for known flaws and unsuitable licenses in the dependencies. Install its tool once with `cargo install --locked cargo-deny@0.22.3`. `sh scripts/check_for_secrets.sh` searches the whole history for secrets and for files that could be statements. It needs Docker. `crates/program/tests/program_tests/backup_guide_tests.rs` runs the backup commands of the home server guide as they are written there.
+Three more checks run in CI. `sh scripts/check_dependencies.sh` looks for known flaws and unsuitable licenses in the dependencies. Install its tool once with `cargo install --locked cargo-deny@0.22.3`. `sh scripts/check_for_secrets.sh` searches the whole history for secrets and for files that could be statements. It needs Docker. `sh scripts/check_homebrew_formula.sh` installs StatementProof with Homebrew when the formula or the Rust version changes, and refuses to run elsewhere unless you allow it. `crates/program/tests/program_tests/backup_guide_tests.rs` runs the backup commands of the home server guide as they are written there.
 
 Pull requests restore the compiled dependencies and the layers of the Docker image that the last run on `main` saved. A change to `Cargo.lock` or to the Rust version builds them again. Actions are pinned to a commit, with the version in the name of the step.
 

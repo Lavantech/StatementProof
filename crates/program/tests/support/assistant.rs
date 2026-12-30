@@ -6,6 +6,7 @@ use rmcp::service::RunningService;
 use rmcp::transport::TokioChildProcess;
 use rmcp::{RoleClient, ServiceExt};
 use serde_json::Value;
+use tokio::process::Command;
 
 const LONGEST_JOB: Duration = Duration::from_secs(60);
 
@@ -28,8 +29,12 @@ pub(crate) async fn process(assistant: &RunningService<RoleClient, ()>) -> Value
 }
 
 pub(crate) async fn connect(configuration: &Path) -> RunningService<RoleClient, ()> {
-    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_statementproof"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_statementproof"));
     command.arg("mcp").arg("--config").arg(configuration);
+    start(command).await
+}
+
+pub(crate) async fn start(command: Command) -> RunningService<RoleClient, ()> {
     ().serve(TokioChildProcess::new(command).unwrap())
         .await
         .unwrap()

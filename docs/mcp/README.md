@@ -6,34 +6,43 @@ You can ask your assistant, for example, "export my new statements". StatementPr
 
 ## Set it up
 
-1. Build the program from the repository root. The result is `target/release/statementproof`.
+1. Install the program. With [Homebrew](https://brew.sh/), on macOS or Linux:
 
    ```sh
-   cargo build --release --locked --package statementproof-program
+   brew tap lavantech/statementproof https://github.com/Lavantech/StatementProof
+   brew install --HEAD lavantech/statementproof/statementproof
    ```
 
-2. Create one folder for your statements, one for exports and one for StatementProof's own state. None of them may contain another. Keep all of them outside any folder your assistant can read.
-3. Write a configuration file, also outside those folders. Use full paths.
+   `--HEAD` builds the newest version from its source, because there is no release yet. The full name tells Homebrew that you trust this formula. Without Homebrew, install [Rust](https://rustup.rs/) and run `cargo install --locked --git https://github.com/Lavantech/StatementProof statementproof-program`.
 
-   ```toml
-   [workspaces.personal]
-   statements = ["/Users/you/Private/statements"]
-   outbox = "/Users/you/Private/exports"
-   state = "/Users/you/Private/statementproof-state"
+2. Create the folders and the configuration file, and connect Claude Code if it is installed.
+
+   ```sh
+   statementproof setup
    ```
 
-4. Add the program to your assistant's MCP settings. Most assistants use this form.
+3. For another assistant, copy the settings that `setup` prints into its MCP settings.
+4. Put your statements into the folder that `setup` names, and ask your assistant to export them.
 
-   ```json
-   {
-     "mcpServers": {
-       "statementproof": {
-         "command": "/full/path/to/statementproof",
-         "args": ["mcp", "--config", "/full/path/to/statementproof.toml"]
-       }
-     }
-   }
-   ```
+| What `setup` creates | Where | Option to choose another place |
+| --- | --- | --- |
+| Folder for your statements | `~/StatementProof/statements` | `--statements` |
+| Folder for exported files | `~/StatementProof/exports` | `--exports` |
+| Folder for the database | `~/.local/share/statementproof/personal` | `--state` |
+| Configuration file | `~/.config/statementproof/config.toml` | `--config` |
+
+Only you can read them. None of the folders may contain another, and your assistant should not be able to read any of them. Running `setup` again never changes a configuration, a statement or a database. `--skip-claude-code` leaves Claude Code alone. The variables `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the last two places.
+
+You can also write the configuration file yourself. Use full paths.
+
+```toml
+[workspaces.personal]
+statements = ["/Users/you/StatementProof/statements"]
+outbox = "/Users/you/StatementProof/exports"
+state = "/Users/you/.local/share/statementproof/personal"
+```
+
+Every command reads the file in the usual place. For another file, add `--config` and its path, or set the variable `STATEMENTPROOF_CONFIG`.
 
 The assistant has to show forms for the questions, which the protocol calls elicitation. [Not every assistant does](../questions/README.md#an-assistant-without-forms). An export takes as long as you need for the form. If your assistant ends the call too early, raise its time limit for this server.
 

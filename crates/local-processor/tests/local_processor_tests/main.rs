@@ -9,6 +9,7 @@ mod fake_ollama;
 mod fake_server;
 #[path = "../support/file_names.rs"]
 mod file_names;
+mod first_configuration_tests;
 #[path = "../support/full_disk.rs"]
 mod full_disk;
 mod local_processor_tests;

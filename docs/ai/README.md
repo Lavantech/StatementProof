@@ -89,7 +89,7 @@ OpenAI is told not to store the request. Every provider can still keep what it r
 This command asks a model about nine made-up statements and compares its answers with the right ones.
 
 ```sh
-statementproof measure-model --config /Users/you/.config/statementproof.toml --ai local
+statementproof measure-model --ai local
 ```
 
 It needs the table of the model in the configuration file. It never opens your folders, so no real statement can reach the model. `--ai` takes the same values as the setting of a workspace, and a cloud provider bills you as usual. Every statement is read three times. `--times 1` gives a first impression.

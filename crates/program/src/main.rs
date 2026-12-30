@@ -1,7 +1,10 @@
+mod assistant_settings;
+mod default_places;
 mod measurement_report;
 mod measuring;
 mod serving;
 mod settings;
+mod setup;
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -16,7 +19,8 @@ use tokio::runtime::Runtime;
 
 use crate::measuring::measure_model;
 use crate::serving::{serve_home, serve_mcp};
-use crate::settings::{describe, read_configuration, server_settings};
+use crate::settings::{describe, find_configuration, read_configuration, server_settings};
+use crate::setup::{WantedSetup, set_up};
 
 #[derive(Parser)]
 #[command(
@@ -31,6 +35,8 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Command {
+    #[command(about = "Create the folders and the configuration, and connect Claude Code")]
+    Setup(WantedSetup),
     #[command(about = "Serve an AI assistant over standard input and output")]
     Mcp(ConfigurationFile),
     #[command(about = "Serve AI assistants on your other devices")]
@@ -46,9 +52,15 @@ struct ConfigurationFile {
     #[arg(
         long,
         env = "STATEMENTPROOF_CONFIG",
-        help = "Full path of the configuration file"
+        help = "The configuration file, if it is not the one setup created"
     )]
-    config: PathBuf,
+    config: Option<PathBuf>,
+}
+
+impl ConfigurationFile {
+    fn find(self) -> Result<PathBuf, String> {
+        find_configuration(self.config)
+    }
 }
 
 #[derive(Args)]
@@ -73,18 +85,22 @@ struct ModelToMeasure {
 
 fn main() -> ExitCode {
     hide_panic_messages();
-    let result = match Arguments::parse().command {
-        Command::Mcp(file) => wait_for(serve_mcp(&file.config)),
-        Command::Serve(file) => wait_for(serve_home(&file.config)),
-        Command::AssistantKey(file) => show_new_key(&file.config),
-        Command::MeasureModel(model) => measure_model(&model.file.config, model.ai, model.times),
-    };
-    match result {
+    match run(Arguments::parse().command) {
         Ok(()) => ExitCode::SUCCESS,
         Err(problem) => {
             eprintln!("statementproof: {problem}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn run(command: Command) -> Result<(), String> {
+    match command {
+        Command::Setup(wanted) => set_up(&wanted),
+        Command::Mcp(file) => wait_for(serve_mcp(&file.find()?)),
+        Command::Serve(file) => wait_for(serve_home(&file.find()?)),
+        Command::AssistantKey(file) => show_new_key(&file.find()?),
+        Command::MeasureModel(model) => measure_model(&model.file.find()?, model.ai, model.times),
     }
 }
 
