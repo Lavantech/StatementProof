@@ -40,18 +40,41 @@ The output shows counts and reason codes, never a merchant, an amount or a file 
 
 Compare one exported file with its statement by eye. The program cannot notice a mistake that its own checks share.
 
+## Versions and tags
+
+A version has three numbers, as in [Semantic Versioning](https://semver.org/). StatementProof has no version 1 yet, so for now they mean this.
+
+| Number | Grows when | Example |
+| --- | --- | --- |
+| First | Stays 0 until the owner decides that nothing below will change without a good reason | |
+| Second | You have to do something, or something you use works differently: a setting, a command, a tool of the assistant, the database or an exported file. New features count too. | 0.1.0 to 0.2.0 |
+| Third | Only mistakes were fixed | 0.2.0 to 0.2.1 |
+
+- A tag is `v` and the version in `Cargo.toml`, such as `v0.2.0`. A candidate for testing has the version `0.2.0-rc.1` and the tag `v0.2.0-rc.1`.
+- A tag has a message and never moves. When a release is broken, say so in its notes and publish the next version.
+- Every pull request that a user notices adds a line under **Unreleased** in the [changelog](../../CHANGELOG.md).
+
 ## Publishing a release
 
-The first releases contain the source code only. Users [build the image](../homelab/README.md) on their own server. A ready-made program or image would also have to carry the license texts of more than 250 libraries and a signature.
+A release contains the source code only. Homebrew builds it on the computer of the user, and a server [builds the image](../homelab/README.md). A ready-made program or image would also have to carry the license texts of more than 250 libraries and a signature.
 
 1. Check every condition in the table above, on the exact revision to release.
-2. Set `version` under `[workspace.package]` in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, and merge that change. A change that breaks a configuration file, a tool or a database raises the second number while the first one is 0.
+2. In one pull request, set `version` under `[workspace.package]` in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, and give the text under **Unreleased** in the changelog a heading with the version and the date, such as `## [0.2.0] - 2027-01-31`.
 3. Try the update from the previous release on a copy of a workspace. A database migration cannot be undone.
-4. Create a signed tag on the merged revision and push it, for example `git tag --sign v0.1.0 --message "StatementProof 0.1.0"` and `git push origin v0.1.0`.
-5. On GitHub, create a release from that tag. Say what changed, what the owner has to do before the update, and which known limits remain.
-6. Follow the home server guide on a clean computer, starting from the tag.
+4. After the merge, check that everything fits together and create the tag.
 
-A release is never replaced. When one is broken, say so in its notes and publish the next version.
+   ```sh
+   git switch main && git pull
+   sh scripts/check_release.sh v0.2.0
+   git tag --annotate v0.2.0 --message "StatementProof 0.2.0"
+   git push origin v0.2.0
+   ```
+
+5. The workflow **Release** checks the tag again, runs every test, installs the program with Homebrew and creates a draft with the text of the changelog. Read the draft and publish it.
+6. The summary of the workflow shows two lines with `url` and `sha256`. Put them into `Formula/statementproof.rb`, below `homepage` for the first release and in place of the old ones later.
+7. Follow the [setup](../mcp/README.md#set-it-up) and the home server guide on a clean computer, starting from the release.
+
+Run the workflow by hand on `main` to try everything except the draft. It then uses the text under **Unreleased**.
 
 ## Releasing the fix for a flaw
 

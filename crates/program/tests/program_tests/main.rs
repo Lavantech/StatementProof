@@ -18,6 +18,7 @@ mod http_assistant;
 mod measure_model_tests;
 mod perfect_ollama;
 mod program;
+mod release_check_tests;
 mod setup_tests;
 #[path = "../../../local-processor/tests/support/synthetic_statement.rs"]
 mod synthetic_statement;
