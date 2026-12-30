@@ -9,7 +9,7 @@ use statementproof_application::{
 use statementproof_domain::{Date, Fingerprint, StatementPeriod};
 
 use crate::WorkspaceStore;
-use crate::statement_records::{find_statement, insert_correction, insert_statement};
+use crate::statement_changes::{find_statement, insert_correction, insert_statement};
 use crate::stored_values::Stored;
 use crate::workspace_store::store_problem;
 

@@ -1,5 +1,7 @@
 mod ai_settings;
+mod background_job;
 mod configuration;
+mod job_status;
 mod local_processor;
 mod local_workspace;
 mod private_file;
@@ -12,10 +14,9 @@ pub use ai_settings::{AiSettings, CloudProvider, ModelSettings};
 pub use configuration::{
     AssistantSettings, Configuration, ConfigurationProblem, WorkspacePolicy, WorkspaceSettings,
 };
+pub use job_status::{JobFailure, JobState, JobStatus, StartedJob};
 pub use local_processor::{LocalProcessor, SetupProblem};
-pub use local_workspace::{
-    JobFailure, JobState, JobStatus, LocalWorkspace, ProcessingProblem, StartedJob,
-};
+pub use local_workspace::{LocalWorkspace, ProcessingProblem};
 pub use private_file::write_private_file;
 pub use private_panics::hide_panic_messages;
 pub use server_settings::{HomeAddress, ServerSettings, known_hosts};

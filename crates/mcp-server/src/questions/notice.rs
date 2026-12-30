@@ -1,7 +1,8 @@
 use statementproof_application::{ReviewCause, ReviewItem, StatementReview};
 
 use super::form::{Form, plain};
-use super::item_form::{file_names, open_causes};
+use super::item_message::file_names;
+use super::open_item::open_causes;
 use super::transactions::differences;
 use super::wording::{explain, explain_refusal};
 

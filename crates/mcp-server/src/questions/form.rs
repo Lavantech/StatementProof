@@ -1,4 +1,7 @@
+use statementproof_domain::Currency;
+
 const LONGEST_TEXT: usize = 120;
+const CURRENCIES: [Currency; 3] = [Currency::Cad, Currency::Usd, Currency::Aud];
 
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Form {
@@ -59,6 +62,14 @@ impl Choice {
             meaning: meaning.into(),
         }
     }
+}
+
+pub(super) fn currencies() -> Kind {
+    Kind::Choice(
+        CURRENCIES
+            .map(|currency| Choice::new(currency.code(), currency.code()))
+            .to_vec(),
+    )
 }
 
 pub(super) fn plain(text: &str) -> String {
