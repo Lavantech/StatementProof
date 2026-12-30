@@ -17,6 +17,10 @@ pub(crate) async fn ask(assistant: &RunningService<RoleClient, ()>, tool: &'stat
 
 pub(crate) async fn process(assistant: &RunningService<RoleClient, ()>) -> Value {
     ask(assistant, "process_statements").await;
+    finish_job(assistant).await
+}
+
+pub(crate) async fn finish_job(assistant: &RunningService<RoleClient, ()>) -> Value {
     let started = Instant::now();
     while started.elapsed() < LONGEST_JOB {
         let status = ask(assistant, "get_status").await;

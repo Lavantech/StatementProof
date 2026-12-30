@@ -110,12 +110,12 @@ impl Drop for FakeServer {
 fn read_request(stream: &TcpStream) -> Option<Request> {
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
-    reader.read_line(&mut line).unwrap();
+    reader.read_line(&mut line).ok()?;
     let path = line.split(' ').nth(1)?.to_owned();
     let mut headers = Vec::new();
     loop {
         let mut line = String::new();
-        reader.read_line(&mut line).unwrap();
+        reader.read_line(&mut line).ok()?;
         let Some((name, value)) = line.trim_end().split_once(": ") else {
             break;
         };
@@ -126,9 +126,9 @@ fn read_request(stream: &TcpStream) -> Option<Request> {
         headers,
         body: Value::Null,
     };
-    let length = request.header("content-length").unwrap().parse().unwrap();
+    let length = request.header("content-length")?.parse().ok()?;
     let mut body = vec![0; length];
-    reader.read_exact(&mut body).unwrap();
+    reader.read_exact(&mut body).ok()?;
     request.body = serde_json::from_slice(&body).unwrap();
     Some(request)
 }
