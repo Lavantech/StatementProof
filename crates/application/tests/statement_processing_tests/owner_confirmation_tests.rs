@@ -12,7 +12,9 @@ use statementproof_domain::{
 };
 
 use crate::agreeing_pair::{Entry, agreeing_pair, march};
-use crate::groups::{CSV_ALONE, PAIR, confirmed, intake, key, of_account, pair, source};
+use crate::groups::{
+    CSV_ALONE, PAIR, answered_with, confirmed, intake, key, of_account, pair, source,
+};
 use crate::in_memory_store::InMemoryStore;
 use crate::scripted_ai::WITHOUT_AI;
 
@@ -83,7 +85,8 @@ fn assess(
     group: &StatementGroup,
     confirmed: &ConfirmedStatement,
 ) -> ItemResult {
-    assess_group(group, confirmed, &WITHOUT_AI, store)
+    let decisions = answered_with(&store.decisions, group, confirmed);
+    assess_group(group, &decisions, &WITHOUT_AI, store)
         .unwrap()
         .result
 }
@@ -117,7 +120,7 @@ fn record(store: &mut InMemoryStore, group: StatementGroup) {
 }
 
 #[test]
-fn equal_balances_do_not_prove_an_answer_about_the_direction() {
+fn equal_balances_do_not_prove_answered_columns() {
     let there_and_back = [entry(None, 5, -450), entry(None, 9, 450)];
     let named = ConfirmedFacts {
         columns: Some(ConfirmedColumns::Named(vec!["Date".to_owned()])),
@@ -125,19 +128,17 @@ fn equal_balances_do_not_prove_an_answer_about_the_direction() {
     };
     let unproven = blocked(ReviewCause::DirectionUnproven);
 
-    for csv in [with_sign(), named] {
-        let store = answered(csv);
-        let alone = csv_of(&there_and_back);
-        let values = owes(OPENING_CENTS, OPENING_CENTS);
-        assert_eq!(assess(&store, &alone, &values), unproven);
-        let with_pdf = pair_of(&there_and_back);
-        assert_eq!(
-            assess(&store, &with_pdf, &ConfirmedStatement::default()),
-            unproven
-        );
-        let confirmed = confirming(Confirmation::Direction);
-        assert_eq!(accepted(&store, &with_pdf, &confirmed).key, key("1234"));
-    }
+    let store = answered(named);
+    let alone = csv_of(&there_and_back);
+    let values = owes(OPENING_CENTS, OPENING_CENTS);
+    assert_eq!(assess(&store, &alone, &values), unproven);
+    let with_pdf = pair_of(&there_and_back);
+    assert_eq!(
+        assess(&store, &with_pdf, &ConfirmedStatement::default()),
+        unproven
+    );
+    let confirmed = confirming(Confirmation::Direction);
+    assert_eq!(accepted(&store, &with_pdf, &confirmed).key, key("1234"));
 }
 
 #[test]

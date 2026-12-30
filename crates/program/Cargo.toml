@@ -13,10 +13,8 @@ path = "src/main.rs"
 [dependencies]
 statementproof-local-processor.workspace = true
 statementproof-mcp-server.workspace = true
-statementproof-review-server.workspace = true
 axum.workspace = true
 clap.workspace = true
-rpassword.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]

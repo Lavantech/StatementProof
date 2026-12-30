@@ -13,6 +13,10 @@ pub(crate) fn march(day: i8) -> Date {
 }
 
 pub(crate) fn csv_with(purchases: &[Purchase]) -> ParsedStatement {
+    csv_writing(purchases, SourceSign::PurchasesPositive)
+}
+
+pub(crate) fn csv_writing(purchases: &[Purchase], sign: SourceSign) -> ParsedStatement {
     let rows = purchases.iter().zip(2..).map(|((day, cents), line)| {
         let transaction = Transaction::new(
             None,
@@ -20,7 +24,7 @@ pub(crate) fn csv_with(purchases: &[Purchase]) -> ParsedStatement {
             "SYNTHETIC".to_owned(),
             None,
             Money::from_cents(*cents, Currency::Cad),
-            SourceSign::PurchasesPositive,
+            sign,
         );
         ParsedRow {
             line,

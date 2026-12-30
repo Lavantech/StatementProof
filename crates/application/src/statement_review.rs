@@ -33,8 +33,7 @@ pub fn review_statements<S: StatementRecords + JobStore>(
         .into_iter()
         .map(|group| {
             let sources = group.source_set();
-            let confirmed = decisions.statement_facts(&sources);
-            let assessment = assess_group(&group, &confirmed, rules, store)?;
+            let assessment = assess_group(&group, &decisions, rules, store)?;
             Ok(ReviewItem {
                 assessment: name_ai_problem(assessment, &sources, latest_job.as_ref()),
                 next_decision: decisions.next(&sources),

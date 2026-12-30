@@ -7,11 +7,13 @@ fn the_program_explains_its_commands() {
     assert!(output.status.success());
     let help = String::from_utf8(output.stdout).unwrap();
     assert!(help.contains("Turns bank statements into verified OFX files"));
-    for command in ["mcp", "review", "serve", "password", "assistant-key"] {
+    for command in ["mcp", "serve", "assistant-key"] {
         assert!(help.contains(command));
         assert_eq!(run(&[command]).status.code(), Some(2));
     }
-    assert_eq!(run(&["approve"]).status.code(), Some(2));
+    for unknown in ["approve", "review", "password"] {
+        assert_eq!(run(&[unknown]).status.code(), Some(2));
+    }
 }
 
 #[test]

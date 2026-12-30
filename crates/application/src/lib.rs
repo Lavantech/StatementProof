@@ -1,7 +1,6 @@
 mod ai_proposal;
 mod ai_reading;
 mod assessment;
-mod categories;
 mod column_matching;
 mod confirmation;
 mod confirmed_statement;
@@ -33,7 +32,6 @@ pub use ai_proposal::{
 };
 pub use ai_reading::discard_wrong_reading;
 pub use assessment::{AiReaders, Assessment, AssessmentRules, StatementRecords, assess_group};
-pub use categories::CategoryStore;
 pub use column_matching::{
     ColumnMatch, ColumnMatchStore, ColumnMatcher, NeededColumn, PrintedColumn, StatementField,
     UnknownColumns,
@@ -48,7 +46,8 @@ pub use format_detector::FormatDetector;
 pub use job::{ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, SourceSet};
 pub use left_out::{LeftOut, RowsLeftOut, left_out};
 pub use owner_decision::{
-    DecisionProblem, DecisionStore, OwnerDecision, OwnerDecisions, decide, take_back_csv_answers,
+    BlockedStatement, DecisionProblem, DecisionStore, OwnerDecision, OwnerDecisions, decide,
+    take_back_csv_answers,
 };
 pub use printed_text::{PrintedPage, PrintedText};
 pub use reconciliation::{

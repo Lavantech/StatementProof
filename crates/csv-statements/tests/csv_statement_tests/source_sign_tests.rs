@@ -1,6 +1,4 @@
-use statementproof_application::{
-    ConfirmedFacts, MissingFact, RowProblem, StatementParser, StatementProblem,
-};
+use statementproof_application::{ConfirmedFacts, RowProblem, StatementParser, StatementProblem};
 use statementproof_csv_statements::CsvStatementReader;
 use statementproof_domain::SourceSign::{self, PurchasesPositive};
 
@@ -25,10 +23,8 @@ fn customer_cents(
         .collect())
 }
 
-fn needs_the_sign() -> Result<Vec<Result<i64, RowProblem>>, StatementProblem> {
-    Err(StatementProblem::NeedsConfirmation(vec![
-        MissingFact::SourceSign,
-    ]))
+fn direction_unknown() -> Result<Vec<Result<i64, RowProblem>>, StatementProblem> {
+    Err(StatementProblem::DirectionUnknown)
 }
 
 #[test]
@@ -59,22 +55,22 @@ fn a_known_type_settles_the_sign_for_the_whole_file() {
 }
 
 #[test]
-fn types_that_do_not_say_the_direction_need_confirmation() {
+fn types_that_do_not_say_the_direction_leave_it_unknown() {
     assert_eq!(
         customer_cents(&[("Adjustment", "5.00"), ("", "-7.00")], None),
-        needs_the_sign()
+        direction_unknown()
     );
     assert_eq!(
         customer_cents(&[("Payment", "-5.00"), ("", "7.00")], None),
-        needs_the_sign()
+        direction_unknown()
     );
 }
 
 #[test]
-fn conflicting_types_need_confirmation() {
+fn conflicting_types_leave_the_direction_unknown() {
     assert_eq!(
         customer_cents(&[("Purchase", "5.00"), ("Purchase", "-7.00")], None),
-        needs_the_sign()
+        direction_unknown()
     );
 }
 
@@ -86,7 +82,7 @@ fn amounts_that_never_change_sign_need_every_type_to_be_clear() {
     );
     assert_eq!(
         customer_cents(&[("Purchase", "5.00"), ("Adjustment", "7.00")], None),
-        needs_the_sign()
+        direction_unknown()
     );
 }
 
@@ -115,6 +111,6 @@ fn zero_amounts_are_not_evidence() {
     );
     assert_eq!(
         customer_cents(&[("Purchase", "0.00"), ("Adjustment", "7.00")], None),
-        needs_the_sign()
+        direction_unknown()
     );
 }

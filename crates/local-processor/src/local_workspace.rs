@@ -1,19 +1,19 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use statementproof_application::{
-    CategoryStore, ConfirmedFacts, DecisionProblem, DecisionStore, ExportScope, ExportTools, Job,
-    JobId, JobProblem, JobStore, LeftOut, OwnerDecision, RecordedStatement, SourceSet,
-    StatementExport, StatementHistory, StatementIntake, StatementReaders, StatementReview,
-    StatementRevision, StoreProblem, TooManyFiles, decide, discard_wrong_reading,
-    export_statements, left_out, review_statements, run_job, start_job, take_back_csv_answers,
-    take_in_statements,
+    ConfirmedFacts, DecisionProblem, DecisionStore, ExportScope, ExportTools, Job, JobId,
+    JobProblem, JobStore, LeftOut, OwnerDecision, RecordedStatement, SourceSet, StatementExport,
+    StatementHistory, StatementIntake, StatementReaders, StatementReview, StoreProblem,
+    TooManyFiles, decide, discard_wrong_reading, export_statements, left_out, review_statements,
+    run_job, start_job, take_back_csv_answers, take_in_statements,
 };
 use statementproof_csv_statements::CsvStatementReader;
-use statementproof_domain::{Category, Fingerprint};
+use statementproof_domain::Fingerprint;
 use statementproof_ofx_export::{OfxReader, OfxWriter};
 use statementproof_pdf_statements::PdfStatementReader;
 use statementproof_statement_files::Workspace;
@@ -21,6 +21,8 @@ use statementproof_statement_files::Workspace;
 use crate::WorkspacePolicy;
 use crate::shared_store::SharedStore;
 use crate::workspace_ai::WorkspaceAi;
+
+const PAUSE: Duration = Duration::from_millis(20);
 
 #[derive(Debug)]
 pub struct LocalWorkspace {
@@ -70,6 +72,7 @@ struct BackgroundJob {
     id: JobId,
     thread: JoinHandle<()>,
     failure: Arc<OnceLock<JobFailure>>,
+    was_awaited: bool,
 }
 
 impl LocalWorkspace {
@@ -130,34 +133,6 @@ impl LocalWorkspace {
         .map_err(ProcessingProblem::Store)
     }
 
-    #[must_use]
-    pub fn category_names(&self) -> &BTreeSet<Category> {
-        &self.policy.categories
-    }
-
-    pub fn categories(
-        &self,
-        statement: &StatementRevision,
-    ) -> Result<BTreeMap<usize, Category>, ProcessingProblem> {
-        let mut categories = self
-            .store
-            .categories(statement)
-            .map_err(ProcessingProblem::Store)?;
-        categories.retain(|_, category| self.policy.categories.contains(category));
-        Ok(categories)
-    }
-
-    pub fn set_categories(
-        &self,
-        statement: &StatementRevision,
-        categories: &BTreeMap<usize, Option<Category>>,
-    ) -> Result<(), ProcessingProblem> {
-        self.store
-            .clone()
-            .set_categories(statement, categories)
-            .map_err(ProcessingProblem::Store)
-    }
-
     pub fn statements(&self) -> Result<Vec<RecordedStatement>, ProcessingProblem> {
         self.store.statements().map_err(ProcessingProblem::Store)
     }
@@ -178,6 +153,18 @@ impl LocalWorkspace {
         };
         *background = Some(self.run_in_background(started.id.clone(), intake));
         Ok(started)
+    }
+
+    pub fn process_within(&self, limit: Duration) -> Result<JobStatus, ProcessingProblem> {
+        let started = self.process()?;
+        self.await_job(&started.id, limit)
+    }
+
+    pub fn resume_within(&self, limit: Duration) -> Result<JobStatus, ProcessingProblem> {
+        match self.job_nobody_awaited()? {
+            Some(id) => self.await_job(&id, limit),
+            None => self.process_within(limit),
+        }
     }
 
     #[must_use]
@@ -282,7 +269,42 @@ impl LocalWorkspace {
             id,
             thread,
             failure,
+            was_awaited: false,
         }
+    }
+
+    fn await_job(&self, id: &JobId, limit: Duration) -> Result<JobStatus, ProcessingProblem> {
+        let started = Instant::now();
+        while self.running_job().as_ref() == Some(id)
+            && let Some(left) = limit.checked_sub(started.elapsed())
+        {
+            thread::sleep(left.min(PAUSE));
+        }
+        let status = self
+            .job(Some(id))?
+            .ok_or(ProcessingProblem::Store(StoreProblem::Damaged))?;
+        let mut background = self.background();
+        if let Some(job) = background.as_mut().filter(|job| job.id == *id) {
+            job.was_awaited = status.state != JobState::Running;
+        }
+        Ok(status)
+    }
+
+    fn job_nobody_awaited(&self) -> Result<Option<JobId>, ProcessingProblem> {
+        let background = self.background();
+        let id = background
+            .as_ref()
+            .filter(|job| !job.was_awaited)
+            .map(|job| job.id.clone());
+        drop(background);
+        let Some(id) = id else {
+            return Ok(None);
+        };
+        let intake = self.take_in()?;
+        let status = self.job(Some(&id))?;
+        Ok(status
+            .filter(|status| status.state != JobState::Interrupted && status.job.covers(&intake))
+            .map(|_| id))
     }
 
     fn running_job(&self) -> Option<JobId> {

@@ -5,7 +5,7 @@ use crate::ai_reading::read_with_ai;
 use crate::assessment::needs_review;
 use crate::statement_review::name_problem;
 use crate::{
-    AiProblem, AssessmentRules, ConfirmedStatement, ItemResult, Job, JobId, JobStore, ReviewCause,
+    AiProblem, AssessmentRules, ItemResult, Job, JobId, JobStore, OwnerDecisions, ReviewCause,
     SourceSet, StatementGroup, StatementIntake, StatementRecords, StoreProblem, assess_group,
 };
 
@@ -56,10 +56,7 @@ pub fn run_job<S: JobStore + StatementRecords>(
             .iter()
             .find(|group| group.source_set() == item.sources);
         let result = match group {
-            Some(group) => {
-                let confirmed = decisions.statement_facts(&item.sources);
-                process_group(group, &confirmed, rules, store, &mut outage)
-            }
+            Some(group) => process_group(group, &decisions, rules, store, &mut outage),
             None => Ok(needs_review([ReviewCause::SourcesChanged])),
         };
         result
@@ -89,12 +86,12 @@ impl Job {
 
 fn process_group(
     group: &StatementGroup,
-    confirmed: &ConfirmedStatement,
+    decisions: &OwnerDecisions,
     rules: &AssessmentRules<'_>,
     store: &mut impl StatementRecords,
     outage: &mut Option<AiProblem>,
 ) -> Result<ItemResult, StoreProblem> {
-    let mut result = assess_group(group, confirmed, rules, store)?.result;
+    let mut result = assess_group(group, decisions, rules, store)?.result;
     let (Some(ai), ItemResult::NeedsReview(causes)) = (rules.ai, &mut result) else {
         return Ok(result);
     };
@@ -104,7 +101,7 @@ fn process_group(
     let problem = match *outage {
         Some(problem) => problem,
         None => match read_with_ai(group, ai, store)? {
-            Ok(()) => return Ok(assess_group(group, confirmed, rules, store)?.result),
+            Ok(()) => return Ok(assess_group(group, decisions, rules, store)?.result),
             Err(problem) => problem,
         },
     };

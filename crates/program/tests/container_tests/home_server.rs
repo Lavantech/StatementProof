@@ -5,7 +5,6 @@ use std::process::Command;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use statementproof_review_server::choose_password;
 use tempfile::TempDir;
 
 use crate::http_assistant::HttpAssistant;
@@ -18,9 +17,6 @@ const SETTINGS: &str = "\
 statements = [\"/statements/home\"]
 outbox = \"/exports/home\"
 state = \"/state/home\"
-
-[review]
-password_file = \"/settings/review-password\"
 
 [server]
 listen = \"0.0.0.0:8420\"
@@ -44,8 +40,6 @@ impl HomeServer {
         }
         fs::write(root.path().join("settings/statementproof.toml"), SETTINGS).unwrap();
         fs::write(root.path().join("limits.yaml"), LIMITS).unwrap();
-        let password = root.path().join("settings/review-password");
-        choose_password(&password, |_| Ok("synthetic owner password".to_owned())).unwrap();
         Self { root, _turn: turn }
     }
 
@@ -63,14 +57,12 @@ impl HomeServer {
     }
 
     pub(crate) fn start(&self, key: &str) -> (HttpAssistant, Duration) {
-        let assistant = HttpAssistant::new(&format!("http://localhost:{PORT}"), key);
+        let address = format!("http://localhost:{PORT}");
+        let assistant = HttpAssistant::new(&address, key);
         let started = Instant::now();
         self.compose(&["up", "--detach", "--no-build"]);
         while started.elapsed() < LONGEST_START {
-            if assistant
-                .open("/sign-in")
-                .is_ok_and(|page| page.status() == 200)
-            {
+            if is_answered(&address) {
                 return (assistant, started.elapsed());
             }
             std::thread::sleep(Duration::from_millis(20));
@@ -117,6 +109,11 @@ impl Drop for HomeServer {
     fn drop(&mut self) {
         self.compose(&["down", "--timeout", "10"]);
     }
+}
+
+fn is_answered(address: &str) -> bool {
+    let without_a_key = ureq::get(format!("{address}/mcp")).call();
+    matches!(without_a_key, Err(ureq::Error::StatusCode(401)))
 }
 
 fn run(command: &mut Command) -> String {

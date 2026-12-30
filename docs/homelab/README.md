@@ -1,8 +1,8 @@
 # Home server
 
-Run StatementProof in Docker on a computer at home, and reach the [review page](../review/README.md) and the [assistant tools](../mcp/README.md) from your other devices.
+Run StatementProof in Docker on a computer at home, and use it from an [AI assistant](../mcp/README.md) on your other devices.
 
-One program serves both. The review page asks for your password, and an assistant needs a key. Docker publishes the port only to the server itself, so nothing is reachable from your network until you add an encrypted address in front of it.
+An assistant needs a key. Docker publishes the port only to the server itself, so nothing is reachable from your network until you add an encrypted address in front of it.
 
 ## Install
 
@@ -37,19 +37,15 @@ You need Docker 28 or newer with Compose on Linux or macOS, about 4 GB of free d
    outbox = "/exports/personal"
    state = "/state/personal"
 
-   [review]
-   password_file = "/settings/review-password"
-
    [server]
    listen = "0.0.0.0:8420"
    assistant_key_file = "/settings/assistant-key"
    ```
 
-5. Build the program, choose your password, and make a key for the assistant. The key is shown once. Do this yourself in a terminal, never through an assistant.
+5. Build the program and make a key for the assistant. The key is shown once. Do this yourself in a terminal, never through an assistant.
 
    ```sh
    docker compose build
-   docker compose run --rm statementproof password
    docker compose run --rm statementproof assistant-key
    ```
 
@@ -60,7 +56,7 @@ You need Docker 28 or newer with Compose on Linux or macOS, about 4 GB of free d
    docker compose logs
    ```
 
-On the server itself, the review page is now at `http://localhost:8420`. From another computer you can already use it through SSH. Run `ssh -L 8420:localhost:8420 your-server` and open the same address.
+On the server itself, the assistant tools are now at `http://localhost:8420/mcp`. From another computer you can already use them through SSH. Run `ssh -L 8420:localhost:8420 your-server` and use the same address.
 
 ### Folders
 
@@ -69,7 +65,7 @@ On the server itself, the review page is now at `http://localhost:8420`. From an
 | `statements` | `/statements` | Read only. Docker refuses every change. |
 | `exports` | `/exports` | Write OFX files |
 | `state` | `/state` | Keep the database of each workspace |
-| `settings` | `/settings` | Read the configuration, and save the password and the key when you choose new ones |
+| `settings` | `/settings` | Read the configuration, and save the key when you make a new one |
 
 Every other part of the container is read-only. The program runs as your user, without any special rights and with at most 2 GB of memory.
 
@@ -81,11 +77,11 @@ Every other part of the container is read-only. The program runs as your user, w
 | `address` | The `https://` address your other devices use |
 | `assistant_key_file` | File for a hash of the assistant's key. The key itself is never written. |
 
-The `port` under `[review]` is only for `statementproof review`. To use another port on the server, add `STATEMENTPROOF_PORT=9000` to `.env`.
+To use another port on the server, add `STATEMENTPROOF_PORT=9000` to `.env`.
 
 ## Reach it from other devices
 
-The program speaks plain HTTP, so it needs something in front of it that encrypts. Without `address` it answers only to `localhost`. With `address` it also answers to that name, and your browser sends the sign-in only over HTTPS. It refuses any other name, including the IP address of the server.
+The program speaks plain HTTP, so it needs something in front of it that encrypts. Without `address` it answers only to `localhost`. With `address` it also answers to that name. It refuses any other name, including the IP address of the server.
 
 **A private network.** With [Tailscale](https://tailscale.com/docs/features/tailscale-serve) on the server and on your devices, this gives the server an HTTPS address that only your devices can reach.
 
@@ -111,7 +107,7 @@ address = "https://nas.example.com"
 docker compose restart
 ```
 
-Do not make the address reachable from the internet. A password and a key protect it, but nothing at home needs it to be public. Do not publish the port in `compose.yaml` on another address either.
+Do not make the address reachable from the internet. A key protects it, but nothing at home needs it to be public. Do not publish the port in `compose.yaml` on another address either.
 
 ### Connect an assistant
 
@@ -129,7 +125,7 @@ Give the assistant the address with `/mcp` at the end, and the key. Most assista
 }
 ```
 
-The assistant gets the same five tools and [sees the same fields](../mcp/README.md#what-the-assistant-sees) as on your own computer. A job continues on the server when the assistant disconnects. An assistant that runs in the cloud cannot reach a home network, and one that insists on signing in with OAuth is not supported.
+The assistant gets the same tools and [sees the same fields](../mcp/README.md#what-the-assistant-sees) as on your own computer. Its [forms](../questions/README.md) open on the device where you use it. A job continues on the server when the assistant disconnects. An assistant that runs in the cloud cannot reach a home network, and one that insists on signing in with OAuth is not supported.
 
 If the key was seen by someone, make a new one and restart. The old key then stops working.
 
@@ -144,7 +140,7 @@ A container cannot reach an Ollama that listens on `127.0.0.1` of the server. Ru
 
 ## Back up
 
-The folders `state` and `settings` hold everything StatementProof cannot create again: the history of your statements, your answers and categories, and what was exported. Stop the program first, so that the copy is complete.
+The folders `state` and `settings` hold everything StatementProof cannot create again: the history of your statements, your answers, and what was exported. Stop the program first, so that the copy is complete.
 
 ```sh
 docker compose stop
@@ -166,7 +162,7 @@ Only your user account can read the copy, but it is not encrypted. Treat it like
 3. Copy your statements into `statements` again.
 4. Build and start it with `docker compose up --detach --build`.
 
-Your password and the assistant's key still work. Process the statements once. Those in the copy count as unchanged and are not exported again. Ask the assistant to export everything if the files in `exports` are lost.
+The assistant's key still works. Export once. The statements in the copy count as unchanged and are not exported again. Ask the assistant to export everything if the files in `exports` are lost.
 
 Without a copy, nothing is lost from your statements, but the history starts again. Every transaction then counts as new, your answers are gone, and the next export repeats everything.
 
@@ -185,7 +181,7 @@ Measured in Docker, limited to two processors and 2 GB of memory.
 
 | | Target | Measured |
 | --- | --- | --- |
-| Start until the first page | 5 s | 0.3 s |
+| Start until the first answer | 5 s | 0.3 s |
 | Memory while idle | 100 MB | 11 MB |
 | Processor while idle | 1 % | 0.0 % |
 | 100,000 CSV rows | 10 s | 2.0 s |

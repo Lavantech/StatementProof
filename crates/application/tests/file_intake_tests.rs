@@ -6,15 +6,15 @@ use std::path::PathBuf;
 use statementproof_application::{
     ConfirmedFacts, Document, DuplicateFile, EvidenceProblem, EvidenceReader, FileListing,
     FileProblem, FormatDetector, MissingFact, ParsedStatement, RefusedFile, RowProblem,
-    StatementEvidence, StatementFile, StatementIntake, StatementParser, StatementProblem,
-    StatementReaders, StatementSource, TooManyFiles, take_in_statements,
+    SourceContent, StatementEvidence, StatementFile, StatementIntake, StatementParser,
+    StatementProblem, StatementReaders, StatementSource, TooManyFiles, take_in_statements,
 };
 use statementproof_domain::ExtractionPlan::{self, PdfOnly, Review};
 use statementproof_domain::ReviewReason::{
     AmbiguousSources, PossibleCsvNotRead, UnreadableSource, UnsupportedFormat,
 };
-use statementproof_domain::{Currency, Fingerprint, SourceFormat};
-use support::{Purchase, csv_with, march, pdf_between, pdf_with};
+use statementproof_domain::{Currency, Fingerprint, SourceFormat, SourceSign};
+use support::{Purchase, csv_with, csv_writing, march, pdf_between, pdf_with};
 
 const CSV_ALONE: ExtractionPlan = ExtractionPlan::Csv {
     has_pdf_evidence: false,
@@ -115,7 +115,16 @@ impl StatementParser for SyntheticReader {
                 MissingFact::Currency,
             ]));
         }
-        let mut statement = csv_with(&purchases(document));
+        if document.starts_with(b"csv either way") && confirmed.source_sign.is_none() {
+            return Err(StatementProblem::DirectionUnknown);
+        }
+        if document.starts_with(b"csv either way damaged") {
+            return Err(StatementProblem::UnrecognizedLayout);
+        }
+        let mut statement = match confirmed.source_sign {
+            Some(sign) => csv_writing(&purchases(document), sign),
+            None => csv_with(&purchases(document)),
+        };
         if document.starts_with(b"csv broken") {
             for row in &mut statement.rows {
                 row.outcome = Err(RowProblem::InvalidAmount);
@@ -456,4 +465,41 @@ fn debug_output_hides_file_names_and_content() {
     for hidden in ["1234", "copy", "inbox", "1250", "SYNTHETIC"] {
         assert!(!output.contains(hidden), "{hidden}");
     }
+}
+
+#[test]
+fn a_csv_that_does_not_say_its_direction_is_read_both_ways() {
+    let text = "csv either way 3=1250 9=-335";
+    let files = [("a.csv", text), ("a.pdf", "pdf 3=1250 9=-335")];
+    let written = [(3, 1250), (9, -335)];
+
+    let intake = take_in(&files);
+    assert_eq!(plans(&intake), [group(&["a.csv", "a.pdf"], CSV_WITH_PDF)]);
+    assert_eq!(
+        intake.groups[0].sources[0].content,
+        SourceContent::CsvInEitherDirection {
+            purchases_positive: csv_writing(&written, SourceSign::PurchasesPositive),
+            purchases_negative: csv_writing(&written, SourceSign::PurchasesNegative),
+        }
+    );
+
+    let answer = ConfirmedFacts {
+        source_sign: Some(SourceSign::PurchasesNegative),
+        ..ConfirmedFacts::default()
+    };
+    let answered = take_in_confirmed(&files, &BTreeMap::from([(fingerprint(text), answer)]));
+    assert_eq!(
+        answered.groups[0].sources[0].content,
+        SourceContent::Csv(Ok(csv_writing(&written, SourceSign::PurchasesNegative)))
+    );
+}
+
+#[test]
+fn a_csv_that_can_be_read_in_neither_direction_is_unreadable() {
+    let intake = take_in(&[("a.csv", "csv either way damaged")]);
+
+    assert_eq!(
+        intake.groups[0].sources[0].content,
+        SourceContent::Csv(Err(StatementProblem::UnrecognizedLayout))
+    );
 }

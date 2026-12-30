@@ -13,12 +13,15 @@ use statementproof_domain::{
 };
 
 use crate::agreeing_pair::{Entry, agreeing_pair, march};
-use crate::groups::{CLOSING_CENTS, OPENING_CENTS, PAIR, confirmed, csv_alone, key, pair, source};
+use crate::groups::{
+    CLOSING_CENTS, OPENING_CENTS, PAIR, answered_with, confirmed, csv_alone, key, pair, source,
+};
 use crate::in_memory_store::InMemoryStore;
 use crate::scripted_ai::{WITHOUT_AI, printed_pages};
 
 fn assess(group: &StatementGroup, confirmed: &ConfirmedStatement) -> Assessment {
-    assess_group(group, confirmed, &WITHOUT_AI, &InMemoryStore::default()).unwrap()
+    let decisions = answered_with(&[], group, confirmed);
+    assess_group(group, &decisions, &WITHOUT_AI, &InMemoryStore::default()).unwrap()
 }
 
 fn accepted(group: &StatementGroup, confirmed: &ConfirmedStatement) -> StatementContents {
@@ -289,7 +292,7 @@ fn rows_without_a_posting_date_count_by_the_day_they_were_made() {
 
     let assessment = assess_group(
         &group,
-        &confirmed(),
+        &answered_with(&[], &group, &confirmed()),
         &AssessmentRules {
             missing_posting_dates: UseTransactionDates,
             ..WITHOUT_AI
@@ -315,8 +318,11 @@ fn a_history_that_cannot_be_read_stops_the_assessment() {
         ..InMemoryStore::default()
     };
 
+    let group = csv_alone(1);
+    let decisions = answered_with(&[], &group, &confirmed());
+
     assert_eq!(
-        assess_group(&csv_alone(1), &confirmed(), &WITHOUT_AI, &store),
+        assess_group(&group, &decisions, &WITHOUT_AI, &store),
         Err(StoreProblem::Unavailable)
     );
 }

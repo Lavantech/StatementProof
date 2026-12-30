@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use statementproof_domain::{ExtractionPlan, Fingerprint, ReviewReason, SourceFormat};
+use statementproof_domain::{ExtractionPlan, Fingerprint, ReviewReason, SourceFormat, SourceSign};
 
 use crate::statement_matching::is_most;
 use crate::{
@@ -24,22 +24,26 @@ pub struct StatementIntake {
     pub other_files: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatementGroup {
     pub plan: ExtractionPlan,
     pub sources: Vec<SourceFile>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceFile {
     pub file: StatementFile,
     pub fingerprint: Fingerprint,
     pub content: SourceContent,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SourceContent {
     Csv(Result<ParsedStatement, StatementProblem>),
+    CsvInEitherDirection {
+        purchases_positive: ParsedStatement,
+        purchases_negative: ParsedStatement,
+    },
     Pdf(Result<StatementEvidence, EvidenceProblem>),
     NoReader(SourceFormat),
 }
@@ -55,7 +59,38 @@ impl SourceContent {
     pub fn statement(&self) -> Option<&ParsedStatement> {
         match self {
             Self::Csv(statement) => statement.as_ref().ok(),
+            Self::CsvInEitherDirection {
+                purchases_positive,
+                purchases_negative,
+            } => [purchases_positive, purchases_negative]
+                .into_iter()
+                .min_by_key(|statement| statement.unread_rows()),
             Self::Pdf(_) | Self::NoReader(_) => None,
+        }
+    }
+
+    pub(crate) fn readings(&self, answered: Option<SourceSign>) -> Vec<&ParsedStatement> {
+        match (self, answered) {
+            (
+                Self::CsvInEitherDirection {
+                    purchases_positive,
+                    purchases_negative,
+                },
+                None,
+            ) => vec![purchases_positive, purchases_negative],
+            (
+                Self::CsvInEitherDirection {
+                    purchases_positive, ..
+                },
+                Some(SourceSign::PurchasesPositive),
+            ) => vec![purchases_positive],
+            (
+                Self::CsvInEitherDirection {
+                    purchases_negative, ..
+                },
+                Some(SourceSign::PurchasesNegative),
+            ) => vec![purchases_negative],
+            _ => self.statement().into_iter().collect(),
         }
     }
 
@@ -63,7 +98,7 @@ impl SourceContent {
     pub fn evidence(&self) -> Option<&StatementEvidence> {
         match self {
             Self::Pdf(evidence) => evidence.as_ref().ok(),
-            Self::Csv(_) | Self::NoReader(_) => None,
+            Self::Csv(_) | Self::CsvInEitherDirection { .. } | Self::NoReader(_) => None,
         }
     }
 }
@@ -134,16 +169,42 @@ fn read_content(
                 .get(&document.fingerprint)
                 .cloned()
                 .unwrap_or_default();
-            SourceContent::Csv(readers.csv.parse(&document.bytes, &facts))
+            read_csv(&document.bytes, readers.csv, &facts)
         }
         SourceFormat::Pdf => SourceContent::Pdf(readers.pdf.read_evidence(&document.bytes)),
         SourceFormat::Xlsx | SourceFormat::Unknown => SourceContent::NoReader(format),
     }
 }
 
+fn read_csv(bytes: &[u8], parser: &dyn StatementParser, facts: &ConfirmedFacts) -> SourceContent {
+    let read = |source_sign| {
+        let facts = ConfirmedFacts {
+            source_sign,
+            ..facts.clone()
+        };
+        parser.parse(bytes, &facts)
+    };
+    let as_written = read(facts.source_sign);
+    if as_written != Err(StatementProblem::DirectionUnknown) {
+        return SourceContent::Csv(as_written);
+    }
+    let positive = read(Some(SourceSign::PurchasesPositive));
+    let negative = read(Some(SourceSign::PurchasesNegative));
+    match (positive, negative) {
+        (Ok(purchases_positive), Ok(purchases_negative)) => SourceContent::CsvInEitherDirection {
+            purchases_positive,
+            purchases_negative,
+        },
+        (Err(problem), _) | (_, Err(problem)) => SourceContent::Csv(Err(problem)),
+    }
+}
+
 fn may_be_an_unread_csv(source: &SourceFile) -> bool {
     match &source.content {
-        SourceContent::Csv(Ok(statement)) => statement.is_unreadable(),
+        SourceContent::Csv(Ok(_)) | SourceContent::CsvInEitherDirection { .. } => source
+            .content
+            .statement()
+            .is_some_and(ParsedStatement::is_unreadable),
         SourceContent::Csv(Err(_)) | SourceContent::NoReader(_) => true,
         SourceContent::Pdf(_) => false,
     }
@@ -223,7 +284,9 @@ fn may_list_the_same_entries(amounts: &BTreeSet<u64>, evidence: &StatementEviden
 
 fn plan_unread(content: &SourceContent) -> Option<ExtractionPlan> {
     match content {
-        SourceContent::Csv(Ok(_)) | SourceContent::Pdf(Ok(_)) => None,
+        SourceContent::Csv(Ok(_))
+        | SourceContent::CsvInEitherDirection { .. }
+        | SourceContent::Pdf(Ok(_)) => None,
         SourceContent::Csv(Err(_)) | SourceContent::Pdf(Err(_)) => {
             Some(ExtractionPlan::Review(ReviewReason::UnreadableSource))
         }

@@ -1,12 +1,15 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use schemars::JsonSchema;
 use serde::Serialize;
 use statementproof_application::{
-    ExportProblem, ItemOutcome, LeftOut, OutboxProblem, RecordedStatement, StatementExport,
-    StatementIntake, StatementKey,
+    ExportProblem, ItemOutcome, LeftOut, OutboxProblem, RecordedStatement, ReviewItem,
+    StatementExport, StatementIntake, StatementKey,
 };
-use statementproof_domain::ExtractionPlan;
+use statementproof_domain::{Date, ExtractionPlan};
 use statementproof_local_processor::{JobState, JobStatus, StartedJob};
 
+use crate::questions::{Choice, Form, Kind, Question, open_causes};
 use crate::tool_problem::ToolProblem;
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -75,21 +78,69 @@ enum State {
 pub(crate) struct ReviewList {
     workspace: String,
     job_id: String,
-    items: Vec<ReviewItem>,
+    items: Vec<JobItem>,
     rows_left_out: usize,
     files_not_opened: usize,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
-struct ReviewItem {
+struct JobItem {
     item: usize,
     causes: Vec<&'static str>,
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ExportList {
     workspace: String,
+    state: State,
+    stopped_by: Option<&'static str>,
     exports: Vec<ExportSummary>,
+    waiting: Vec<Waiting>,
+    rows_left_out: Vec<RowsLeftOut>,
+    files_not_opened: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    questions: Vec<WrittenForm>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub(crate) struct Waiting {
+    causes: Vec<&'static str>,
+    first_day: Option<String>,
+    last_day: Option<String>,
+    question: Asked,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Asked {
+    None,
+    NotAnswered,
+    NotPossible,
+    Open,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct RowsLeftOut {
+    rows: usize,
+    first_day: Option<String>,
+    last_day: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct WrittenForm {
+    question_id: String,
+    about: String,
+    ask_for: Vec<WrittenQuestion>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct WrittenQuestion {
+    name: String,
+    label: String,
+    hint: String,
+    choices: BTreeMap<String, String>,
+    suggested: String,
+    is_required: bool,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -190,20 +241,14 @@ impl Status {
         Self {
             workspace,
             job_id: status.job.id.to_string(),
-            state: match status.state {
-                JobState::Running => State::Running,
-                JobState::Interrupted => State::Interrupted,
-                JobState::Finished => State::Finished,
-            },
+            state: status.state.into(),
             total: status.job.items.len(),
             finished: outcomes.len(),
             recorded: count(|outcome| matches!(outcome, ItemOutcome::Recorded(_))),
             unchanged: count(|outcome| matches!(outcome, ItemOutcome::Unchanged(_))),
             corrected: count(|outcome| matches!(outcome, ItemOutcome::Corrected(_))),
             needs_review: count(|outcome| matches!(outcome, ItemOutcome::NeedsReview(_))),
-            stopped_by: status
-                .stopped_by
-                .map(|failure| ToolProblem::from(failure).into()),
+            stopped_by: why_it_stopped(status),
         }
     }
 }
@@ -214,7 +259,7 @@ impl ReviewList {
             (1..)
                 .zip(&status.job.items)
                 .filter_map(|(item, job_item)| match &job_item.outcome {
-                    Some(ItemOutcome::NeedsReview(causes)) => Some(ReviewItem {
+                    Some(ItemOutcome::NeedsReview(causes)) => Some(JobItem {
                         item,
                         causes: causes.iter().map(|cause| cause.code()).collect(),
                     }),
@@ -231,10 +276,97 @@ impl ReviewList {
 }
 
 impl ExportList {
-    pub(crate) fn new(workspace: String, exports: &[StatementExport]) -> Self {
+    pub(crate) fn new(
+        workspace: String,
+        unfinished: Option<&JobStatus>,
+        exports: &[StatementExport],
+        waiting: Vec<Waiting>,
+        left_out: &LeftOut,
+        questions: Vec<Form>,
+    ) -> Self {
         Self {
             workspace,
+            state: unfinished.map_or(State::Finished, |status| status.state.into()),
+            stopped_by: unfinished.and_then(why_it_stopped),
             exports: exports.iter().map(ExportSummary::new).collect(),
+            waiting,
+            rows_left_out: left_out.rows.iter().map(RowsLeftOut::new).collect(),
+            files_not_opened: left_out.refused.len(),
+            questions: questions.into_iter().map(WrittenForm::from).collect(),
+        }
+    }
+}
+
+impl Waiting {
+    pub(crate) fn new(item: &ReviewItem, question: Asked) -> Self {
+        let (first_day, last_day) = written(days_of(item));
+        Self {
+            causes: open_causes(item)
+                .into_iter()
+                .map(|cause| cause.code())
+                .collect(),
+            first_day,
+            last_day,
+            question,
+        }
+    }
+}
+
+impl RowsLeftOut {
+    fn new(rows: &statementproof_application::RowsLeftOut) -> Self {
+        let (first_day, last_day) = written(rows.days);
+        Self {
+            rows: rows.count,
+            first_day,
+            last_day,
+        }
+    }
+}
+
+impl From<Form> for WrittenForm {
+    fn from(form: Form) -> Self {
+        Self {
+            question_id: form.id,
+            about: form.message,
+            ask_for: form
+                .questions
+                .into_iter()
+                .map(WrittenQuestion::from)
+                .collect(),
+        }
+    }
+}
+
+impl From<Question> for WrittenQuestion {
+    fn from(question: Question) -> Self {
+        let choices = match question.kind {
+            Kind::Choice(choices) => choices,
+            Kind::Yes => vec![Choice {
+                value: true.to_string(),
+                meaning: question.label.clone(),
+            }],
+            Kind::Digits | Kind::Day | Kind::Text => Vec::new(),
+        };
+        Self {
+            name: question.name,
+            label: question.label,
+            hint: question.hint,
+            choices: choices
+                .into_iter()
+                .map(|choice| (choice.value, choice.meaning))
+                .collect(),
+            suggested: question.suggested,
+            is_required: question.is_required,
+        }
+    }
+}
+
+impl From<JobState> for State {
+    fn from(state: JobState) -> Self {
+        match state {
+            JobState::Running => Self::Running,
+            JobState::Interrupted => Self::Interrupted,
+            JobState::Finished => Self::Finished,
         }
     }
 }
@@ -264,6 +396,44 @@ impl From<ExportProblem> for Problem {
             ExportProblem::NotPublished(OutboxProblem::Unwritable) => Self::OutboxUnavailable,
         }
     }
+}
+
+fn why_it_stopped(status: &JobStatus) -> Option<&'static str> {
+    status
+        .stopped_by
+        .map(|failure| ToolProblem::from(failure).into())
+}
+
+fn days_of(item: &ReviewItem) -> Option<(Date, Date)> {
+    let sources = &item.group.sources;
+    let printed = sources
+        .iter()
+        .filter_map(|source| source.content.evidence())
+        .find_map(|evidence| evidence.period.found());
+    let period = printed.or(item.next_decision.statement.period.as_ref());
+    if let Some(period) = period {
+        return Some((period.first(), period.last()));
+    }
+    let days = sources
+        .iter()
+        .filter_map(|source| source.content.statement())
+        .flat_map(|statement| &statement.rows)
+        .filter_map(|row| row.outcome.as_ref().ok())
+        .filter_map(|transaction| {
+            transaction
+                .posting_date()
+                .or(transaction.transaction_date())
+        });
+    let days: BTreeSet<Date> = days.collect();
+    days.first().copied().zip(days.last().copied())
+}
+
+fn written(days: Option<(Date, Date)>) -> (Option<String>, Option<String>) {
+    let (first, last) = days.unzip();
+    (
+        first.map(|day| day.to_string()),
+        last.map(|day| day.to_string()),
+    )
 }
 
 fn days(key: &StatementKey) -> (String, String) {

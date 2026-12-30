@@ -7,6 +7,7 @@ use statementproof_local_processor::{Configuration, LocalProcessor};
 use statementproof_mcp_server::{ServerStopped, serve_assistant};
 
 const DOCUMENTED: &str = include_str!("../../../../docs/mcp/README.md");
+const IN_WORDS: &str = "[assistant]\nmay_pass_answers = true";
 const TOOLS: [&str; 5] = [
     "export_ofx",
     "get_status",
@@ -79,7 +80,7 @@ async fn each_tool_says_whether_it_changes_anything() {
         assert_eq!(hints.read_only_hint.unwrap_or(false), is_read_only);
         assert_eq!(hints.destructive_hint.unwrap_or(false), false);
         assert_eq!(hints.idempotent_hint.unwrap_or(is_read_only), true);
-        let may_ask_a_cloud_model = tool.name == "process_statements";
+        let may_ask_a_cloud_model = ["process_statements", "export_ofx"].contains(&&*tool.name);
         assert_eq!(hints.open_world_hint, Some(may_ask_a_cloud_model));
     }
 }
@@ -88,7 +89,8 @@ async fn each_tool_says_whether_it_changes_anything() {
 async fn every_tool_field_and_code_is_documented() {
     let files = BankFiles::new(&["home"]);
 
-    for tool in assistant(&files).await.tools().await {
+    let assistant = Assistant::connect(&files.settings("home", IN_WORDS)).await;
+    for tool in assistant.tools().await {
         let mut names = BTreeSet::from([tool.name.to_string()]);
         names_in(&tool.schema_as_json_value(), &mut names);
         let output = Value::Object((*tool.output_schema.unwrap()).clone());
@@ -109,7 +111,29 @@ async fn the_assistant_is_told_that_it_cannot_approve_anything() {
     let instructions = introduction["instructions"].as_str().unwrap();
     assert!(instructions.contains("You cannot approve"));
     assert!(instructions.contains("Never open") && instructions.contains("never by you"));
-    assert!(instructions.contains("only they can resolve it, on the review page"));
+    assert!(instructions.contains("Never make up a missing value"));
+    assert!(instructions.contains("Never ask the user for a missing value yourself"));
+    assert!(!instructions.contains("answer_questions"));
+}
+
+#[tokio::test]
+async fn the_tool_that_passes_answers_exists_only_when_the_owner_allows_it() {
+    let files = BankFiles::new(&["home"]);
+    let assistant = Assistant::connect(&files.settings("home", IN_WORDS)).await;
+
+    let tools = assistant.tools().await;
+    let tool = tools.iter().find(|tool| tool.name == "answer_questions");
+    let mut inputs = BTreeSet::new();
+    names_in(&tool.unwrap().schema_as_json_value(), &mut inputs);
+
+    assert_eq!(tools.len(), TOOLS.len() + 1);
+    assert_eq!(
+        inputs.into_iter().collect::<Vec<_>>(),
+        ["answers", "question_id", "workspace"]
+    );
+    let introduction = assistant.introduction();
+    let instructions = introduction["instructions"].as_str().unwrap();
+    assert!(instructions.contains("answers to answer_questions"));
 }
 
 #[tokio::test]
@@ -125,7 +149,13 @@ async fn something_that_is_not_an_assistant_is_refused() {
     let configuration = Configuration::parse(&files.settings("home", "")).unwrap();
     let processor = LocalProcessor::open(&configuration).unwrap();
 
-    let stopped = serve_assistant(processor, tokio::io::empty(), tokio::io::sink()).await;
+    let stopped = serve_assistant(
+        processor,
+        configuration.assistant.into(),
+        tokio::io::empty(),
+        tokio::io::sink(),
+    )
+    .await;
 
     assert_eq!(stopped, Err(ServerStopped));
 }

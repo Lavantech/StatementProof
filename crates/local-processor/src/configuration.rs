@@ -1,11 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use statementproof_application::MissingPostingDates;
-use statementproof_domain::Category;
 use statementproof_statement_files::DeclaredFolders;
 use statementproof_workspace_store::Retention;
 
@@ -14,13 +13,18 @@ use crate::server_settings::WrittenServer;
 use crate::{AiSettings, HomeAddress, ServerSettings};
 
 const LONGEST_NAME: usize = 64;
-const REVIEW_PORT: u16 = 8420;
 
 #[derive(Debug, Clone)]
 pub struct Configuration {
     pub workspaces: BTreeMap<String, WorkspaceSettings>,
-    pub review: Option<ReviewSettings>,
     pub server: Option<ServerSettings>,
+    pub assistant: AssistantSettings,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssistantSettings {
+    pub may_pass_answers: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -34,13 +38,6 @@ pub struct WorkspaceSettings {
 #[derive(Debug, Clone)]
 pub struct WorkspacePolicy {
     pub missing_posting_dates: MissingPostingDates,
-    pub categories: BTreeSet<Category>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReviewSettings {
-    pub password_file: PathBuf,
-    pub port: u16,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,7 +47,6 @@ pub enum ConfigurationProblem {
     NoWorkspace,
     WorkspaceName(String),
     RelativePath(PathBuf),
-    CategoryName(String),
     ServerAddress(String),
     AiNotSet {
         workspace: String,
@@ -62,17 +58,11 @@ pub enum ConfigurationProblem {
 #[serde(deny_unknown_fields)]
 struct WrittenConfiguration {
     workspaces: BTreeMap<String, WrittenWorkspace>,
-    review: Option<WrittenReview>,
     server: Option<WrittenServer>,
     #[serde(default)]
+    assistant: AssistantSettings,
+    #[serde(default)]
     ai: WrittenAi,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct WrittenReview {
-    password_file: PathBuf,
-    port: Option<u16>,
 }
 
 #[derive(Deserialize)]
@@ -85,8 +75,6 @@ struct WrittenWorkspace {
     retention: WrittenRetention,
     #[serde(default)]
     missing_posting_dates: WrittenPostingDates,
-    #[serde(default)]
-    categories: Vec<String>,
     ai: Option<WrittenAiChoice>,
 }
 
@@ -136,20 +124,11 @@ impl Configuration {
                 Ok((name, settings))
             })
             .collect::<Result<_, _>>()?;
-        let review = written
-            .review
-            .map(|review| {
-                Ok(ReviewSettings {
-                    password_file: full_path(review.password_file)?,
-                    port: review.port.unwrap_or(REVIEW_PORT),
-                })
-            })
-            .transpose()?;
         let server = written.server.map(read_server).transpose()?;
         Ok(Self {
             workspaces,
-            review,
             server,
+            assistant: written.assistant,
         })
     }
 }
@@ -162,11 +141,6 @@ impl WrittenWorkspace {
             outbox: full_path(self.outbox)?,
             state: full_path(self.state)?,
         };
-        let categories = self
-            .categories
-            .into_iter()
-            .map(|name| Category::new(&name).ok_or(ConfigurationProblem::CategoryName(name)))
-            .collect::<Result<_, _>>()?;
         let ai = self
             .ai
             .map(|choice| {
@@ -193,7 +167,6 @@ impl WrittenWorkspace {
                         MissingPostingDates::UseTransactionDates
                     }
                 },
-                categories,
             },
         })
     }
@@ -237,10 +210,6 @@ impl fmt::Display for ConfigurationProblem {
             Self::RelativePath(path) => {
                 write!(formatter, "write the full path of {}", path.display())
             }
-            Self::CategoryName(name) => write!(
-                formatter,
-                "the category {name:?} is empty, too long or reserved"
-            ),
             Self::ServerAddress(address) => write!(
                 formatter,
                 "the address {address:?} under [server] must look like https://nas.example.com"

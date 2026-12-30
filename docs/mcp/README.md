@@ -2,7 +2,7 @@
 
 StatementProof runs on your computer and answers an AI assistant through the [Model Context Protocol](https://modelcontextprotocol.io/). The assistant starts it and talks to it over standard input and output. It opens no network port. To reach it from other devices, set up a [home server](../homelab/README.md) instead. It calls no other service unless you choose an [AI model](../ai/README.md) for PDFs without a CSV.
 
-You can ask your assistant, for example, "process my new statements and export them". The assistant can start the work, follow its progress and write OFX files into your outbox. It cannot see a transaction, and it cannot approve or change one.
+You can ask your assistant, for example, "export my new statements". StatementProof then checks them, [asks you](../questions/README.md) for what is missing in a form that the assistant shows, and writes OFX files into your outbox. The assistant's model cannot see a transaction or your answers, and it cannot approve or change anything.
 
 ## Set it up
 
@@ -35,6 +35,8 @@ You can ask your assistant, for example, "process my new statements and export t
    }
    ```
 
+The assistant has to show forms for the questions, which the protocol calls elicitation. [Not every assistant does](../questions/README.md#an-assistant-without-forms). An export takes as long as you need for the form. If your assistant ends the call too early, raise its time limit for this server.
+
 If the program does not start, run the same command in a terminal. It names the folder, workspace or setting that is wrong.
 
 ### Settings
@@ -47,15 +49,16 @@ Each workspace has its own table. A name uses `a` to `z`, `0` to `9`, `-` and `_
 | `outbox` | Folder for OFX files |
 | `state` | Folder for the database |
 | `retention` | `"persistent"`, the default, `"stateless"`, or `{ hybrid = { days_after_export = 30 } }`. See [storage and trust](../architecture/README.md#storage-and-trust). |
-| `categories` | Your own list of [categories](../review/README.md#look-at-transactions-and-choose-categories). Empty by default. |
 | `missing_posting_dates` | `"block_export"`, the default, sends a statement without posting dates to review. `"use_transaction_dates"` uses the transaction dates instead. Only this file can change it, never the assistant. |
 | `ai` | Which model reads a PDF without a CSV and suggests what unknown CSV columns mean: `"local"`, `"cloud"` or `"cloud_with_full_text"`. Nobody by default. See [using AI](../ai/README.md). |
 
-The [review page](../review/README.md#set-it-up) has its own table, `review`. The models have the tables `ai.local` and `ai.cloud`, and a [home server](../homelab/README.md#settings-under-server) has the table `server`.
+The models have the tables `ai.local` and `ai.cloud`, and a [home server](../homelab/README.md#settings-under-server) has the table `server`. The table `assistant` has one setting, `may_pass_answers`. It lets an [assistant without forms](../questions/README.md#an-assistant-without-forms) ask you in the conversation and is `false` by default.
 
 ## What the assistant sees
 
-Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number, a file name, a folder or a transaction date.
+Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number, a file name or a folder. The only dates are statement periods, and the first and last day of the transactions in a file that waits.
+
+A [form](../questions/README.md) shows more, such as file names, balances and the transactions that differ. It is for you and not for the model. The assistant's program shows it and sends your answer to StatementProof. With `may_pass_answers`, the questions and your answers reach the model instead. Transactions still do not.
 
 An assistant that can read files on your computer could open your statements, exports or database directly. StatementProof cannot prevent that. Keep the folders outside its reach.
 
@@ -107,7 +110,7 @@ Input: `workspace`, and `job_id`. Without a job ID it reports the latest job.
 
 ### `list_review_items`
 
-Lists the statements of a job that wait for you. It changes nothing. The assistant can tell you the reason, but only you can resolve it, on the [review page](../review/README.md).
+Lists the statements of a job that wait for you. It changes nothing. The assistant can tell you the reason, but only you can resolve it. `export_ofx` asks you.
 
 Input: the same as `get_status`.
 
@@ -117,22 +120,34 @@ Input: the same as `get_status`.
 | `items` | One entry per statement, with the fields below |
 | `item` | Position of the statement in the job, from 1 |
 | `causes` | Reason codes, explained under [review causes](../domain/README.md#review-causes) |
-| `rows_left_out` | Number of CSV rows that no statement covers now. The review page lists the files. |
-| `files_not_opened` | Number of files StatementProof cannot open. The review page names them. |
+| `rows_left_out` | Number of CSV rows that no statement covers now |
+| `files_not_opened` | Number of files StatementProof cannot open |
 
 ### `export_ofx`
 
-Writes an OFX file into the outbox for each recorded statement. Statements that need review are left out, and they do not hold back the others.
+Does everything from the files to the export. It processes every statement, [asks you](../questions/README.md) for what the files leave open, checks your answers, and writes an OFX file into the outbox for each recorded statement. A statement that still waits is left out and does not hold back the others.
+
+When a job takes longer than 50 seconds, for example because an AI model reads a long PDF, the call returns with the state `running`. The next call goes on.
 
 Input: `workspace`, and `scope`. The scope `new_and_corrected`, the default, leaves out every transaction exported before. `everything` repeats them.
 
 | Field | Meaning |
 | --- | --- |
 | `workspace` | Name of the workspace |
-| `exports` | One entry per statement with something to export, with the fields below |
-| `first_day`, `last_day` | Statement period |
-| `transactions` | Number of transactions in the file, 0 if there is a problem |
-| `problem` | Null, or why there is no file |
+| `state` | `finished`, or why nothing more was done: `running` or `interrupted` |
+| `stopped_by` | Why an interrupted job stopped, as in `get_status` |
+| `exports` | One entry per statement with something to export: `first_day` and `last_day` of the statement period, the number of `transactions` in the file, and a `problem` or null |
+| `waiting` | One entry per statement that still waits: its `causes`, as in `list_review_items`, the `first_day` and `last_day` of its transactions or null, and the `question` |
+| `rows_left_out` | One entry per CSV with rows that no statement covers: how many `rows`, and the `first_day` and `last_day` of those rows or null. A CSV often covers more days than its PDF. Add the PDF for the other days, and the rows are used. |
+| `files_not_opened` | Number of files StatementProof cannot open |
+| `questions` | Only with `may_pass_answers`, and only when the assistant shows no forms. One entry per form, with the fields [below](#answer_questions). |
+
+| Question | Meaning |
+| --- | --- |
+| `none` | No answer can resolve this. The `causes` say what can. |
+| `not_answered` | You skipped the form. Another export asks again. |
+| `not_possible` | This assistant shows no forms |
+| `open` | The question is under `questions` |
 
 | Problem | Meaning |
 | --- | --- |
@@ -140,6 +155,23 @@ Input: `workspace`, and `scope`. The scope `new_and_corrected`, the default, lea
 | `file_failed_its_check` | The file did not read back the same, so it was not published |
 | `file_name_taken` | The outbox has a different file with that name |
 | `outbox_unavailable` | The outbox could not be written |
+
+### `answer_questions`
+
+Passes on what you said in the conversation and then continues like `export_ofx`, with the same result. This tool exists only when the configuration says `may_pass_answers = true`.
+
+Input: `workspace`, the `question_id`, and `answers`, which holds your answers by their `name`.
+
+| Field in `questions` | Meaning |
+| --- | --- |
+| `question_id` | Belongs to one set of files. It changes when the files or the saved answers change. |
+| `about` | The files, and what is wrong with them |
+| `ask_for` | The questions, with the fields below |
+| `name` | Name of the answer |
+| `label`, `hint` | The question, and how to answer it |
+| `choices` | The possible answers and what each one means. Empty when you can write anything. |
+| `suggested` | An answer that is likely or was given before, or empty |
+| `is_required` | Whether the statement needs this answer |
 
 ### Errors
 
@@ -155,10 +187,11 @@ A call that cannot be answered returns one field, `error`.
 | `state_unavailable` | The database could not be read or written. The disk may be full. |
 | `state_damaged` | The database holds something StatementProof cannot understand |
 | `state_changed_meanwhile` | Another program changed the database at the same time. Try again. |
+| `cancelled` | The assistant ended the call while a form was open |
 | `internal` | A fault in StatementProof |
 
 A call with an unknown input or value is refused with a short text instead.
 
 ## Look at the transactions yourself
 
-The assistant only ever gives you counts and dates. The [review page](../review/README.md) shows the transactions of every recorded statement, and lets you resolve the ones that wait.
+The assistant only ever gives you counts and dates. To see the transactions, import the OFX file from your outbox into your finance app, or open it in a text editor.

@@ -9,7 +9,7 @@ mod pdf;
 #[path = "support/synthetic_statement.rs"]
 mod synthetic_statement;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -18,11 +18,11 @@ use file_names::file_names;
 use full_disk::{accept_results, refuse_results};
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
 use statementproof_application::{
-    ConfirmedStatement, DecisionProblem, ExportBlocker, Finding, ItemOutcome, JobId, ReviewCause,
-    StoreProblem, start_job,
+    ConfirmedStatement, DecisionProblem, ExportBlocker, Finding, ItemOutcome, ItemResult, JobId,
+    ReviewCause, StoreProblem, start_job,
 };
 use statementproof_domain::{
-    AmountOwed, Category, Currency, Date, ExtractionPlan, MaskedAccount, StatementPeriod,
+    AmountOwed, Currency, Date, ExtractionPlan, MaskedAccount, StatementPeriod,
 };
 use statementproof_local_processor::{
     Configuration, JobFailure, JobState, JobStatus, LocalProcessor, LocalWorkspace,
@@ -167,6 +167,54 @@ fn a_running_job_says_that_it_leaves_out_new_files() {
     assert_eq!(home.outcomes().len(), MANY_MONTHS + 1);
 }
 
+#[test]
+fn a_wait_ends_at_its_limit_and_the_next_one_goes_on_with_the_same_job() {
+    let home = Home::new(with_months(MANY_MONTHS), "");
+
+    let first = home.workspace().resume_within(Duration::ZERO).unwrap();
+    let second = home.workspace().resume_within(LONGEST_JOB).unwrap();
+    let third = home.workspace().resume_within(LONGEST_JOB).unwrap();
+
+    assert_eq!(first.state, JobState::Running);
+    assert_eq!(second.state, JobState::Finished);
+    assert_eq!(second.job.id, first.job.id);
+    assert_eq!(third.state, JobState::Finished);
+    assert_ne!(third.job.id, first.job.id);
+}
+
+#[test]
+fn a_finished_job_nobody_waited_for_is_only_used_for_the_same_files() {
+    let home = Home::new(with_months(1), "");
+    let first = home.workspace().process().unwrap();
+    home.wait();
+    let same_files = home.workspace().resume_within(LONGEST_JOB).unwrap();
+    let another = home.workspace().process().unwrap();
+    home.wait();
+    home.files.add_month("home", 1);
+
+    let more_files = home.workspace().resume_within(LONGEST_JOB).unwrap();
+
+    assert_eq!(same_files.job.id, first.id);
+    assert_ne!(more_files.job.id, another.id);
+    assert_eq!(more_files.job.items.len(), 2);
+}
+
+#[test]
+fn a_job_that_stopped_early_is_not_waited_for_again() {
+    let home = Home::new(with_months(2), "");
+    refuse_results(&home.files, "home");
+
+    let stopped = home.workspace().resume_within(LONGEST_JOB).unwrap();
+    accept_results(&home.files, "home");
+    let continued = home.workspace().resume_within(LONGEST_JOB).unwrap();
+
+    assert_eq!(stopped.state, JobState::Interrupted);
+    let failure = JobFailure::Store(StoreProblem::Unavailable);
+    assert_eq!(stopped.stopped_by, Some(failure));
+    assert_eq!(continued.job.id, stopped.job.id);
+    assert_eq!(continued.state, JobState::Finished);
+}
+
 fn interrupted_job(home: &Home) -> JobId {
     let intake = home.workspace().take_in().unwrap();
     let state = home.files.folder("home", "state");
@@ -267,12 +315,16 @@ fn a_decision_is_checked_remembered_and_used_by_the_next_job() {
         home.workspace().decide(&decision)
     };
 
+    let Err(DecisionProblem::StillBlocked(blocked)) = confirm(699_76) else {
+        panic!("a balance that is one cent off was accepted");
+    };
     assert_eq!(
-        confirm(699_76),
-        Err(DecisionProblem::StillBlocked {
-            causes: BTreeSet::from([ReviewCause::BalanceChangeDiffers]),
-            blockers: vec![ExportBlocker::Disagreement(Finding::BalanceChangeDiffers)],
-        })
+        blocked.assessment.result,
+        ItemResult::NeedsReview(BTreeSet::from([ReviewCause::BalanceChangeDiffers]))
+    );
+    assert_eq!(
+        blocked.assessment.blockers,
+        [ExportBlocker::Disagreement(Finding::BalanceChangeDiffers)]
     );
     assert_eq!(confirm(699_75), Ok(()));
 
@@ -348,30 +400,6 @@ fn an_answer_about_a_csv_is_used_when_the_files_are_read_again() {
     assert_eq!(
         home.workspace().decide(&decision),
         Err(DecisionProblem::Outdated)
-    );
-}
-
-#[test]
-fn a_category_that_left_the_list_is_unknown_again() {
-    let home = Home::new(with_months(1), "categories = [\"Food\", \"Fun\"]");
-    home.outcomes();
-    let statement = home.workspace().statements().unwrap()[0].revision.clone();
-    let [food, fun] = ["Food", "Fun"].map(|name| Category::new(name).unwrap());
-    let chosen = BTreeMap::from([(0, Some(food.clone())), (1, Some(fun))]);
-
-    home.workspace()
-        .set_categories(&statement, &chosen)
-        .unwrap();
-
-    assert_eq!(home.workspace().categories(&statement).unwrap().len(), 2);
-    let home = home.reopened("categories = [\"Food\"]");
-    assert_eq!(
-        home.workspace().category_names(),
-        &BTreeSet::from([food.clone()])
-    );
-    assert_eq!(
-        home.workspace().categories(&statement),
-        Ok(BTreeMap::from([(0, food)]))
     );
 }
 

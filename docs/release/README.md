@@ -1,13 +1,13 @@
 # Releasing StatementProof
 
-**There is no release yet.** The owner has to approve it. Everything else on this page is ready.
+**There is no release yet.** The owner has to approve it. The forms with questions still need a security review. Everything else on this page is ready.
 
 ## What has to be true before a release
 
 | Condition | How to check it | State |
 | --- | --- | --- |
 | A license is chosen and the contribution terms apply | [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE), with the terms in [Contributing](../../CONTRIBUTING.md#contribution-terms) | Done |
-| The security review is complete | Every finding [below](#security-review) is resolved | Done for this revision |
+| The security review is complete | Every finding [below](#security-review) is resolved, and the forms with questions are reviewed too | Open for the forms |
 | A flaw can be reported in private | The **Security** tab offers **Report a vulnerability** | Done |
 | No secrets or financial data in the repository or its history | `sh scripts/check_for_secrets.sh`, and a person looks through the changes since the last release | Done for this revision |
 | The licenses of all dependencies fit, and none has a known flaw | `sh scripts/check_dependencies.sh` | Done, and repeated by CI |
@@ -63,18 +63,16 @@ A release is never replaced. When one is broken, say so in its notes and publish
 
 ## Security review
 
-A reviewer who had not written the code read all of it, looking for ways that a hostile file, a web page, an assistant or a person in the network could cause harm. A second reviewer then tried to get around the fixes, and found gaps that are included here. Both worked with made-up data. The reviewers were AI models, not people, so a review by a person would still add something.
+A reviewer who had not written the code read all of it, looking for ways that a hostile file, a web page, an assistant or a person in the network could cause harm. A second reviewer then tried to get around the fixes, and found gaps that are included here. Both worked with made-up data. The reviewers were AI models, not people, so a review by a person would still add something. The review page they also checked is gone, with its password and sign-in. The forms that replaced it came later and are not part of this review.
 
 | Finding | Resolution |
 | --- | --- |
-| A wrong password was not counted when the browser closed the connection before the answer. An attacker could guess without a pause and use up the memory. | One password is checked at a time, and it counts whether or not anyone waits for the answer. |
 | A small PDF could keep the reader busy for hours or use gigabytes of memory. It named the same large part, drawing, note or font again and again, or spread the work over many pages. | The reader adds up everything that all pages draw, their notes and form fields, and their fonts, before it reads any text. It stops at the limits listed under [reading a PDF](../../SECURITY.md#reading-a-pdf). |
 | A CSV of 20 MB with millions of tiny rows used 3 GB of memory, and one with a very wide header took many minutes. | A CSV with more than 200,000 lines or 200 columns is refused before it is read. |
 | On a home server that runs for months, old transactions were never forgotten. Exporting everything again postponed it. | StatementProof also forgets at the start of each job, and counts the days from the first export of each transaction. |
 | Parts of an account number that look like a year, a date or single digits were sent to a cloud model. | A year is sent only next to the name of a month, a date only when it is possible, and a small number only when it stands alone. |
 | A database or an export that others could read, for example after a restore, stayed that way. | StatementProof makes the file private again when it uses it. |
 | An error inside a library could print text of a statement to the log. | An internal error prints only its place in the code. |
-| A session ended 15 minutes after the sign-in, even in use. | It ends after 15 minutes without use, as documented. |
 
 These limits remain. [Security](../../SECURITY.md) explains them.
 

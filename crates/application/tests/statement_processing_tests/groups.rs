@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use statementproof_application::{
-    ConfirmedStatement, Evidence, SourceContent, SourceFile, StatementEvidence, StatementFile,
-    StatementGroup, StatementIntake, StatementKey,
+    ConfirmedStatement, Evidence, OwnerDecision, OwnerDecisions, SourceContent, SourceFile,
+    StatementEvidence, StatementFile, StatementGroup, StatementIntake, StatementKey,
 };
 use statementproof_domain::{
     AmountOwed, Currency, EntryDates, ExtractionPlan, Fingerprint, MaskedAccount, StatementPeriod,
@@ -88,6 +88,19 @@ pub(crate) fn confirmed() -> ConfirmedStatement {
         currency: None,
         confirmations: BTreeSet::new(),
     }
+}
+
+pub(crate) fn answered_with(
+    earlier: &[OwnerDecision],
+    group: &StatementGroup,
+    confirmed: &ConfirmedStatement,
+) -> OwnerDecisions {
+    let before: OwnerDecisions = earlier.iter().cloned().collect();
+    let decision = OwnerDecision {
+        statement: confirmed.clone(),
+        ..before.next(&group.source_set())
+    };
+    earlier.iter().cloned().chain([decision]).collect()
 }
 
 fn purchase(description: &'static str) -> Entry {

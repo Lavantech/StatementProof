@@ -1,12 +1,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use statementproof_domain::Fingerprint;
+use statementproof_domain::{Fingerprint, SourceSign};
 
+use crate::assessment::blocked;
 use crate::reconciliation::unread_rows;
 use crate::{
-    AssessmentRules, ColumnMatch, Confirmation, ConfirmedColumns, ConfirmedFacts,
+    Assessment, AssessmentRules, ColumnMatch, Confirmation, ConfirmedColumns, ConfirmedFacts,
     ConfirmedStatement, ExportBlocker, ItemResult, ReviewCause, SourceContent, SourceSet,
-    StatementIntake, StatementProblem, StatementRecords, StoreProblem, TooManyFiles, assess_group,
+    StatementGroup, StatementIntake, StatementProblem, StatementRecords, StoreProblem,
+    TooManyFiles, assess_group,
 };
 
 pub trait DecisionStore {
@@ -33,12 +35,15 @@ pub struct OwnerDecisions {
 pub enum DecisionProblem {
     NothingDecided,
     Outdated,
-    StillBlocked {
-        causes: BTreeSet<ReviewCause>,
-        blockers: Vec<ExportBlocker>,
-    },
+    StillBlocked(Box<BlockedStatement>),
     TooManyFiles,
     Store(StoreProblem),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockedStatement {
+    pub group: StatementGroup,
+    pub assessment: Assessment,
 }
 
 impl OwnerDecisions {
@@ -82,10 +87,15 @@ impl OwnerDecisions {
             .collect()
     }
 
-    pub(crate) fn settles_the_direction(&self, sources: &SourceSet) -> bool {
-        self.csv_answers_about(sources)
-            .into_iter()
-            .any(|decision| decision.csv.source_sign.is_some() || decision.csv.columns.is_some())
+    pub(crate) fn source_sign(&self, sources: &SourceSet) -> Option<SourceSign> {
+        self.latest.get(sources)?.csv.source_sign
+    }
+
+    pub(crate) fn rests_on_answered_columns(&self, sources: &SourceSet) -> bool {
+        self.source_sign(sources).is_none()
+            && self.csv_answers_about(sources).into_iter().any(|decision| {
+                decision.csv.columns.is_some() && decision.csv.source_sign.is_none()
+            })
     }
 
     fn add(&mut self, decision: OwnerDecision) {
@@ -122,17 +132,18 @@ pub fn decide<S: StatementRecords>(
     if decision.revision != next.revision {
         return Err(DecisionProblem::Outdated);
     }
-    let is_about_the_statement = decision.statement != next.statement;
-    if !is_about_the_statement && decision.csv == next.csv {
+    if decision.statement == next.statement && decision.csv == next.csv {
         return Err(DecisionProblem::NothingDecided);
     }
     decisions.add(decision.clone());
     let intake =
         take_in(&decisions.csv_facts()).map_err(|TooManyFiles| DecisionProblem::TooManyFiles)?;
-    if is_about_the_statement {
-        check_statement(decision, &intake, rules, store)?;
+    let is_only_about_a_csv =
+        decision.sources.len() == 1 && decision.statement == ConfirmedStatement::default();
+    if is_only_about_a_csv {
+        check_csv(decision, intake)?;
     } else {
-        check_csv(decision, &intake)?;
+        check_statement(&decision.sources, intake, &decisions, rules, store)?;
     }
     store
         .record_decision(decision)
@@ -156,7 +167,7 @@ pub fn take_back_csv_answers<S: StatementRecords>(
     let Some(group) = group else {
         return Ok(());
     };
-    let assessment = assess_group(group, &decisions.statement_facts(sources), rules, store)?;
+    let assessment = assess_group(group, &decisions, rules, store)?;
     if !matches!(assessment.result, ItemResult::NeedsReview(_)) {
         return Ok(());
     }
@@ -166,7 +177,7 @@ pub fn take_back_csv_answers<S: StatementRecords>(
         .map(|decision| &decision.sources)
         .collect();
     let confirmed = decisions.statement_facts(sources).confirmations;
-    if confirmed.contains(&Confirmation::Direction) {
+    if confirmed.contains(&Confirmation::Direction) || decisions.source_sign(sources).is_some() {
         answered.insert(sources);
     }
     for sources in answered {
@@ -182,60 +193,56 @@ pub fn take_back_csv_answers<S: StatementRecords>(
 }
 
 fn check_statement(
-    decision: &OwnerDecision,
-    intake: &StatementIntake,
+    sources: &SourceSet,
+    intake: StatementIntake,
+    decisions: &OwnerDecisions,
     rules: &AssessmentRules<'_>,
     records: &impl StatementRecords,
 ) -> Result<(), DecisionProblem> {
     let group = intake
         .groups
-        .iter()
-        .find(|group| group.source_set() == decision.sources)
+        .into_iter()
+        .find(|group| group.source_set() == *sources)
         .ok_or(DecisionProblem::Outdated)?;
     let assessment =
-        assess_group(group, &decision.statement, rules, records).map_err(DecisionProblem::Store)?;
+        assess_group(&group, decisions, rules, records).map_err(DecisionProblem::Store)?;
     match assessment.result {
-        ItemResult::NeedsReview(causes) => Err(DecisionProblem::StillBlocked {
-            causes,
-            blockers: assessment.blockers,
-        }),
+        ItemResult::NeedsReview(_) => Err(still_blocked(group, assessment)),
         ItemResult::New(_) | ItemResult::Unchanged(_) | ItemResult::Corrected(_) => Ok(()),
     }
 }
 
-fn check_csv(decision: &OwnerDecision, intake: &StatementIntake) -> Result<(), DecisionProblem> {
-    let content = intake
-        .groups
-        .iter()
-        .flat_map(|group| &group.sources)
-        .find(|source| decision.sources == SourceSet::from([source.fingerprint]))
-        .map(|source| &source.content);
-    match content {
-        Some(SourceContent::Csv(Ok(statement))) if statement.is_unreadable() => {
-            Err(DecisionProblem::StillBlocked {
-                causes: BTreeSet::from([ReviewCause::CsvRowUnread]),
-                blockers: unread_rows(statement)
-                    .map(ExportBlocker::Disagreement)
-                    .collect(),
-            })
+fn check_csv(decision: &OwnerDecision, intake: StatementIntake) -> Result<(), DecisionProblem> {
+    let found = intake.groups.into_iter().find_map(|group| {
+        let mut sources = group.sources.iter();
+        let source =
+            sources.find(|source| decision.sources == SourceSet::from([source.fingerprint]))?;
+        Some((source.content.clone(), group))
+    });
+    let (content, group) = found.ok_or(DecisionProblem::Outdated)?;
+    if let Some(statement) = content.statement() {
+        if !statement.is_unreadable() {
+            return Ok(());
         }
-        Some(SourceContent::Csv(Ok(_))) => Ok(()),
-        Some(SourceContent::Csv(Err(StatementProblem::UnknownColumns(_)))) => {
-            Err(still_blocked(ReviewCause::ColumnsUnknown))
-        }
-        Some(SourceContent::Csv(Err(StatementProblem::NeedsConfirmation(missing))))
+        let blockers = unread_rows(statement).map(ExportBlocker::Disagreement);
+        let assessment = Assessment {
+            blockers: blockers.collect(),
+            ..blocked(ReviewCause::CsvRowUnread)
+        };
+        return Err(still_blocked(group, assessment));
+    }
+    let cause = match content {
+        SourceContent::Csv(Err(StatementProblem::NeedsConfirmation(missing)))
             if !missing.iter().any(|fact| decision.csv.answers(*fact)) =>
         {
-            Ok(())
+            return Ok(());
         }
-        Some(_) => Err(still_blocked(ReviewCause::SourceUnreadable)),
-        None => Err(DecisionProblem::Outdated),
-    }
+        SourceContent::Csv(Err(StatementProblem::UnknownColumns(_))) => ReviewCause::ColumnsUnknown,
+        _ => ReviewCause::SourceUnreadable,
+    };
+    Err(still_blocked(group, blocked(cause)))
 }
 
-fn still_blocked(cause: ReviewCause) -> DecisionProblem {
-    DecisionProblem::StillBlocked {
-        causes: BTreeSet::from([cause]),
-        blockers: Vec::new(),
-    }
+fn still_blocked(group: StatementGroup, assessment: Assessment) -> DecisionProblem {
+    DecisionProblem::StillBlocked(Box::new(BlockedStatement { group, assessment }))
 }

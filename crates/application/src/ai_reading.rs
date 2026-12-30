@@ -27,7 +27,7 @@ pub fn discard_wrong_reading<S: StatementRecords>(
     let (Some(_), Some(group)) = (rules.ai, pdf_alone) else {
         return Ok(());
     };
-    let assessment = assess_group(group, &decisions.statement_facts(sources), rules, store)?;
+    let assessment = assess_group(group, &decisions, rules, store)?;
     match (assessment.result, group.pdf()) {
         (ItemResult::NeedsReview(_), Some((pdf, _))) => store.discard_proposals(pdf),
         _ => Ok(()),

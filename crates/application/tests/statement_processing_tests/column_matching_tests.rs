@@ -325,26 +325,26 @@ fn a_match_is_kept_when_the_file_can_be_read_with_it() {
     let decision = matched_by_the_owner(1, NAMES);
     assert_eq!(deciding(&decision, csv_alone(1)), Ok(()));
 
-    let blocked = |cause, blockers| {
-        Err(DecisionProblem::StillBlocked {
-            causes: BTreeSet::from([cause]),
-            blockers,
-        })
+    let assert_blocked = |after: StatementGroup, cause, blockers: &[ExportBlocker]| {
+        let Err(DecisionProblem::StillBlocked(blocked)) = deciding(&decision, after.clone()) else {
+            panic!("the decision was not refused");
+        };
+        assert_eq!(blocked.group, after);
+        assert_eq!(
+            blocked.assessment.result,
+            ItemResult::NeedsReview(BTreeSet::from([cause]))
+        );
+        assert_eq!(blocked.assessment.blockers, blockers);
     };
-    assert_eq!(
-        deciding(&decision, unknown_csv(1)),
-        blocked(ReviewCause::ColumnsUnknown, Vec::new())
-    );
+    assert_blocked(unknown_csv(1), ReviewCause::ColumnsUnknown, &[]);
     let mut unreadable = csv_alone(1);
     if let SourceContent::Csv(Ok(statement)) = &mut unreadable.sources[0].content {
         statement.rows[0].outcome = Err(RowProblem::InvalidAmount);
     }
-    assert_eq!(
-        deciding(&decision, unreadable),
-        blocked(
-            ReviewCause::CsvRowUnread,
-            vec![ExportBlocker::Disagreement(Finding::UnreadRow { line: 2 })]
-        )
+    assert_blocked(
+        unreadable,
+        ReviewCause::CsvRowUnread,
+        &[ExportBlocker::Disagreement(Finding::UnreadRow { line: 2 })],
     );
 }
 

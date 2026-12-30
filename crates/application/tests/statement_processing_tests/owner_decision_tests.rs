@@ -87,12 +87,18 @@ fn a_decision_that_leaves_the_statement_wrong_is_not_kept() {
     let mut decision = about_the_statement(&csv_alone(1));
     decision.statement.closing_balance = Some(AmountOwed::from_cents(CLOSING_CENTS + 1));
 
+    let StillBlocked(blocked) = refuse(&decision, vec![csv_alone(1)]) else {
+        panic!("the decision was refused for another reason");
+    };
+
+    assert_eq!(blocked.group, csv_alone(1));
     assert_eq!(
-        refuse(&decision, vec![csv_alone(1)]),
-        StillBlocked {
-            causes: BTreeSet::from([ReviewCause::BalanceChangeDiffers]),
-            blockers: vec![Disagreement(Finding::BalanceChangeDiffers)],
-        }
+        blocked.assessment.result,
+        ItemResult::NeedsReview(BTreeSet::from([ReviewCause::BalanceChangeDiffers]))
+    );
+    assert_eq!(
+        blocked.assessment.blockers,
+        [Disagreement(Finding::BalanceChangeDiffers)]
     );
 }
 
@@ -215,20 +221,26 @@ fn an_answer_the_csv_contradicts_is_not_kept() {
         date_order: Some(DateOrder::DayFirst),
         ..in_canadian_dollars()
     });
-    let unreadable = StillBlocked {
-        causes: BTreeSet::from([ReviewCause::SourceUnreadable]),
-        blockers: Vec::new(),
+    let assert_unreadable = |after: StatementGroup| {
+        let StillBlocked(blocked) = refuse(&decision, vec![after.clone()]) else {
+            panic!("the decision was refused for another reason");
+        };
+        assert_eq!(blocked.group, after);
+        assert_eq!(
+            blocked.assessment.result,
+            ItemResult::NeedsReview(BTreeSet::from([ReviewCause::SourceUnreadable]))
+        );
+        assert_eq!(blocked.assessment.blockers, []);
     };
 
     for content in [
         SourceContent::Csv(Err(StatementProblem::UnrecognizedLayout)),
         SourceContent::NoReader(statementproof_domain::SourceFormat::Csv),
     ] {
-        assert_eq!(refuse(&decision, vec![containing(content)]), unreadable);
+        assert_unreadable(containing(content));
     }
     for missing in [CsvCurrency, Columns, Order] {
-        let groups = vec![still_asking(&[missing])];
-        assert_eq!(refuse(&decision, groups), unreadable);
+        assert_unreadable(still_asking(&[missing]));
     }
 }
 

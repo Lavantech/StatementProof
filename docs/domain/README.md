@@ -66,7 +66,8 @@ The application port `StatementParser::parse` takes bytes and the facts the owne
 | Result | Meaning |
 | --- | --- |
 | `ParsedStatement` | One `ParsedRow` for each line that is not blank after the header, plus the header's line number and the columns that were not used. |
-| `NeedsConfirmation` | The file leaves something unclear. The list names each missing fact: the columns, the currency, the date order or the sign. |
+| `NeedsConfirmation` | The file leaves something unclear. The list names each missing fact: the columns, the currency or the date order. |
+| `DirectionUnknown` | Everything is clear except whether purchases are positive or negative. The caller asks for each reading. |
 | `UnknownColumns` | The file has a header, and its names do not settle every column a statement needs. It lists each name with an example from the first row, the field StatementProof knows it as, and what is still missing. |
 | `UnrecognizedLayout` | The document is not a statement this reader understands. |
 
@@ -80,7 +81,7 @@ A `ParsedRow` holds the line number and either a `Transaction` or a `RowProblem`
 - **Text above the header** is skipped within the first 50 lines. When the first line is already a row, the owner names the columns.
 - **Dates** may be written in several ways, always with a real calendar date. `03/02/2026` has two readings, so one clear date such as `03/25/2026` must settle the order for the whole file. Otherwise the owner confirms it.
 - **A single date column** named `Date` is the posting date. Beside a posting date, it is the transaction date. A row that was posted before it was made is a problem.
-- **The sign** of a single amount column comes from types that always mean money out, such as `Purchase` or `Fee`, or money in, such as `Refund`. They must all agree. When every amount has the same sign, each type must be one of these. `Payment` never settles the sign, because it means money in on a card and money out on a bank account.
+- **The sign** of a single amount column comes from types that always mean money out, such as `Purchase` or `Fee`, or money in, such as `Refund`. They must all agree. When every amount has the same sign, each type must be one of these. `Payment` never settles the sign, because it means money in on a card and money out on a bank account. When the file does not settle it, file intake reads it both ways and [the balances decide](#which-way-round-the-amounts-are).
 - **Amounts** have up to two decimals and may use a dollar sign, comma thousands separators or parentheses. Anything else is a problem.
 - **The currency** comes from a currency column or the amount's column name. When both name one, they must agree. Otherwise the owner confirms it.
 - **Each line is one row**, read on its own, so a damaged row cannot hide the next one. Repeated identical rows are all kept.
@@ -107,7 +108,7 @@ The application port `EvidenceReader::read_evidence` takes the bytes of a PDF an
 | `Found` | One value, with the page it came from. |
 | `NotFound` | The PDF does not state it in a form the reader understands. |
 | `Conflicting` | The PDF states different values. Each one is listed with its page, and no value is chosen. |
-| `Confirmed` | The PDF leaves a gap, and the owner filled it on the review page. The reader never returns this. |
+| `Confirmed` | The PDF leaves a gap, and the owner filled it. The reader never returns this. |
 
 `PdfStatementReader` knows no bank by name. It places words by their position on the page and works from common labels. It uses no AI. It also returns the text of every page that shows an amount, for [a PDF without a CSV](#a-pdf-without-a-csv).
 
@@ -146,7 +147,7 @@ Banks print charges as positive or negative amounts, and a single date may be th
 
 When a PDF prints two dates for a transaction, the earlier one is the transaction date and the later one is the posting date. A posting date in the CSV that matches only the earlier one is listed in `unproven_posting_dates`. It then counts as a transaction date.
 
-`left_out` lists what no statement holds. It names every file that could not be opened, and every readable CSV row that none of the planned statements covers. The review page shows the list, and the assistant gets two counts.
+`left_out` lists what no statement holds. It names every file that could not be opened, and every readable CSV row that none of the planned statements covers. The owner gets the names of the files in a form, and the assistant gets counts and days.
 
 No findings only means the two documents agree. An export needs a little more, as described next.
 
@@ -164,6 +165,17 @@ No findings only means the two documents agree. An export needs a little more, a
 - **A missing posting date** blocks the export until the owner agrees to use transaction dates as posting dates. The setting applies to the whole workspace and is off by default.
 - **Descriptions** keep their first 255 characters. A control character becomes a space, because XML cannot hold it.
 
+### Which way round the amounts are
+
+A CSV often does not say whether a purchase is a positive or a negative number. File intake then keeps both readings, and `assess_group` verifies each of them. The opening balance and the transactions give the closing balance in only one, and that one is used. Nobody is asked.
+
+The balances do not prove the direction in two cases.
+
+- **Both readings add up**, because the two balances are equal.
+- **The owner typed a balance, and the reading that adds up has no more purchases than payments.** Two balances typed in the wrong order would look exactly like this.
+
+The statement then waits as `direction_unproven` until the owner says how the CSV writes a purchase.
+
 ### Decisions of the owner
 
 An `OwnerDecision` belongs to the exact set of files it was taken for, by their fingerprints, and has a revision. It holds facts about the CSV, such as the order of day and month, and facts about the statement, such as a balance. `ConfirmedStatement::fill_gaps` puts a fact where the PDF has `NotFound` or `Conflicting`. It never replaces a `Found` value. When the PDF shows several account numbers, only one of them is accepted.
@@ -172,7 +184,7 @@ Three questions cannot be settled by a check, so the owner answers them with a `
 
 | Confirmation | Needed when |
 | --- | --- |
-| `Direction` | The owner answered which column or sign means a purchase, and the two balances are equal. The balances would be right with every amount turned around. |
+| `Direction` | The owner said which column or sign means a purchase, and the balances [do not prove it](#which-way-round-the-amounts-are). |
 | `NoBankIds` | The bank gave one transaction ID to several transactions. The statement is then exported without IDs. |
 | `AnotherAccount` | The same CSV was recorded under another account number for some of the same days. |
 
@@ -188,8 +200,6 @@ A new answer about the CSV takes back a confirmed direction.
 A CSV without a PDF goes through `VerifiedStatement::verify_without_pdf` once the owner has confirmed its facts. The confirmed period decides which rows count. A row without a posting date counts when its transaction date is in the period. The opening balance and those rows must give the closing balance, as with a PDF.
 
 `run_job` applies the latest decision and verifies the statement again, so a saved decision is never proof by itself. The application port `DecisionStore` describes the storage, and the database refuses to change a saved decision.
-
-A `Category` is a name from the owner's list. It belongs to one revision of one transaction, so a corrected transaction is Unknown again. `Unknown` is the absence of a category and cannot be used as a name.
 
 ### A PDF without a CSV
 
@@ -264,7 +274,7 @@ The application ports `StatementHistory` and `JobStore` describe the storage, an
 | `pdf_entry_not_in_csv` | The PDF shows a transaction that the CSV does not have. |
 | `no_row_in_period` | The CSV has rows, and none is in the period the owner wrote. |
 | `balance_change_differs` | The transactions do not add up to the change between the two balances. |
-| `direction_unproven` | The two balances are equal, so they cannot prove the owner's answer about purchases and payments. |
+| `direction_unproven` | The balances do not prove which amounts are purchases and which are payments. |
 | `posting_date_missing` | A transaction has no posting date, or the PDF does not prove the one it has. OFX needs one. |
 | `bank_ids_repeat` | The bank gave the same transaction ID to different transactions. |
 | `recorded_for_another_account` | The same CSV was recorded before under another account number, for some of the same days. |
@@ -314,7 +324,7 @@ The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `
 | --- | --- |
 | DocumentReader | XLSX inputs yield candidates with provenance. Unsupported or failed reads cannot yield verified records. |
 | TransactionNormalizer, VerificationRule | Source fields yield exact normalized values and per-field checks. Preserve unknowns and contradictions. |
-| IdentityResolver, CategoryProvider | Evidence yields identities or review items. Optional categories use an approved vocabulary and may remain Unknown. |
+| IdentityResolver | Evidence yields identities or review items. |
 
 ## Statement reference
 
@@ -322,4 +332,4 @@ Banks disagree on column names, date order and sign. Some write purchases as pos
 
 Under the [OFX 2.3 credit card profile](https://financialdataexchange.org/wp-content/uploads/2025/12/OFX-Banking-Specification-v2.3.pdf#page=228), require account identity, currency and a verified ledger balance with its as-of date. Map posting date to DTPOSTED, initiation date to DTUSER when known, and signed amount to TRNAMT. Map the bank's own transaction ID to FITID and never invent one. A transaction without a bank ID is exported without a FITID, although the OFX standard requires one, so strict readers may reject the file. Do not guess a balance or derive a financial date from the filename.
 
-Release only verified required fields or human-confirmed values that pass revalidation. A conflicting optional category can remain unknown. A missing balance or unresolved amount blocks that account's export.
+Release only verified required fields or human-confirmed values that pass revalidation. A missing balance or unresolved amount blocks that account's export.

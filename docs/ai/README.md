@@ -3,7 +3,7 @@
 AI is off until you choose a model for a workspace. StatementProof then uses it for two things.
 
 - **It reads a PDF without a CSV.** Such a PDF has no rows StatementProof could trust, so a model reads the transactions from it.
-- **It suggests what unknown columns mean.** When a CSV has column names StatementProof does not know, a model suggests which column holds the date, the amount and so on. You [confirm or change it](../review/README.md#a-csv-with-unknown-column-names).
+- **It suggests what unknown columns mean.** When a CSV has column names StatementProof does not know, a model suggests which column holds the date, the amount and so on. You [confirm or change it](../questions/README.md#a-csv-with-unknown-column-names).
 
 StatementProof reads every CSV itself. The rows of a CSV, and a PDF that has its CSV, never reach a model.
 
@@ -92,7 +92,7 @@ OpenAI is told not to store the request. Every provider can still keep what it r
 4. A transaction that StatementProof finds on the PDF and the model left out blocks the statement. So do transactions that cancel each other out and that StatementProof cannot find.
 5. A posting date counts only when the PDF proves it. Otherwise the date is a transaction date, and the setting `missing_posting_dates` decides.
 
-A statement that passes is recorded like any other. If it does not, it waits on the [review page](../review/README.md), which shows what is missing.
+A statement that passes is recorded like any other. If it does not, StatementProof [asks you](../questions/README.md) for what is missing, or says what differs.
 
 These checks cannot find everything. Two errors that cancel each other out leave the total right, such as a purchase and a refund of the same amount with their directions swapped. A description from the line above or below a transaction can also pass. Look at a statement that AI read before you rely on it.
 
@@ -100,13 +100,13 @@ These checks cannot find everything. Two errors that cancel each other out leave
 
 Pages the model already read are kept in the state folder, so an interruption costs only the page that was being read. They are forgotten together with the transactions of the statement.
 
-| The page says | What you can do |
+| What you are told | What you can do |
 | --- | --- |
-| The model could not be reached or was too busy | Start the model, or wait. Then process the statements again. |
+| The model could not be reached or was too busy | Start the model, or wait. Then export again. |
 | The model refused to read this file | Check the model name, the address and the key. |
 | The model declined to read a page | Choose a model that takes longer texts, or add the CSV. The other files are still read. |
-| The answer does not fit the file | Process the statements again, or choose another model. For a CSV, you can also match the columns yourself. |
-| The transactions do not add up, or one was left out | Choose another model, then use **Read again with AI** on the page of the statement. |
+| The answer does not fit the file | Export again, or choose another model. For a CSV, you can also match the columns yourself. |
+| The transactions do not add up, or one was left out | Choose another model, then export again. The form offers to let AI [read the PDF again](../questions/README.md#a-pdf-that-ai-read-wrong). |
 
 An answer is kept until you ask for another reading, even when you change the model in between.
 

@@ -6,9 +6,7 @@ StatementProof is a Rust Cargo workspace. The first supported workflow will conv
 
 ```text
 statementproof-program (the command statementproof)
-    ├── statementproof-mcp-server (serve_assistant, assistant_router, AssistantKey)
-    │     └── depends on local-processor
-    └── statementproof-review-server (review_router, OwnerPassword, choose_password)
+    └── statementproof-mcp-server (serve_assistant, assistant_router, AssistantKey)
           └── depends on local-processor
 
 statementproof-local-processor (Configuration, LocalProcessor, LocalWorkspace)
@@ -33,7 +31,7 @@ tests/ (contract tests across crates)
     │     └── depends on application and domain
     ├── statementproof-application (StatementSource, FormatDetector, StatementParser,
     │   EvidenceReader, ExportWriter, ExportReader, Outbox, StatementHistory,
-    │   JobStore, DecisionStore, CategoryStore, TransactionProposer, ProposalReader,
+    │   JobStore, DecisionStore, TransactionProposer, ProposalReader,
     │   ProposalStore, ColumnMatcher, ColumnMatchStore, take_in_statements, match_statements, plan_extraction, reconcile,
     │   VerifiedStatement, compare_with_history, assess_group, start_job, run_job,
     │   review_statements, discard_wrong_reading, decide, take_back_csv_answers,
@@ -41,10 +39,10 @@ tests/ (contract tests across crates)
     │     └── depends on domain
     └── statementproof-domain (SourceFormat, ExtractionPlan, ReviewReason, Money,
         Currency, Date, EntryDates, Transaction, StatementPeriod, MaskedAccount,
-        AmountOwed, Fingerprint, Category)
+        AmountOwed, Fingerprint)
 ```
 
-Production behavior today is an MCP server over standard input and output, a local review page behind a password, both of them together on a home server in Docker, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, checked decisions of the owner, unknown CSV columns matched by the owner, PDFs read by an AI model the owner chose, and the export of recorded statements as OFX. `statementproof-language-models` is the only crate that opens a connection to another service. The readers and the OFX writer work on bytes. `statementproof-statement-files` opens and writes files, and `statementproof-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is an MCP server over standard input and output, or over HTTP on a home server in Docker, forms that ask the owner through the assistant, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, checked decisions of the owner, unknown CSV columns matched by the owner, PDFs read by an AI model the owner chose, and the export of recorded statements as OFX. `statementproof-language-models` is the only crate that opens a connection to another service. The readers and the OFX writer work on bytes. `statementproof-statement-files` opens and writes files, and `statementproof-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 
@@ -53,7 +51,7 @@ Use a modular monolith with application-owned ports. Dependencies point inward. 
 ```mermaid
 flowchart TD
   MCP[MCP server] --> App[Application use cases]
-  Review[Authenticated review] --> App
+  Forms[Forms for the owner] --> MCP
   App --> Domain[Domain rules and evidence]
   Readers[Bank readers] --> Ports[Application ports]
   Providers[AI models] --> Reading[Page reading and hidden words]
@@ -70,8 +68,7 @@ Once implemented, each job follows this sequence.
 2. Select a primary transaction source. Parse trusted CSV rows first. Send XLSX to review until a reader exists. Use a paired PDF for missing evidence. Optional AI may propose values within the privacy policy.
 3. Normalize with exact arithmetic. Reconcile row evidence, period boundaries, amounts, counts and signed balance changes. A balanced total alone is insufficient.
 4. Resolve identity across statements. Apply only unambiguous corrections as new revisions. Queue ambiguous cases for the owner and revalidate their resolutions. Unaffected accounts can proceed.
-5. Optionally suggest categories from a workspace vocabulary. Preserve Unknown when uncertain.
-6. Export eligible revisions, independently validate the result, then publish atomically. Record successful export membership for future incremental requests.
+5. Export eligible revisions, independently validate the result, then publish atomically. Record successful export membership for future incremental requests.
 
 ## Storage and trust
 
@@ -89,7 +86,7 @@ A job lists its statements when it starts and processes them in that order. Each
 
 A job runs on a background thread, and the assistant asks for its status. When the assistant disconnects, the program stops and the job is interrupted. The next `process_statements` continues it. In a stateless workspace the job is lost, and its statements are processed again.
 
-The [MCP server](../mcp/README.md) returns opaque job references, progress and minimized summaries. The [review page](../review/README.md) is a separate command. On a [home server](../homelab/README.md), one process serves both over HTTP and shares each database, and a job continues when the assistant disconnects. It binds a signed-in owner's decision to the workspace, the exact files and the revision, and checks it with the same rules before it is saved. The assistant cannot approve an extraction. See [security requirements](../../SECURITY.md).
+The [MCP server](../mcp/README.md) returns opaque job references, progress and minimized summaries. It asks the owner in [forms](../questions/README.md) that the assistant shows. It binds an answer to the workspace, the exact files and the revision, and checks it with the same rules before it is saved. The assistant's model cannot approve an extraction. On a [home server](../homelab/README.md), one process serves every assistant over HTTP and shares each database, and a job continues when an assistant disconnects. See [security requirements](../../SECURITY.md).
 
 ## Roadmap
 
@@ -105,14 +102,14 @@ Stages are listed in planned order.
 | OFX | Validated credit card exports that keep the bank's own transaction IDs and never invent one, tested against independent readers and a manual Actual Budget import of synthetic data |
 | Persistence | SQLite migrations, revisions, duplicate handling, incremental exports, checkpoints and recovery tests |
 | MCP | Bulk jobs, progress, counts for each statement, review status and exports through a local server |
-| Review | Authenticated resolution, revalidation and optional categorization |
+| Review | The owner answers open questions through the assistant, and each answer is checked before it counts |
 | AI | PDF-only statements and suggested matches for unknown CSV columns through local and optional cloud adapters, with privacy and outage tests |
 | Homelab | Docker, authenticated remote access, deployment documentation, recovery and performance measurements |
 | Release | License, contribution terms, security review and acceptance gates approved |
 
 Some limits follow from this order.
 
-- Export needs account identity, a statement period and a verified balance. A CSV statement rarely has all of these, so they come from the paired PDF. For a CSV alone, the owner copies them from the statement on the review page.
+- Export needs account identity, a statement period and a verified balance. A CSV statement rarely has all of these, so they come from the paired PDF. For a CSV alone, the owner copies them from the statement into a form.
 - A PDF without a CSV needs an [AI model](../ai/README.md) that the owner chose.
 - A transaction that differs between a CSV and its PDF stays blocked. The owner downloads the files again.
 

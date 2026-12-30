@@ -2,9 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use statementproof_application::MissingPostingDates;
-use statementproof_local_processor::{
-    Configuration, ConfigurationProblem, ReviewSettings, WorkspaceSettings,
-};
+use statementproof_local_processor::{Configuration, ConfigurationProblem, WorkspaceSettings};
 use statementproof_workspace_store::Retention;
 
 const FOLDERS: &str = "statements = [\"/in\", \"/more\"]\noutbox = \"/out\"\nstate = \"/state\"\n";
@@ -36,7 +34,6 @@ fn a_workspace_needs_only_its_folders() {
         settings.policy.missing_posting_dates,
         MissingPostingDates::BlockExport
     );
-    assert!(settings.policy.categories.is_empty());
 }
 
 #[test]
@@ -83,6 +80,7 @@ fn anything_unknown_or_missing_is_refused() {
         format!("[workspaces.home]\n{FOLDERS}retention = {{ hybrid = {{ days = 3 }} }}"),
         format!("[workspaces.home]\n{FOLDERS}missing_posting_dates = \"guess\""),
         format!("cloud = true\n[workspaces.home]\n{FOLDERS}"),
+        format!("[workspaces.home]\n{FOLDERS}[review]\npassword_file = \"/password\""),
         "not toml".to_owned(),
     ];
     for text in unclear {
@@ -129,46 +127,24 @@ fn every_folder_needs_its_full_path() {
 }
 
 #[test]
-fn categories_are_the_owners_own_list() {
-    let categories = settings("categories = [\"Food\", \" Rent \", \"Food\"]")
-        .policy
-        .categories;
-
-    let names: Vec<String> = categories.iter().map(ToString::to_string).collect();
-    assert_eq!(names, ["Food", "Rent"]);
-    assert_eq!(
-        parse("home", "categories = [\"Food\", \"Unknown\"]").unwrap_err(),
-        ConfigurationProblem::CategoryName("Unknown".to_owned())
-    );
-}
-
-#[test]
-fn the_review_page_needs_a_password_file() {
-    let review = |written: &str| {
-        let text = format!("[workspaces.home]\n{FOLDERS}\n[review]\n{written}");
-        Configuration::parse(&text).map(|configuration| configuration.review)
-    };
-    let settings = |port| ReviewSettings {
-        password_file: PathBuf::from("/keys/password"),
-        port,
+fn an_assistant_passes_answers_only_when_the_owner_allows_it() {
+    let assistant = |written: &str| {
+        let text = format!("[workspaces.home]\n{FOLDERS}\n{written}");
+        Configuration::parse(&text).map(|configuration| configuration.assistant)
     };
 
-    assert_eq!(parse("home", "").unwrap().review, None);
-    assert_eq!(
-        review("password_file = \"/keys/password\"").unwrap(),
-        Some(settings(8420))
-    );
-    assert_eq!(
-        review("password_file = \"/keys/password\"\nport = 9000").unwrap(),
-        Some(settings(9000))
-    );
-    assert_eq!(
-        review("password_file = \"password\"").unwrap_err(),
-        ConfigurationProblem::RelativePath(PathBuf::from("password"))
-    );
-    for unclear in ["", "password_file = \"/keys/password\"\nhost = \"0.0.0.0\""] {
+    for off in ["", "[assistant]\nmay_pass_answers = false"] {
+        assert!(!assistant(off).unwrap().may_pass_answers, "{off}");
+    }
+    let on = assistant("[assistant]\nmay_pass_answers = true").unwrap();
+    assert!(on.may_pass_answers);
+    for unclear in [
+        "[assistant]",
+        "[assistant]\nmay_pass_answers = \"yes\"",
+        "[assistant]\nmay_pass_answers = true\nmay_approve = true",
+    ] {
         assert!(matches!(
-            review(unclear).unwrap_err(),
+            assistant(unclear).unwrap_err(),
             ConfigurationProblem::Invalid(_)
         ));
     }
@@ -210,10 +186,6 @@ fn each_problem_says_what_to_change() {
         (
             ConfigurationProblem::RelativePath(PathBuf::from("in")),
             "write the full path of in",
-        ),
-        (
-            ConfigurationProblem::CategoryName(String::new()),
-            "the category \"\" is empty, too long or reserved",
         ),
         (
             ConfigurationProblem::AiNotSet {

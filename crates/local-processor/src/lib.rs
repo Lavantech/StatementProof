@@ -10,7 +10,7 @@ mod workspace_ai;
 
 pub use ai_settings::{AiSettings, CloudProvider, ModelSettings};
 pub use configuration::{
-    Configuration, ConfigurationProblem, ReviewSettings, WorkspacePolicy, WorkspaceSettings,
+    AssistantSettings, Configuration, ConfigurationProblem, WorkspacePolicy, WorkspaceSettings,
 };
 pub use local_processor::{LocalProcessor, SetupProblem};
 pub use local_workspace::{
