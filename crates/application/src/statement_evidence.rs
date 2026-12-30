@@ -35,7 +35,7 @@ pub struct Candidate<T> {
     pub page: usize,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct StatementEvidence {
     pub account: Evidence<MaskedAccount>,
     pub period: Evidence<StatementPeriod>,

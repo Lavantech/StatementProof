@@ -15,12 +15,49 @@ fn everything_the_file_does_not_settle_is_asked_for_at_once() {
         CsvStatementReader
             .parse(document.as_bytes(), &ConfirmedFacts::default())
             .unwrap_err(),
-        StatementProblem::NeedsConfirmation(vec![
-            MissingFact::Currency,
-            MissingFact::DateOrder,
-            MissingFact::SourceSign,
-        ])
+        StatementProblem::NeedsConfirmation(vec![MissingFact::Currency, MissingFact::DateOrder,])
     );
+}
+
+#[test]
+fn a_currency_that_no_column_names_is_asked_for() {
+    for document in [
+        "Date,Description,Amount\n2026-03-02,SYNTHETIC GROCER,84.20\n",
+        "Date,Description,Debit,Credit\n2026-03-02,SYNTHETIC GROCER,84.20,\n",
+    ] {
+        assert_eq!(
+            CsvStatementReader.parse(document.as_bytes(), &ConfirmedFacts::default()),
+            Err(StatementProblem::NeedsConfirmation(vec![
+                MissingFact::Currency
+            ]))
+        );
+    }
+}
+
+#[test]
+fn an_unknown_direction_is_reported_once_everything_else_is_known() {
+    let document = "Date,Description,Amount\n03/02/2026,SYNTHETIC GROCER,84.20\n";
+    let in_canadian_dollars = ConfirmedFacts {
+        currency: Some(Currency::Cad),
+        ..ConfirmedFacts::default()
+    };
+    let everything_else = ConfirmedFacts {
+        date_order: Some(DateOrder::DayFirst),
+        ..in_canadian_dollars.clone()
+    };
+
+    for (confirmed, problem) in [
+        (
+            in_canadian_dollars,
+            StatementProblem::NeedsConfirmation(vec![MissingFact::DateOrder]),
+        ),
+        (everything_else, StatementProblem::DirectionUnknown),
+    ] {
+        assert_eq!(
+            CsvStatementReader.parse(document.as_bytes(), &confirmed),
+            Err(problem)
+        );
+    }
 }
 
 #[test]

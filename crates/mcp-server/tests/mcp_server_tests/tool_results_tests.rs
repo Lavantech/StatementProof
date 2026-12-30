@@ -39,15 +39,12 @@ async fn processed(files: &BankFiles) -> Assistant {
 }
 
 fn january(problem: Option<&str>) -> Value {
-    json!({
-        "workspace": "home",
-        "exports": [{
-            "first_day": "2020-01-01",
-            "last_day": "2020-01-28",
-            "transactions": if problem.is_none() { 2 } else { 0 },
-            "problem": problem
-        }]
-    })
+    json!([{
+        "first_day": "2020-01-01",
+        "last_day": "2020-01-28",
+        "transactions": if problem.is_none() { 2 } else { 0 },
+        "problem": problem
+    }])
 }
 
 #[tokio::test]
@@ -62,6 +59,10 @@ async fn a_job_that_cannot_save_its_results_says_why() {
 
     assert_eq!(stopped["state"], "interrupted");
     assert_eq!(stopped["stopped_by"], "state_unavailable");
+    let exported = assistant.ask("export_ofx", json!({})).await;
+    assert_eq!(exported["state"], "interrupted");
+    assert_eq!(exported["stopped_by"], "state_unavailable");
+    assert_eq!(exported["exports"], json!([]));
     accept_results(&files, "home");
     assistant.ask("process_statements", json!({})).await;
     let finished = assistant.finish_job().await;
@@ -149,7 +150,31 @@ async fn a_bulk_job_reports_counts_and_a_blocked_statement_stops_nothing() {
             "stopped_by": null
         })
     );
-    assert_eq!(assistant.ask("export_ofx", json!({})).await, january(None));
+    let waiting = |[first_day, last_day]: [&str; 2], question: &str, causes: &[&str]| {
+        json!({
+            "causes": causes,
+            "first_day": first_day,
+            "last_day": last_day,
+            "question": question
+        })
+    };
+    let differs = ["csv_row_not_on_pdf", "balance_change_differs"];
+    assert_eq!(
+        assistant.ask("export_ofx", json!({})).await,
+        json!({
+            "workspace": "home",
+            "state": "finished",
+            "stopped_by": null,
+            "exports": january(None),
+            "waiting": [
+                waiting(["2022-07-04", "2022-07-16"], "not_possible", &["pdf_missing"]),
+                waiting(["2024-03-01", "2024-03-28"], "none", &["ai_needed"]),
+                waiting(["2020-02-01", "2020-02-28"], "none", &differs),
+            ],
+            "rows_left_out": [],
+            "files_not_opened": 0
+        })
+    );
     assert_eq!(file_names(&files.folder("home", "outbox")).len(), 1);
 }
 
@@ -199,6 +224,12 @@ async fn rows_and_files_that_no_statement_holds_are_counted() {
     assert_eq!(listed["items"], json!([]));
     assert_eq!(listed["rows_left_out"], json!(2));
     assert_eq!(listed["files_not_opened"], json!(1));
+    let exported = assistant.ask("export_ofx", json!({})).await;
+    assert_eq!(
+        exported["rows_left_out"],
+        json!([{ "rows": 2, "first_day": "2020-02-04", "last_day": "2020-02-16" }])
+    );
+    assert_eq!(exported["files_not_opened"], json!(1));
 }
 
 #[tokio::test]
@@ -275,9 +306,9 @@ async fn an_export_repeats_a_file_only_when_everything_is_asked_for() {
         .ask("export_ofx", json!({"scope": "everything"}))
         .await;
 
-    assert_eq!(first, january(None));
-    assert_eq!(again, json!({"workspace": "home", "exports": []}));
-    assert_eq!(everything, january(None));
+    assert_eq!(first["exports"], january(None));
+    assert_eq!(again["exports"], json!([]));
+    assert_eq!(everything["exports"], january(None));
 }
 
 #[tokio::test]
@@ -298,8 +329,8 @@ async fn an_export_that_fails_says_why() {
         .ask("export_ofx", json!({"scope": "everything"}))
         .await;
 
-    assert_eq!(taken, january(Some("file_name_taken")));
-    assert_eq!(missing, january(Some("outbox_unavailable")));
+    assert_eq!(taken["exports"], january(Some("file_name_taken")));
+    assert_eq!(missing["exports"], january(Some("outbox_unavailable")));
 }
 
 #[tokio::test]
@@ -325,12 +356,10 @@ async fn a_forgotten_statement_keeps_its_days_only() {
             "not_exported": null
         }])
     );
-    assert_eq!(
-        second
-            .ask("export_ofx", json!({"scope": "everything"}))
-            .await,
-        january(Some("details_forgotten"))
-    );
+    let everything = second
+        .ask("export_ofx", json!({"scope": "everything"}))
+        .await;
+    assert_eq!(everything["exports"], january(Some("details_forgotten")));
 }
 
 #[tokio::test]

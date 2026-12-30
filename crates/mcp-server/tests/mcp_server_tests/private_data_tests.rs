@@ -15,8 +15,9 @@ async fn no_answer_contains_statement_data_file_names_or_folders() {
     files.write("home", "differs-1234.pdf", pdf_of(1));
     let assistant = Assistant::connect(&files.settings("home", "")).await;
 
+    files.write("home", "alone-1234.csv", csv_of(2));
     let mut answers = vec![assistant.call("process_statements", json!({})).await];
-    assert_eq!(assistant.finish_job().await["needs_review"], 1);
+    assert_eq!(assistant.finish_job().await["needs_review"], 2);
     for (tool, arguments) in [
         ("get_status", json!({})),
         ("list_review_items", json!({})),
@@ -53,6 +54,7 @@ async fn no_answer_contains_statement_data_file_names_or_folders() {
             "EXTRA",
             "synthetic",
             "differs-",
+            "alone-",
             ".csv",
             ".ofx",
             "statements/",

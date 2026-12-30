@@ -41,7 +41,6 @@ impl ConfirmedFacts {
             MissingFact::Columns => self.columns.is_some(),
             MissingFact::Currency => self.currency.is_some(),
             MissingFact::DateOrder => self.date_order.is_some(),
-            MissingFact::SourceSign => self.source_sign.is_some(),
         }
     }
 }
@@ -58,6 +57,7 @@ pub enum StatementProblem {
     TooManyLines,
     UnknownColumns(UnknownColumns),
     NeedsConfirmation(Vec<MissingFact>),
+    DirectionUnknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,7 +65,6 @@ pub enum MissingFact {
     Columns,
     Currency,
     DateOrder,
-    SourceSign,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,7 +76,11 @@ pub struct ParsedStatement {
 
 impl ParsedStatement {
     pub(crate) fn is_unreadable(&self) -> bool {
-        !self.rows.is_empty() && self.rows.iter().all(|row| row.outcome.is_err())
+        !self.rows.is_empty() && self.unread_rows() == self.rows.len()
+    }
+
+    pub(crate) fn unread_rows(&self) -> usize {
+        self.rows.iter().filter(|row| row.outcome.is_err()).count()
     }
 }
 

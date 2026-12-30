@@ -1,13 +1,12 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use statementproof_application::{
-    CategoryStore, ColumnMatch, ColumnMatchStore, DecisionStore, ItemResult, Job, JobId, JobStore,
-    OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction,
-    PublishedFile, RecordedStatement, SourceSet, StatementHistory, StatementKey, StatementRevision,
-    StoreProblem,
+    ColumnMatch, ColumnMatchStore, DecisionStore, ItemResult, Job, JobId, JobStore, OwnerDecision,
+    OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction, PublishedFile,
+    RecordedStatement, SourceSet, StatementHistory, StatementKey, StatementRevision, StoreProblem,
 };
-use statementproof_domain::{Category, Currency, Fingerprint, MaskedAccount};
+use statementproof_domain::{Currency, Fingerprint, MaskedAccount};
 use statementproof_workspace_store::WorkspaceStore;
 
 #[derive(Debug, Clone)]
@@ -117,22 +116,5 @@ impl ColumnMatchStore for SharedStore {
         proposed: &ColumnMatch,
     ) -> Result<(), StoreProblem> {
         self.lock().record_proposed_match(names, proposed)
-    }
-}
-
-impl CategoryStore for SharedStore {
-    fn categories(
-        &self,
-        statement: &StatementRevision,
-    ) -> Result<BTreeMap<usize, Category>, StoreProblem> {
-        self.lock().categories(statement)
-    }
-
-    fn set_categories(
-        &mut self,
-        statement: &StatementRevision,
-        categories: &BTreeMap<usize, Option<Category>>,
-    ) -> Result<(), StoreProblem> {
-        self.lock().set_categories(statement, categories)
     }
 }

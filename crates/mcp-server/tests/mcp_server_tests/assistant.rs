@@ -1,30 +1,167 @@
-use rmcp::model::{CallToolRequestParams, Tool};
-use rmcp::service::RunningService;
-use rmcp::{RoleClient, ServiceExt};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use rmcp::model::{
+    CallToolRequestParams, ClientConfig, ElicitRequestParams, ElicitResult, ElicitationAction,
+    ErrorData, Implementation, ProtocolVersion, Tool,
+};
+use rmcp::service::{
+    ClientLifecycleMode, RequestContext, RunningService, serve_client_with_lifecycle,
+};
+use rmcp::{ClientHandler, RoleClient};
 use serde_json::{Value, json};
 use statementproof_local_processor::{Configuration, LocalProcessor};
-use statementproof_mcp_server::{ServerStopped, serve_assistant};
+use statementproof_mcp_server::{AssistantOptions, ServerStopped, serve_assistant};
 use tokio::io::{duplex, split};
 use tokio::task::JoinHandle;
+use tokio::time::timeout;
 
 const BUFFER: usize = 64 * 1024;
+const LONGEST_CALL: Duration = Duration::from_secs(60);
+const PATIENCE: usize = 10;
+
+type Answering = Arc<dyn Fn(usize, &Value) -> ElicitResult + Send + Sync>;
+
+#[derive(Clone)]
+pub(crate) struct Owner {
+    answering: Option<Answering>,
+    shown: Arc<Mutex<Vec<Value>>>,
+}
 
 pub(crate) struct Assistant {
-    client: RunningService<RoleClient, ()>,
+    client: RunningService<RoleClient, Owner>,
+    owner: Owner,
     server: JoinHandle<Result<(), ServerStopped>>,
+}
+
+pub(crate) fn ways_to_ask() -> [ClientLifecycleMode; 2] {
+    [
+        ClientLifecycleMode::Initialize,
+        ClientLifecycleMode::Discover {
+            preferred_versions: vec![ProtocolVersion::V_2026_07_28],
+        },
+    ]
+}
+
+pub(crate) fn accept(answers: Value) -> ElicitResult {
+    ElicitResult::new(ElicitationAction::Accept).with_content(answers)
+}
+
+pub(crate) fn decline() -> ElicitResult {
+    ElicitResult::new(ElicitationAction::Decline)
+}
+
+pub(crate) fn cancel() -> ElicitResult {
+    ElicitResult::new(ElicitationAction::Cancel)
+}
+
+impl Owner {
+    pub(crate) fn answering(
+        answer: impl Fn(usize, &Value) -> ElicitResult + Send + Sync + 'static,
+    ) -> Self {
+        Self::answering_everything(move |shown, form| {
+            if shown < PATIENCE {
+                answer(shown, form)
+            } else {
+                cancel()
+            }
+        })
+    }
+
+    pub(crate) fn answering_everything(
+        answer: impl Fn(usize, &Value) -> ElicitResult + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            answering: Some(Arc::new(answer)),
+            shown: Arc::default(),
+        }
+    }
+
+    pub(crate) fn without_forms() -> Self {
+        Self {
+            answering: None,
+            shown: Arc::default(),
+        }
+    }
+}
+
+impl ClientHandler for Owner {
+    fn get_info(&self) -> ClientConfig {
+        let capabilities = match &self.answering {
+            Some(_) => json!({ "elicitation": { "form": {} } }),
+            None => json!({}),
+        };
+        ClientConfig::new(
+            serde_json::from_value(capabilities).unwrap(),
+            Implementation::new("test", "0"),
+        )
+    }
+
+    async fn create_elicitation(
+        &self,
+        request: ElicitRequestParams,
+        _: RequestContext<RoleClient>,
+    ) -> Result<ElicitResult, ErrorData> {
+        let mut form = serde_json::to_value(&request).unwrap();
+        if let ElicitRequestParams::FormElicitationParams {
+            requested_schema, ..
+        } = request
+        {
+            form["order"] = json!(requested_schema.property_order);
+        }
+        let mut shown = self.shown.lock().unwrap();
+        let answer = self.answering.as_ref().unwrap()(shown.len(), &form);
+        shown.push(form);
+        Ok(answer)
+    }
 }
 
 impl Assistant {
     pub(crate) async fn connect(configuration: &str) -> Self {
+        let [initialize, _] = ways_to_ask();
+        Self::connect_for(Owner::without_forms(), configuration, initialize).await
+    }
+
+    pub(crate) async fn connect_for(
+        owner: Owner,
+        configuration: &str,
+        way: ClientLifecycleMode,
+    ) -> Self {
         let configuration = Configuration::parse(configuration).unwrap();
-        let processor = LocalProcessor::open(&configuration).unwrap();
+        let options = configuration.assistant.into();
+        Self::connect_with(owner, &configuration, options, way).await
+    }
+
+    pub(crate) async fn connect_impatiently(configuration: &str) -> Self {
+        let configuration = Configuration::parse(configuration).unwrap();
+        let options = AssistantOptions {
+            longest_wait: Duration::ZERO,
+            ..configuration.assistant.into()
+        };
+        let [initialize, _] = ways_to_ask();
+        Self::connect_with(Owner::without_forms(), &configuration, options, initialize).await
+    }
+
+    async fn connect_with(
+        owner: Owner,
+        configuration: &Configuration,
+        options: AssistantOptions,
+        way: ClientLifecycleMode,
+    ) -> Self {
+        let processor = LocalProcessor::open(configuration).unwrap();
         let (assistant_end, server_end) = duplex(BUFFER);
         let (requests, responses) = split(server_end);
-        let server = tokio::spawn(serve_assistant(processor, requests, responses));
+        let server = tokio::spawn(serve_assistant(processor, options, requests, responses));
+        let client = serve_client_with_lifecycle(owner.clone(), assistant_end, way);
         Self {
-            client: ().serve(assistant_end).await.unwrap(),
+            client: client.await.unwrap(),
+            owner,
             server,
         }
+    }
+
+    pub(crate) fn forms(&self) -> Vec<Value> {
+        self.owner.shown.lock().unwrap().clone()
     }
 
     pub(crate) async fn tools(&self) -> Vec<Tool> {
@@ -38,7 +175,8 @@ impl Assistant {
     pub(crate) async fn call(&self, tool: &str, arguments: Value) -> Value {
         let request = CallToolRequestParams::new(tool.to_owned())
             .with_arguments(arguments.as_object().unwrap().clone());
-        serde_json::to_value(self.client.call_tool(request).await.unwrap()).unwrap()
+        let result = timeout(LONGEST_CALL, self.client.call_tool(request)).await;
+        serde_json::to_value(result.unwrap().unwrap()).unwrap()
     }
 
     pub(crate) async fn ask(&self, tool: &str, arguments: Value) -> Value {

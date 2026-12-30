@@ -1,12 +1,11 @@
 use statementproof_application::{
-    Confirmation, FileProblem, ReviewCause, StatementKey, StoreProblem,
+    Confirmation, FileProblem, NeededColumn, ReviewCause, StatementField,
 };
-use statementproof_local_processor::JobFailure;
 
 const CENTS_IN_A_UNIT: u64 = 100;
 const DIGITS_IN_A_GROUP: usize = 3;
 
-pub(crate) fn amount(cents: i64) -> String {
+pub(super) fn amount(cents: i64) -> String {
     let sign = if cents.is_negative() { "-" } else { "" };
     let units = (cents.unsigned_abs() / CENTS_IN_A_UNIT).to_string();
     let grouped: Vec<String> = units
@@ -19,43 +18,41 @@ pub(crate) fn amount(cents: i64) -> String {
     format!("{sign}{}.{rest:02}", grouped.join(","))
 }
 
-pub(crate) fn statement_name(key: &StatementKey) -> String {
-    format!(
-        "{} •••• {}, {} to {}",
-        key.currency.code(),
-        key.account.last_digits(),
-        key.period.first(),
-        key.period.last()
-    )
-}
-
-pub(crate) fn confirm(confirmation: Confirmation) -> &'static str {
+pub(super) fn confirm(confirmation: Confirmation) -> &'static str {
     match confirmation {
-        Confirmation::Direction => "The amounts are the right way round",
+        Confirmation::Direction => "Purchases and payments are the right way round",
         Confirmation::NoBankIds => "Export this statement without the bank's IDs",
         Confirmation::AnotherAccount => {
-            "Record it under this account number. \
+            "Record it under this account number too. \
             I will not import the file with the other number, or I will delete its transactions"
         }
     }
 }
 
-pub(crate) fn explain_failure(failure: JobFailure) -> &'static str {
-    match failure {
-        JobFailure::Store(StoreProblem::Unavailable) => {
-            "StatementProof could not write to the database of this workspace. The disk may be full."
-        }
-        JobFailure::Store(StoreProblem::Damaged) => {
-            "The database of this workspace holds something StatementProof cannot understand."
-        }
-        JobFailure::Store(StoreProblem::ChangedMeanwhile) => {
-            "Another program changed the database at the same time. Try again."
-        }
-        JobFailure::Internal => "Something went wrong in StatementProof.",
+pub(super) fn name_needed(column: NeededColumn) -> &'static str {
+    match column {
+        NeededColumn::Date => "the date",
+        NeededColumn::Description => "the description",
+        NeededColumn::Amount => "the amount",
+        NeededColumn::Currency => "the currency",
     }
 }
 
-pub(crate) fn explain_refusal(problem: FileProblem) -> &'static str {
+pub(super) fn name_field(field: StatementField) -> &'static str {
+    match field {
+        StatementField::TransactionId => "Transaction ID of the bank",
+        StatementField::TransactionDate => "Transaction date",
+        StatementField::PostingDate => "Posting date",
+        StatementField::Description => "Description",
+        StatementField::Type => "Type of transaction",
+        StatementField::Amount => "Amount",
+        StatementField::Debit => "Debit, what you spent",
+        StatementField::Credit => "Credit, what was paid back",
+        StatementField::Currency => "Currency",
+    }
+}
+
+pub(super) fn explain_refusal(problem: FileProblem) -> &'static str {
     match problem {
         FileProblem::UndeclaredFolder | FileProblem::OutsideFolder => {
             "This leads outside the statement folders, so StatementProof does not open it."
@@ -66,7 +63,7 @@ pub(crate) fn explain_refusal(problem: FileProblem) -> &'static str {
     }
 }
 
-pub(crate) fn explain(cause: ReviewCause) -> &'static str {
+pub(super) fn explain(cause: ReviewCause) -> &'static str {
     match cause {
         ReviewCause::SourceMissing => "There is nothing to read.",
         ReviewCause::SourceFormatUnsupported => {
@@ -77,7 +74,7 @@ pub(crate) fn explain(cause: ReviewCause) -> &'static str {
             Keep one CSV and one PDF for each statement."
         }
         ReviewCause::SourceUnreadable => {
-            "A file cannot be read as it is. Answer the questions about it, or download it again."
+            "StatementProof cannot read this file. Download it from your bank again."
         }
         ReviewCause::ColumnsUnknown => {
             "The CSV names its columns in a way StatementProof does not know. \
@@ -87,10 +84,10 @@ pub(crate) fn explain(cause: ReviewCause) -> &'static str {
             "Another file could not be read, and it may be the CSV of this PDF. \
             Resolve or remove that file first."
         }
-        ReviewCause::SourcesChanged => "The files changed. Process the statements again.",
+        ReviewCause::SourcesChanged => "The files changed. Export the statements again.",
         ReviewCause::PdfMissing => {
-            "There is no PDF to check this CSV. \
-            Add the PDF, or copy a few values from your statement."
+            "There is no PDF to check this CSV. Copy a few values from your statement, \
+            or skip this and add the PDF to the folder."
         }
         ReviewCause::AiNeeded => {
             "There is no CSV, and only AI can read the transactions of a PDF. \
@@ -142,7 +139,8 @@ pub(crate) fn explain(cause: ReviewCause) -> &'static str {
             "The PDF shows a transaction that the CSV does not have. Download the CSV again."
         }
         ReviewCause::BalanceChangeDiffers => {
-            "The transactions do not add up to the change between the two balances."
+            "The transactions do not add up to the change between the two balances. \
+            Compare the balances and the days with your statement."
         }
         ReviewCause::PostingDateMissing => {
             "A transaction has no posting date. \
@@ -153,8 +151,8 @@ pub(crate) fn explain(cause: ReviewCause) -> &'static str {
             Check the period."
         }
         ReviewCause::DirectionUnproven => {
-            "The two balances are the same, so they cannot show whether your answer about the \
-            CSV has purchases and payments the right way round. Check the amounts."
+            "The two balances do not prove which amounts are purchases and which are payments. \
+            Check the amounts."
         }
         ReviewCause::BankIdsRepeat => {
             "The bank gave the same ID to different transactions. \

@@ -1,6 +1,6 @@
 # Security and privacy
 
-**Development only.** The program reads statement files from folders the owner names, then parses and compares them in memory. The only files it writes are OFX exports in the outbox and a database in the state folder, both named by the owner. It answers one assistant over standard input and output, or several with a key over HTTP on a home server. It calls no other service unless the owner chooses an AI model for a workspace. The review page asks for a password and listens only on the owner's computer, unless the owner sets up a [home server](docs/homelab/README.md). Do not use this checkout as a financial data store.
+**Development only.** The program reads statement files from folders the owner names, then parses and compares them in memory. The only files it writes are OFX exports in the outbox and a database in the state folder, both named by the owner. It answers one assistant over standard input and output, or several with a key over HTTP on a [home server](docs/homelab/README.md). It calls no other service unless the owner chooses an AI model for a workspace. Do not use this checkout as a financial data store.
 
 ## Reporting a vulnerability
 
@@ -26,39 +26,41 @@ A file appears in the outbox complete or not at all. A file that is already ther
 
 Each workspace has one state folder with its own SQLite file, so no query can reach another workspace. It may not overlap any other declared folder. Only the owner's user account can read or write the file, and a link in its place is refused. A database that others can read, for example after a restore, becomes private when StatementProof opens it. The folder itself keeps the rights the owner gave it.
 
-The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs, categories and balances of recorded statements, the answers of the owner, what an AI model read from a PDF, the last four digits of account numbers, fingerprints of source files and the names of exported files. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
+The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs and balances of recorded statements, the answers of the owner, what an AI model read from a PDF, the last four digits of account numbers, fingerprints of source files and the names of exported files. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
 
 [Retention](docs/architecture/README.md#storage-and-trust) can forget the transactions of a statement some days after their first export. It does so when the program starts and at the start of each job, not in between. What an AI model read from its PDF is forgotten with them. SQLite then overwrites both in the file. Copies in backups, file system snapshots or unused disk blocks are out of its reach.
 
 ## Answering an assistant
 
-What an assistant sees usually leaves the computer, because its model runs elsewhere. So the MCP server answers with counts, statement periods, states and reason codes only. [Every field](docs/mcp/README.md#what-the-assistant-sees) is listed, and a test fails when one is missing from that list. Another test looks for merchants, amounts, account digits, file names and folders in every answer.
+What an assistant sees usually leaves the computer, because its model runs elsewhere. So the MCP server answers with counts, states, reason codes, statement periods, and the first and last day of the transactions in a file that waits. [Every field](docs/mcp/README.md#what-the-assistant-sees) is listed, and a test fails when one is missing from that list. Another test looks for merchants, amounts, account digits, file names and folders in every answer.
 
-No tool takes a path, approves a statement, changes a transaction or changes a setting. Text in a statement never reaches the assistant, so a statement cannot give it instructions. The folders and the rule for missing posting dates come only from the configuration file.
+No tool takes a path, approves a statement, changes a transaction or changes a setting. Text in a statement never reaches the assistant's model, so a statement cannot give it instructions. The folders and the rule for missing posting dates come only from the configuration file.
 
 An assistant with access to files or a terminal could open the folders directly, or change the configuration file. StatementProof cannot prevent that. Keep both outside its reach.
 
-## Signing in to the review page
+## Asking the owner
 
-`statementproof review` listens on 127.0.0.1 only. Another computer cannot reach it. Do not forward the port, because the page uses plain HTTP. `statementproof serve` is the command for [other devices](#serving-other-devices).
+`export_ofx` asks for what the files leave open in a [form](docs/questions/README.md). The protocol calls this elicitation. The form goes to the program that runs the assistant, and that program shows it to the owner. The answer comes back the same way. Neither is part of the conversation that a model reads, so a model cannot see a balance, fill in a form or change an answer.
 
-Every page except the sign-in and its style needs a signed-in owner. The password file holds an Argon2id hash and only the owner's user account can read it. A session ends after 15 minutes without use, at sign-out, and when the program stops. A page that is still loading cannot bring it back. Sessions are kept in memory only. The cookie cannot be read by scripts and is never sent from another site. Five wrong passwords in a row pause every sign-in for a minute. Only one password is checked at a time, and it counts even when the browser does not wait for the answer.
+This depends on the assistant's program. StatementProof cannot tell who filled in a form, or whether the program keeps a copy or passes it on. Use a program you trust with your statements.
 
-A request that another site starts is refused. The page has no scripts, loads nothing from elsewhere, cannot be framed and is not cached. Text from a statement is always escaped, so it cannot become part of the page.
+A form shows file names, column names and example values, balances that contradict each other, and up to five transactions that differ. This text comes from the files. Control characters and invisible characters are removed and long text is cut, so a file has little room to imitate a question. A form never asks for a password, a full account number or a key.
 
-A decision names the exact files and the revision the owner looked at. If either changed, it is refused. The answer goes through the same verification as every other value before it is saved, and once more when the statement is processed. It fills a gap, or settles a value that the PDF states in two different ways. It never replaces a value that the PDF states clearly. A saved decision never changes. It adds answers about a statement to the database, such as balances and the last four digits of an account.
+An answer names the exact files and the revision the owner looked at. If either changed, it is not used. It goes through the same verification as every other value before it is saved, and once more when the statement is processed. It fills a gap, or settles a value that the PDF states in two different ways. It never replaces a value that the PDF states clearly. A saved decision never changes. It adds answers about a statement to the database, such as balances and the last four digits of an account.
 
-The assistant has no tool for any of this. An assistant that can write files or use a terminal could still replace the password file or change the database. StatementProof cannot prevent that. Keep both out of its reach, and never type the password in a conversation.
+With `may_pass_answers = true` in the configuration, an assistant without forms asks in the conversation. This is off by default. The questions and answers then reach the model and the company that runs it, with balances, days, file names, column names and the last four digits of the account. A model can also pass on a wrong or an invented answer. The balances still have to add up. That does not find wrong account digits, or wrong days that cover the same transactions. Transactions are left out of these questions.
+
+An assistant that can write files or use a terminal could still change the configuration or the database. StatementProof cannot prevent that. Keep both out of its reach.
 
 ## Serving other devices
 
-`statementproof serve` offers the review page and the assistant tools on one port, and the [home server guide](docs/homelab/README.md) runs it in Docker. It listens on 127.0.0.1 by default. In a container it has to listen on every address of the container, and `compose.yaml` publishes the port only to the server itself.
+`statementproof serve` offers the assistant tools on a port, and the [home server guide](docs/homelab/README.md) runs it in Docker. It listens on 127.0.0.1 by default. In a container it has to listen on every address of the container, and `compose.yaml` publishes the port only to the server itself.
 
-The program does not encrypt. The owner puts a private network or a reverse proxy with HTTPS in front of it. To make a forgotten step visible, the program answers only to `localhost` and to the one HTTPS name in the configuration. A browser that opens the IP address of the server is refused before a password can be typed. Another program can claim any name in its request, so this rule guards against mistakes and web pages, not against an attacker in the network. That one still needs the password or the key. Once a name is configured, the browser sends the sign-in cookie only over HTTPS. The same rule stops a web page that points its own name at this computer. StatementProof cannot tell whether the proxy really encrypts.
+The program does not encrypt. The owner puts a private network or a reverse proxy with HTTPS in front of it. To make a forgotten step visible, the program answers only to `localhost` and to the one HTTPS name in the configuration. An assistant that uses the IP address of the server is refused. Another program can claim any name in its request, so this rule guards against mistakes and web pages, not against an attacker in the network. That one still needs the key. The same rule stops a web page that points its own name at this computer. StatementProof cannot tell whether the proxy really encrypts.
 
-An assistant needs a key of 256 random bits in every request. The key is shown once, and the file holds only its SHA-256 hash. A new key replaces the earlier one after a restart. There is one key for every assistant and every workspace. A request from a web page is refused, even with the key. The key gives access to the five tools and nothing else. It does not open the review page, and the password does not open the tools.
+An assistant needs a key of 256 random bits in every request. The key is shown once, and the file holds only its SHA-256 hash. A new key replaces the earlier one after a restart. There is one key for every assistant and every workspace. A request from a web page is refused, even with the key. The key gives access to the tools and nothing else. Whoever has it can also answer the questions, so keep it like a password.
 
-Five wrong passwords pause every sign-in for a minute. So someone who can reach the page can keep the owner out for as long as they keep trying. The program also sets no limit on slow or many connections. Let only your own devices reach it, or use a reverse proxy that limits them.
+The program sets no limit on slow or many connections. Let only your own devices reach it, or use a reverse proxy that limits them.
 
 In Docker the program runs as the owner's user without any rights of an administrator. The statements and the rest of the container are mounted read-only. Only the exports, the state and the settings can be written. The settings folder holds the configuration too, so a flaw in the program could change it.
 

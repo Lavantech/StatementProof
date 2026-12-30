@@ -5,7 +5,7 @@ use std::process::Command;
 
 const GUIDE: &str = include_str!("../../../../docs/homelab/README.md");
 const DATABASE: &str = "statementproof/state/home/statementproof.sqlite";
-const PASSWORD: &str = "statementproof/settings/review-password";
+const KEY: &str = "statementproof/settings/assistant-key";
 
 fn follow_the_guide(step: &str, home: &Path) {
     let command = GUIDE.lines().find(|line| line.contains(step)).unwrap();
@@ -29,7 +29,7 @@ fn home_with(files: &[(&str, &str)]) -> tempfile::TempDir {
 
 #[test]
 fn the_backup_in_the_guide_is_private_and_can_be_unpacked() {
-    let old = home_with(&[(DATABASE, "history"), (PASSWORD, "hash")]);
+    let old = home_with(&[(DATABASE, "history"), (KEY, "hash")]);
     let new = home_with(&[]);
     let backup = "statementproof-backup.tar.gz";
 
@@ -44,5 +44,5 @@ fn the_backup_in_the_guide_is_private_and_can_be_unpacked() {
     assert_eq!(mode & 0o777, 0o600);
     let restored = |file: &str| fs::read_to_string(new.path().join(file)).unwrap();
     assert_eq!(restored(DATABASE), "history");
-    assert_eq!(restored(PASSWORD), "hash");
+    assert_eq!(restored(KEY), "hash");
 }

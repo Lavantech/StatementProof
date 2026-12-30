@@ -63,8 +63,7 @@ impl StatementParser for CsvStatementReader {
             .iter()
             .filter_map(|(_, row)| row.as_ref().ok())
             .collect();
-        let facts = establish_facts(&columns, &readable, confirmed)
-            .map_err(StatementProblem::NeedsConfirmation)?;
+        let facts = establish_facts(&columns, &readable, confirmed)?;
 
         Ok(ParsedStatement {
             header_line,
@@ -105,7 +104,7 @@ fn establish_facts(
     columns: &Columns,
     rows: &[&StringRecord],
     confirmed: &ConfirmedFacts,
-) -> Result<Facts, Vec<MissingFact>> {
+) -> Result<Facts, StatementProblem> {
     let date_columns = [columns.dates.transacted(), columns.dates.posted()];
     let dates = rows.iter().flat_map(|row| {
         date_columns
@@ -134,20 +133,21 @@ fn establish_facts(
         || rows.is_empty()
         || !matches!(columns.currency, CurrencySource::NotStated);
 
-    match (date_order, source_sign, currency_is_known) {
-        (Some(date_order), Some(source_sign), true) => Ok(Facts {
+    match date_order {
+        Some(date_order) if currency_is_known => Ok(Facts {
             currency,
             date_order,
-            source_sign,
+            source_sign: source_sign.ok_or(StatementProblem::DirectionUnknown)?,
         }),
-        _ => Err([
-            (!currency_is_known).then_some(MissingFact::Currency),
-            date_order.is_none().then_some(MissingFact::DateOrder),
-            source_sign.is_none().then_some(MissingFact::SourceSign),
-        ]
-        .into_iter()
-        .flatten()
-        .collect()),
+        _ => Err(StatementProblem::NeedsConfirmation(
+            [
+                (!currency_is_known).then_some(MissingFact::Currency),
+                date_order.is_none().then_some(MissingFact::DateOrder),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+        )),
     }
 }
 

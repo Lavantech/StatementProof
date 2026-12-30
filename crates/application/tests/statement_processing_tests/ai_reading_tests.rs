@@ -11,7 +11,7 @@ use statementproof_application::{
 use statementproof_domain::{AmountOwed, Currency, ExtractionPlan};
 
 use crate::agreeing_pair::march;
-use crate::groups::{intake, key, of_account, pair};
+use crate::groups::{answered_with, intake, key, of_account, pair};
 use crate::in_memory_store::InMemoryStore;
 use crate::scripted_ai::{Answer, ScriptedAi, WITHOUT_AI, printed_pages, proposed};
 
@@ -446,10 +446,11 @@ fn a_pdf_without_a_currency_waits_for_the_owner_after_the_reading() {
         let outcomes = process(&mut store, &ai.rules(), std::slice::from_ref(&group));
         assert_eq!(outcomes, [review([cause])]);
 
-        let answered = ConfirmedStatement {
+        let currency = ConfirmedStatement {
             currency: Some(Currency::Cad),
             ..ConfirmedStatement::default()
         };
+        let answered = answered_with(&[], &group, &currency);
         let assessment = assess_group(&group, &answered, &ai.rules(), &store).unwrap();
         assert!(matches!(assessment.result, ItemResult::New(_)));
         assert_eq!(assessment.proposed.unwrap().rows.len(), 1);

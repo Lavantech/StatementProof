@@ -17,6 +17,7 @@ pub(crate) enum ToolProblem {
     StateUnavailable,
     StateDamaged,
     StateChangedMeanwhile,
+    Cancelled,
     Internal,
 }
 

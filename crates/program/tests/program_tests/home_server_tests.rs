@@ -4,7 +4,6 @@ use std::process::{Child, Command, Stdio};
 
 use serde_json::json;
 use statementproof_mcp_server::make_assistant_key;
-use statementproof_review_server::choose_password;
 
 use crate::bank_files::BankFiles;
 use crate::file_names::file_names;
@@ -14,18 +13,10 @@ use crate::program::{Configured, PROGRAM, run, start_problem};
 fn home_server(more: &str) -> Configured {
     let files = BankFiles::new(&["home"]);
     let settings = format!(
-        "[review]\npassword_file = {:?}\n[server]\nassistant_key_file = {:?}\n{more}",
-        files.folder("home", "password"),
+        "[server]\nassistant_key_file = {:?}\n{more}",
         files.folder("home", "assistant-key"),
     );
     Configured::with(files, &settings)
-}
-
-fn set_password(configured: &Configured) {
-    choose_password(&configured.files.folder("home", "password"), |_| {
-        Ok("synthetic owner password".to_owned())
-    })
-    .unwrap();
 }
 
 fn start(configured: &Configured) -> (Child, String) {
@@ -50,10 +41,9 @@ fn stop(mut program: Child) {
 }
 
 #[test]
-fn one_server_offers_the_page_and_the_assistant_tools() {
+fn an_assistant_on_another_device_uses_the_server() {
     let configured = home_server("listen = \"127.0.0.1:0\"");
     configured.files.add_month("home", 0);
-    set_password(&configured);
     let made = run(&[
         "assistant-key",
         "--config",
@@ -66,16 +56,11 @@ fn one_server_offers_the_page_and_the_assistant_tools() {
     let (program, announced) = start(&configured);
 
     let url = announced
-        .split_once("the review page is open at ")
-        .and_then(|(_, rest)| rest.split(' ').next())
+        .split_once("an assistant can connect to ")
+        .and_then(|(_, address)| address.trim().strip_suffix("/mcp"))
         .unwrap();
     assert!(url.starts_with("http://localhost:"));
-    assert!(announced.contains(&format!("connect to {url}/mcp.")));
     let assistant = HttpAssistant::new(url, key.trim());
-    assert_eq!(
-        assistant.open("/").unwrap().headers()["location"],
-        "/sign-in"
-    );
     assert_eq!(assistant.process()["recorded"], 1);
     let exported = assistant.ask("export_ofx", &json!({}));
     assert_eq!(exported["exports"][0]["transactions"], 2);
@@ -110,30 +95,26 @@ fn the_server_answers_to_its_encrypted_address() {
     let configured = home_server(&format!(
         "listen = \"127.0.0.1:{port}\"\naddress = \"https://nas.example.com\""
     ));
-    set_password(&configured);
     let key = make_assistant_key(&configured.files.folder("home", "assistant-key")).unwrap();
 
     let (program, announced) = start(&configured);
 
     assert_eq!(
         announced,
-        "statementproof: the review page is open at https://nas.example.com \
-        and an assistant can connect to https://nas.example.com/mcp.\n"
+        "statementproof: an assistant can connect to https://nas.example.com/mcp\n"
     );
-    for (host, page, tools) in [
-        ("nas.example.com", "200 OK", "406 Not Acceptable"),
-        ("192.168.1.5", "421 Misdirected Request", "403 Forbidden"),
+    for (host, status) in [
+        ("nas.example.com", "406 Not Acceptable"),
+        ("192.168.1.5", "403 Forbidden"),
     ] {
-        let page_answer = first_line(port, "GET /sign-in", host, "");
-        assert_eq!(page_answer, format!("HTTP/1.1 {page}"));
-        let tools_answer = first_line(port, "POST /mcp", host, &key);
-        assert_eq!(tools_answer, format!("HTTP/1.1 {tools}"));
+        let answer = first_line(port, "POST /mcp", host, &key);
+        assert_eq!(answer, format!("HTTP/1.1 {status}"));
     }
     stop(program);
 }
 
 #[test]
-fn the_server_needs_its_settings_a_password_and_a_key() {
+fn the_server_needs_its_settings_and_a_key() {
     let without_settings = Configured::new(BankFiles::new(&["home"]));
     for command in ["serve", "assistant-key"] {
         assert_eq!(
@@ -145,11 +126,19 @@ fn the_server_needs_its_settings_a_password_and_a_key() {
     let configured = home_server("");
     assert_eq!(
         start_problem("serve", &configured.path),
-        "statementproof: choose a password first with: statementproof password\n"
+        "statementproof: make a key first with: statementproof assistant-key\n"
     );
-    set_password(&configured);
+}
+
+#[test]
+fn a_port_that_is_in_use_is_named() {
+    let other = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = other.local_addr().unwrap().port();
+    let configured = home_server(&format!("listen = \"127.0.0.1:{port}\""));
+    make_assistant_key(&configured.files.folder("home", "assistant-key")).unwrap();
+
     assert_eq!(
         start_problem("serve", &configured.path),
-        "statementproof: make a key first with: statementproof assistant-key\n"
+        format!("statementproof: port {port} is in use. Set another one under [server]\n")
     );
 }

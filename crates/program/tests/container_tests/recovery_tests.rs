@@ -75,8 +75,8 @@ fn the_container_only_writes_where_it_must_and_keeps_strangers_out() {
     let key = server.make_key();
     let (assistant, _) = server.start(&key);
 
-    let page = assistant.open("/").unwrap();
-    assert_eq!(page.headers()["location"], "/sign-in");
+    let known = assistant.ask("list_statements", &json!({}));
+    assert_eq!(known["workspaces"][0]["workspace"], "home");
     let stranger = HttpAssistant::new("http://localhost:18420", "another key");
     assert_eq!(stranger.call("list_statements", &json!({})).status(), 401);
 

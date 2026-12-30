@@ -5,6 +5,7 @@ use ureq::Agent;
 use ureq::Body;
 use ureq::http::Response;
 
+const PROTOCOL: &str = "2026-07-28";
 const LONGEST_JOB: Duration = Duration::from_secs(60);
 
 pub(crate) struct HttpAssistant {
@@ -26,20 +27,27 @@ impl HttpAssistant {
         }
     }
 
-    pub(crate) fn open(&self, path: &str) -> Result<Response<Body>, ureq::Error> {
-        self.agent.get(format!("{}{path}", self.server)).call()
-    }
-
     pub(crate) fn call(&self, tool: &str, arguments: &Value) -> Response<Body> {
         self.agent
             .post(format!("{}/mcp", self.server))
             .header("accept", "application/json, text/event-stream")
             .header("authorization", format!("Bearer {}", self.key))
+            .header("mcp-protocol-version", PROTOCOL)
+            .header("mcp-method", "tools/call")
+            .header("mcp-name", tool)
             .send_json(json!({
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "tools/call",
-                "params": { "name": tool, "arguments": arguments },
+                "params": {
+                    "name": tool,
+                    "arguments": arguments,
+                    "_meta": {
+                        "io.modelcontextprotocol/protocolVersion": PROTOCOL,
+                        "io.modelcontextprotocol/clientInfo": { "name": "test", "version": "0" },
+                        "io.modelcontextprotocol/clientCapabilities": {},
+                    },
+                },
             }))
             .unwrap()
     }

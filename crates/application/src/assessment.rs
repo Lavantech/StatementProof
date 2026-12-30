@@ -8,8 +8,8 @@ use crate::reconciliation::unusable_facts;
 use crate::statement_history::repeats_a_bank_id;
 use crate::{
     ColumnMatch, ColumnMatchStore, ColumnMatcher, Confirmation, ConfirmedStatement, DecisionStore,
-    Evidence, ExportBlocker, HistoryComparison, ItemResult, MissingPostingDates, ParsedStatement,
-    ProposalReader, ProposalStore, RecordedStatement, ReviewCause, SourceContent,
+    Evidence, ExportBlocker, HistoryComparison, ItemResult, MissingPostingDates, OwnerDecisions,
+    ParsedStatement, ProposalReader, ProposalStore, RecordedStatement, ReviewCause, SourceContent,
     StatementContents, StatementEvidence, StatementGroup, StatementHistory, StatementKey,
     StatementProblem, StoreProblem, TransactionProposer, UnknownColumns, VerifiedStatement,
     compare_with_history,
@@ -48,23 +48,25 @@ pub struct Assessment {
 
 pub fn assess_group(
     group: &StatementGroup,
-    confirmed: &ConfirmedStatement,
+    decisions: &OwnerDecisions,
     rules: &AssessmentRules<'_>,
     records: &impl StatementRecords,
 ) -> Result<Assessment, StoreProblem> {
     if let Some(columns) = group.unknown_columns() {
         return assess_columns(columns, rules, records);
     }
+    let confirmed = &decisions.statement_facts(&group.source_set());
     match group.plan {
         ExtractionPlan::Csv { has_pdf_evidence } => {
             let is_confirmed = *confirmed != ConfirmedStatement::default();
             if !has_pdf_evidence && !is_confirmed {
                 return Ok(blocked(ReviewCause::PdfMissing));
             }
-            match verify(group, confirmed, rules.missing_posting_dates) {
-                Some(Ok(statement)) => record_csv(statement, group, confirmed, records),
-                Some(Err(blockers)) => Ok(blocked_by(blockers, ReviewCause::from)),
-                None => Ok(blocked(ReviewCause::SourceUnreadable)),
+            match verify(group, decisions, rules.missing_posting_dates) {
+                Verification::Right(statement) => record_csv(statement, group, decisions, records),
+                Verification::RightInBothDirections => Ok(blocked(ReviewCause::DirectionUnproven)),
+                Verification::Wrong(blockers) => Ok(blocked_by(blockers, ReviewCause::from)),
+                Verification::Unreadable => Ok(blocked(ReviewCause::SourceUnreadable)),
             }
         }
         ExtractionPlan::PdfOnly => match group.pdf() {
@@ -93,34 +95,73 @@ fn assess_columns(
     })
 }
 
+enum Verification {
+    Right(VerifiedStatement),
+    RightInBothDirections,
+    Wrong(Vec<ExportBlocker>),
+    Unreadable,
+}
+
 fn verify(
     group: &StatementGroup,
-    confirmed: &ConfirmedStatement,
+    decisions: &OwnerDecisions,
     missing_posting_dates: MissingPostingDates,
-) -> Option<Result<VerifiedStatement, Vec<ExportBlocker>>> {
-    let statement = group
-        .sources
-        .iter()
-        .find_map(|source| source.content.statement())?;
+) -> Verification {
+    let sources = group.source_set();
+    let confirmed = decisions.statement_facts(&sources);
+    let evidence = group.pdf().map(|(_, evidence)| evidence);
     let is_paired = matches!(
         group.plan,
         ExtractionPlan::Csv {
             has_pdf_evidence: true
         }
     );
-    match group.pdf() {
-        Some((_, evidence)) => Some(VerifiedStatement::verify(
-            statement,
-            &confirmed.fill_gaps(evidence),
-            missing_posting_dates,
-        )),
-        None if is_paired => None,
-        None => Some(VerifiedStatement::verify_without_pdf(
-            statement,
-            confirmed,
-            missing_posting_dates,
-        )),
+    if is_paired && evidence.is_none() {
+        return Verification::Unreadable;
     }
+    let readings: Vec<&ParsedStatement> = group
+        .sources
+        .iter()
+        .flat_map(|source| source.content.readings(decisions.source_sign(&sources)))
+        .collect();
+    let (right, wrong): (Vec<_>, Vec<_>) = readings
+        .iter()
+        .map(|reading| match evidence {
+            Some(evidence) => VerifiedStatement::verify(
+                reading,
+                &confirmed.fill_gaps(evidence),
+                missing_posting_dates,
+            ),
+            None => {
+                VerifiedStatement::verify_without_pdf(reading, &confirmed, missing_posting_dates)
+            }
+        })
+        .partition(Result::is_ok);
+    let mut right = right.into_iter().flatten();
+    match (right.next(), right.next()) {
+        (Some(one), Some(other)) if one != other => Verification::RightInBothDirections,
+        (Some(only), None)
+            if readings.len() > 1 && may_be_reversed(only.contents(), &confirmed) =>
+        {
+            Verification::RightInBothDirections
+        }
+        (Some(statement), _) => Verification::Right(statement),
+        (None, _) => wrong
+            .into_iter()
+            .filter_map(Result::err)
+            .min_by_key(Vec::len)
+            .map_or(Verification::Unreadable, Verification::Wrong),
+    }
+}
+
+fn may_be_reversed(contents: &StatementContents, confirmed: &ConfirmedStatement) -> bool {
+    let are_balances_typed =
+        confirmed.opening_balance.is_some() || confirmed.closing_balance.is_some();
+    let count = |is_counted: fn(i64) -> bool| {
+        let cents = contents.transactions.iter().map(|row| row.amount.cents());
+        cents.filter(|cents| is_counted(*cents)).count()
+    };
+    are_balances_typed && count(|cents| cents < 0) <= count(|cents| cents > 0)
 }
 
 fn assess_pdf(
@@ -213,12 +254,12 @@ fn blocked_by(
 fn record_csv(
     statement: VerifiedStatement,
     group: &StatementGroup,
-    confirmed: &ConfirmedStatement,
+    decisions: &OwnerDecisions,
     records: &impl StatementRecords,
 ) -> Result<Assessment, StoreProblem> {
     let sources = group.source_set();
-    let is_direction_an_answer = records.decisions()?.settles_the_direction(&sources);
-    if is_direction_an_answer
+    let confirmed = decisions.statement_facts(&sources);
+    if decisions.rests_on_answered_columns(&sources)
         && !confirmed.confirmations.contains(&Confirmation::Direction)
         && is_right_in_both_directions(statement.contents())
     {
@@ -274,7 +315,7 @@ fn record(
     })
 }
 
-fn blocked(cause: ReviewCause) -> Assessment {
+pub(crate) fn blocked(cause: ReviewCause) -> Assessment {
     decided(needs_review([cause]))
 }
 
