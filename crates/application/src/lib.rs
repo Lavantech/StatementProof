@@ -4,19 +4,24 @@ mod assessment;
 mod column_matching;
 mod confirmation;
 mod confirmed_statement;
+mod csv_assessment;
 mod entry_matching;
+mod exported_statement;
 mod file_intake;
 mod format_detector;
 mod job;
 mod left_out;
 mod owner_decision;
+mod pdf_assessment;
 mod printed_text;
 mod reconciliation;
 mod review_cause;
+mod source_content;
 mod source_selection;
 mod statement_coverage;
 mod statement_evidence;
 mod statement_export;
+mod statement_groups;
 mod statement_history;
 mod statement_matching;
 mod statement_parser;
@@ -38,10 +43,8 @@ pub use column_matching::{
 };
 pub use confirmation::Confirmation;
 pub use confirmed_statement::ConfirmedStatement;
-pub use file_intake::{
-    DuplicateFile, SourceContent, SourceFile, StatementGroup, StatementIntake, StatementReaders,
-    take_in_statements,
-};
+pub use exported_statement::{ExportedStatement, ExportedTransaction};
+pub use file_intake::{DuplicateFile, StatementIntake, StatementReaders, take_in_statements};
 pub use format_detector::FormatDetector;
 pub use job::{ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, SourceSet};
 pub use left_out::{LeftOut, RowsLeftOut, left_out};
@@ -54,16 +57,18 @@ pub use reconciliation::{
     Finding, Reconciliation, StatementFact, reconcile, reconcile_proposals, reconcile_without_pdf,
 };
 pub use review_cause::ReviewCause;
+pub use source_content::{SourceContent, SourceFile};
 pub use source_selection::plan_extraction;
 pub use statement_evidence::{
     Candidate, Evidence, EvidenceProblem, EvidenceReader, PrintedDates, StatementEntry,
     StatementEvidence,
 };
 pub use statement_export::{
-    ExportProblem, ExportReader, ExportScope, ExportTools, ExportWriter, ExportedFile,
-    ExportedStatement, ExportedTransaction, Outbox, OutboxProblem, PublishedFile, StatementExport,
-    UnreadableExport, VerifiedExport, export_statements,
+    ExportProblem, ExportReader, ExportScope, ExportTools, ExportWriter, ExportedFile, Outbox,
+    OutboxProblem, PublishedFile, StatementExport, UnreadableExport, VerifiedExport,
+    export_statements,
 };
+pub use statement_groups::StatementGroup;
 pub use statement_history::{
     Correction, HistoryComparison, HistoryConflict, RecordedDetails, RecordedStatement,
     StatementHistory, StatementRevision, StoreProblem, compare_with_history,

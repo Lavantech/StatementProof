@@ -109,13 +109,3 @@ fn process_group(
     name_problem(causes, problem.into());
     Ok(result)
 }
-
-impl StatementGroup {
-    #[must_use]
-    pub fn source_set(&self) -> SourceSet {
-        self.sources
-            .iter()
-            .map(|source| source.fingerprint)
-            .collect()
-    }
-}

@@ -1,13 +1,12 @@
 use std::collections::BTreeMap;
-use std::io::{self, Write};
 use std::ops::ControlFlow;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
-use std::thread::{self, JoinHandle};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use statementproof_application::{
-    ConfirmedFacts, DecisionProblem, DecisionStore, ExportScope, ExportTools, Job, JobId,
-    JobProblem, JobStore, LeftOut, OwnerDecision, RecordedStatement, SourceSet, StatementExport,
+    AssessmentRules, ConfirmedFacts, DecisionProblem, DecisionStore, ExportScope, ExportTools, Job,
+    JobId, JobStore, LeftOut, OwnerDecision, RecordedStatement, SourceSet, StatementExport,
     StatementHistory, StatementIntake, StatementReaders, StatementReview, StoreProblem,
     TooManyFiles, decide, discard_wrong_reading, export_statements, left_out, review_statements,
     run_job, start_job, take_back_csv_answers, take_in_statements,
@@ -18,9 +17,10 @@ use statementproof_ofx_export::{OfxReader, OfxWriter};
 use statementproof_pdf_statements::PdfStatementReader;
 use statementproof_statement_files::Workspace;
 
-use crate::WorkspacePolicy;
+use crate::background_job::BackgroundJob;
 use crate::shared_store::SharedStore;
 use crate::workspace_ai::WorkspaceAi;
+use crate::{JobFailure, JobState, JobStatus, StartedJob, WorkspacePolicy};
 
 const PAUSE: Duration = Duration::from_millis(20);
 
@@ -33,46 +33,10 @@ pub struct LocalWorkspace {
     background: Mutex<Option<BackgroundJob>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StartedJob {
-    pub id: JobId,
-    pub total: usize,
-    pub is_continued: bool,
-    pub leaves_out_new_files: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct JobStatus {
-    pub job: Job,
-    pub state: JobState,
-    pub stopped_by: Option<JobFailure>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JobFailure {
-    Store(StoreProblem),
-    Internal,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JobState {
-    Running,
-    Interrupted,
-    Finished,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProcessingProblem {
     TooManyFiles,
     Store(StoreProblem),
-}
-
-#[derive(Debug)]
-struct BackgroundJob {
-    id: JobId,
-    thread: JoinHandle<()>,
-    failure: Arc<OnceLock<JobFailure>>,
-    was_awaited: bool,
 }
 
 impl LocalWorkspace {
@@ -106,19 +70,15 @@ impl LocalWorkspace {
     }
 
     pub fn review(&self) -> Result<StatementReview, ProcessingProblem> {
-        review_statements(
-            self.take_in()?,
-            &self.ai.rules(self.policy.missing_posting_dates),
-            &self.store,
-        )
-        .map_err(ProcessingProblem::Store)
+        review_statements(self.take_in()?, &self.rules(), &self.store)
+            .map_err(ProcessingProblem::Store)
     }
 
     pub fn decide(&self, decision: &OwnerDecision) -> Result<(), DecisionProblem> {
         decide(
             decision,
             |csv_facts| self.read_files(csv_facts),
-            &self.ai.rules(self.policy.missing_posting_dates),
+            &self.rules(),
             &mut self.store.clone(),
         )
     }
@@ -127,7 +87,7 @@ impl LocalWorkspace {
         take_back_csv_answers(
             sources,
             &self.take_in()?,
-            &self.ai.rules(self.policy.missing_posting_dates),
+            &self.rules(),
             &mut self.store.clone(),
         )
         .map_err(ProcessingProblem::Store)
@@ -151,7 +111,7 @@ impl LocalWorkspace {
             Some(job) if job.covers(&intake) => StartedJob::continued(&job, &intake),
             _ => self.start(&intake)?,
         };
-        *background = Some(self.run_in_background(started.id.clone(), intake));
+        *background = Some(self.run(started.id.clone(), intake));
         Ok(started)
     }
 
@@ -177,7 +137,7 @@ impl LocalWorkspace {
             discard_wrong_reading(
                 sources,
                 &self.take_in()?,
-                &self.ai.rules(self.policy.missing_posting_dates),
+                &self.rules(),
                 &mut self.store.clone(),
             )
             .map_err(ProcessingProblem::Store)?;
@@ -216,6 +176,10 @@ impl LocalWorkspace {
         export_statements(scope, &mut self.store.clone(), &tools).map_err(ProcessingProblem::Store)
     }
 
+    fn rules(&self) -> AssessmentRules<'_> {
+        self.ai.rules(self.policy.missing_posting_dates)
+    }
+
     fn read_files(
         &self,
         csv_facts: &BTreeMap<Fingerprint, ConfirmedFacts>,
@@ -242,35 +206,20 @@ impl LocalWorkspace {
         })
     }
 
-    fn run_in_background(&self, id: JobId, intake: StatementIntake) -> BackgroundJob {
+    fn run(&self, id: JobId, intake: StatementIntake) -> BackgroundJob {
         let mut store = self.store.clone();
         let missing_posting_dates = self.policy.missing_posting_dates;
         let ai = self.ai.clone();
-        let job = id.clone();
-        let failure = Arc::new(OnceLock::new());
-        let reported = Arc::clone(&failure);
-        let thread = thread::spawn(move || {
-            let result = run_job(
-                &job,
+        BackgroundJob::start(id, move |id| {
+            run_job(
+                id,
                 &intake,
                 &ai.rules(missing_posting_dates),
                 &mut store,
                 &mut |_| ControlFlow::Continue(()),
-            );
-            if let Err(problem) = result {
-                reported.get_or_init(|| JobFailure::from(problem));
-                drop(writeln!(
-                    io::stderr(),
-                    "statementproof: a job stopped: {problem:?}"
-                ));
-            }
-        });
-        BackgroundJob {
-            id,
-            thread,
-            failure,
-            was_awaited: false,
-        }
+            )
+            .map(drop)
+        })
     }
 
     fn await_job(&self, id: &JobId, limit: Duration) -> Result<JobStatus, ProcessingProblem> {
@@ -325,36 +274,6 @@ impl LocalWorkspace {
         self.background
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-impl StartedJob {
-    fn continued(job: &Job, intake: &StatementIntake) -> Self {
-        Self {
-            id: job.id.clone(),
-            total: job.items.len(),
-            is_continued: true,
-            leaves_out_new_files: !job.covers(intake),
-        }
-    }
-}
-
-impl BackgroundJob {
-    fn running(&self) -> Option<&JobId> {
-        (!self.thread.is_finished()).then_some(&self.id)
-    }
-
-    fn failure(&self) -> JobFailure {
-        self.failure.get().copied().unwrap_or(JobFailure::Internal)
-    }
-}
-
-impl From<JobProblem> for JobFailure {
-    fn from(problem: JobProblem) -> Self {
-        match problem {
-            JobProblem::Store(problem) => Self::Store(problem),
-            JobProblem::UnknownJob => Self::Internal,
-        }
     }
 }
 
