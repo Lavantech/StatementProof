@@ -200,7 +200,7 @@ async fn an_answer_reaches_an_export_over_http() {
     files.write("home", "january.csv", csv_of(0));
     let server = Server::new(&files);
 
-    let asked = server.call("export_ofx", json!({})).await;
+    let asked = server.call("export_statements", json!({})).await;
     assert_eq!(asked["resultType"], "input_required");
     let forms = asked["inputRequests"].as_object().unwrap();
     let answers: Value = forms
@@ -208,7 +208,7 @@ async fn an_answer_reaches_an_export_over_http() {
         .map(|form| (form.clone(), answered()))
         .collect();
     let more = json!({ "inputResponses": answers, "requestState": asked["requestState"] });
-    let result = server.call("export_ofx", more).await;
+    let result = server.call("export_statements", more).await;
 
     assert_eq!(forms.len(), 1);
     assert_eq!(result["structuredContent"]["exports"][0]["transactions"], 2);
@@ -226,7 +226,7 @@ async fn an_older_assistant_shows_the_form_during_the_export() {
             "jsonrpc": "2.0",
             "id": 2,
             "method": "tools/call",
-            "params": { "name": "export_ofx", "arguments": {} },
+            "params": { "name": "export_statements", "arguments": {} },
         }))
         .await;
     let form = next_message(export.body_mut()).await;

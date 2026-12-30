@@ -21,6 +21,8 @@ tests/ (contract tests across crates)
     │     └── depends on application and domain
     ├── statementproof-ofx-export (OfxWriter, OfxReader)
     │     └── depends on application and domain
+    ├── statementproof-csv-xlsx-export (CsvWriter, CsvReader, XlsxWriter, XlsxReader)
+    │     └── depends on application and domain
     ├── statementproof-workspace-store (WorkspaceStore, Retention)
     │     └── depends on application and domain
     ├── statementproof-language-models (OllamaModel, OpenAiModel, AnthropicModel, ApiKey)
@@ -42,7 +44,7 @@ tests/ (contract tests across crates)
         AmountOwed, Fingerprint)
 ```
 
-Production behavior today is an MCP server over standard input and output, or over HTTP on a home server in Docker, forms that ask the owner through the assistant, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, checked decisions of the owner, unknown CSV columns matched by the owner, PDFs read by an AI model the owner chose, and the export of recorded statements as OFX. `statementproof-language-models` is the only crate that opens a connection to another service. The readers and the OFX writer work on bytes. `statementproof-statement-files` opens and writes files, and `statementproof-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
+Production behavior today is an MCP server over standard input and output, or over HTTP on a home server in Docker, forms that ask the owner through the assistant, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, checked decisions of the owner, unknown CSV columns matched by the owner, PDFs read by an AI model the owner chose, and the export of recorded statements as OFX, CSV or XLSX. `statementproof-language-models` is the only crate that opens a connection to another service. The readers and the export writers work on bytes. `statementproof-statement-files` opens and writes files, and `statementproof-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
 
 ## Intended boundaries
 
@@ -57,7 +59,7 @@ flowchart TD
   Providers[AI models] --> Reading[Page reading and hidden words]
   Reading --> Ports
   Storage[SQLite and local files] --> Ports
-  Writer[OFX writer and validator] --> Ports
+  Writer[Export writers and validators] --> Ports
   App --> Ports
   Ports --> Domain
 ```

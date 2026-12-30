@@ -31,7 +31,7 @@ fn a_backup_restores_the_history_on_a_new_server() {
     let key = first.make_key();
     let (assistant, _) = first.start(&key);
     assert_eq!(assistant.process()["recorded"], 2);
-    let exported = assistant.ask("export_ofx", &json!({}));
+    let exported = assistant.ask("export_statements", &json!({}));
     assert_eq!(exported["exports"].as_array().unwrap().len(), 2);
     let outbox = first.folder("exports/home");
     let exported = file_names(&outbox);
@@ -62,9 +62,9 @@ fn a_backup_restores_the_history_on_a_new_server() {
         (&status["unchanged"], &status["recorded"]),
         (&json!(2), &json!(0))
     );
-    let exported = assistant.ask("export_ofx", &json!({}));
+    let exported = assistant.ask("export_statements", &json!({}));
     assert_eq!(exported["exports"], json!([]));
-    assistant.ask("export_ofx", &json!({ "scope": "everything" }));
+    assistant.ask("export_statements", &json!({ "scope": "everything" }));
     assert_eq!(file_names(&second.folder("exports/home")).len(), 2);
 }
 

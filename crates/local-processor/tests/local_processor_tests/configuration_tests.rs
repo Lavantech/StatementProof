@@ -1,7 +1,8 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use statementproof_application::MissingPostingDates;
+use statementproof_application::{ExportFormat, MissingPostingDates};
 use statementproof_local_processor::{Configuration, ConfigurationProblem, WorkspaceSettings};
 use statementproof_workspace_store::Retention;
 
@@ -33,6 +34,29 @@ fn a_workspace_needs_only_its_folders() {
     assert_eq!(
         settings.policy.missing_posting_dates,
         MissingPostingDates::BlockExport
+    );
+    assert_eq!(
+        settings.policy.export_formats,
+        BTreeSet::from([ExportFormat::Ofx])
+    );
+}
+
+#[test]
+fn any_of_the_export_formats_can_be_chosen() {
+    let formats = |written: &str| {
+        settings(&format!("export_formats = {written}"))
+            .policy
+            .export_formats
+    };
+
+    assert_eq!(formats("[\"csv\"]"), BTreeSet::from([ExportFormat::Csv]));
+    assert_eq!(
+        formats("[\"xlsx\", \"ofx\", \"xlsx\"]"),
+        BTreeSet::from([ExportFormat::Ofx, ExportFormat::Xlsx])
+    );
+    assert_eq!(
+        parse("home", "export_formats = []").unwrap_err(),
+        ConfigurationProblem::NoExportFormat("home".to_owned())
     );
 }
 
@@ -77,6 +101,7 @@ fn anything_unknown_or_missing_is_refused() {
         "[workspaces.home]\noutbox = \"/out\"\nstate = \"/state\"".to_owned(),
         format!("[workspaces.home]\n{FOLDERS}approve = true"),
         format!("[workspaces.home]\n{FOLDERS}retention = \"forever\""),
+        format!("[workspaces.home]\n{FOLDERS}export_formats = [\"pdf\"]"),
         format!("[workspaces.home]\n{FOLDERS}retention = {{ hybrid = {{ days = 3 }} }}"),
         format!("[workspaces.home]\n{FOLDERS}missing_posting_dates = \"guess\""),
         format!("cloud = true\n[workspaces.home]\n{FOLDERS}"),
@@ -178,6 +203,10 @@ fn each_problem_says_what_to_change() {
         (
             ConfigurationProblem::NoWorkspace,
             "the configuration names no workspace",
+        ),
+        (
+            ConfigurationProblem::NoExportFormat("home".to_owned()),
+            "the workspace home needs at least one of ofx, csv and xlsx in export_formats",
         ),
         (
             ConfigurationProblem::WorkspaceName("A".to_owned()),

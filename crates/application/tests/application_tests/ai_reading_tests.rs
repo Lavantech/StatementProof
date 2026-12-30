@@ -90,7 +90,7 @@ fn a_pdf_alone_is_read_once_and_recorded() {
     assert_eq!(second, [ItemOutcome::Unchanged(key("1234"))]);
     assert_eq!(ai.asked(), [1]);
     let recorded = store.recorded[0].details.as_ref().unwrap();
-    let transactions = &recorded.statement.contents().transactions;
+    let transactions = &recorded.contents().transactions;
     assert_eq!(transactions.len(), 1);
     assert_eq!(transactions[0].description, "CAFE NORTH");
     assert_eq!(transactions[0].amount.cents(), -450);

@@ -25,8 +25,8 @@ async fn a_missing_month_is_shown_with_balances_once_and_reported_until_it_is_ad
         let owner = Owner::answering(|_, _| accept(json!({})));
         let assistant = Assistant::connect_for(owner, &files.settings("home", ""), way).await;
 
-        let first = assistant.ask("export_ofx", json!({})).await;
-        let second = assistant.ask("export_ofx", json!({})).await;
+        let first = assistant.ask("export_statements", json!({})).await;
+        let second = assistant.ask("export_statements", json!({})).await;
 
         let forms = assistant.forms();
         assert_eq!(forms.len(), 1);
@@ -43,7 +43,7 @@ async fn a_missing_month_is_shown_with_balances_once_and_reported_until_it_is_ad
         assert_eq!(second["statement_gaps"], february);
 
         files.add_month("home", 1);
-        let complete = assistant.ask("export_ofx", json!({})).await;
+        let complete = assistant.ask("export_statements", json!({})).await;
         let listed = assistant.ask("list_statements", json!({})).await;
 
         assert_eq!(complete["statement_gaps"], json!([]));

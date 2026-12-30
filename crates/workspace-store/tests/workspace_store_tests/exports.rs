@@ -1,3 +1,6 @@
+use std::collections::BTreeSet;
+
+use statementproof_application::ExportFormat::{self, Ofx};
 use statementproof_application::{
     PublishedFile, StatementHistory, StatementRevision, StoreProblem,
 };
@@ -11,6 +14,15 @@ pub(crate) fn export(
     revision: u32,
     positions: &[usize],
 ) -> Result<(), StoreProblem> {
+    export_as(Ofx, store, revision, positions)
+}
+
+pub(crate) fn export_as(
+    format: ExportFormat,
+    store: &mut WorkspaceStore,
+    revision: u32,
+    positions: &[usize],
+) -> Result<(), StoreProblem> {
     let exported = StatementRevision {
         key: key("1234", 3),
         revision,
@@ -19,11 +31,16 @@ pub(crate) fn export(
         name: "card-1234.ofx".to_owned(),
         fingerprint: Fingerprint::from_sha256([7; 32]),
     };
-    store.record_export(&exported, &positions.iter().copied().collect(), &file)
+    let positions = positions.iter().copied().collect();
+    store.record_export(&exported, format, &positions, &file)
+}
+
+pub(crate) fn exported(store: &WorkspaceStore) -> Vec<(ExportFormat, BTreeSet<usize>)> {
+    let statements = store.statements().unwrap();
+    statements[0].exported.clone().into_iter().collect()
 }
 
 pub(crate) fn not_exported(store: &WorkspaceStore) -> Vec<usize> {
     let statements = store.statements().unwrap();
-    let details = statements[0].details.as_ref().unwrap();
-    details.not_exported.iter().copied().collect()
+    statements[0].never_exported().into_iter().collect()
 }

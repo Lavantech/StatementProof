@@ -1,8 +1,8 @@
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use statementproof_application::{
-    PostedTransaction, RecordedDetails, RecordedStatement, StatementContents, StatementKey,
-    StatementRevision, VerifiedStatement,
+    PostedTransaction, RecordedStatement, StatementContents, StatementKey, StatementRevision,
+    VerifiedStatement,
 };
 use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, Money, StatementPeriod};
 
@@ -55,7 +55,6 @@ pub(crate) fn statement(
 
 pub(crate) fn recorded(statement: &VerifiedStatement) -> RecordedStatement {
     let contents = statement.contents();
-    let not_exported: BTreeSet<usize> = (0..contents.transactions.len()).collect();
     RecordedStatement {
         revision: StatementRevision {
             key: contents.key.clone(),
@@ -63,9 +62,7 @@ pub(crate) fn recorded(statement: &VerifiedStatement) -> RecordedStatement {
         },
         opening_balance: contents.opening_balance,
         closing_balance: contents.closing_balance,
-        details: Some(RecordedDetails {
-            statement: statement.clone(),
-            not_exported,
-        }),
+        details: Some(statement.clone()),
+        exported: BTreeMap::new(),
     }
 }

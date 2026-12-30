@@ -56,6 +56,7 @@ struct RowsLeftOut {
 struct ExportSummary {
     first_day: String,
     last_day: String,
+    format: &'static str,
     transactions: usize,
     problem: Option<Problem>,
 }
@@ -64,6 +65,7 @@ struct ExportSummary {
 #[serde(rename_all = "snake_case")]
 enum Problem {
     DetailsForgotten,
+    DoesNotFitTheFormat,
     FileFailedItsCheck,
     FileNameTaken,
     OutboxUnavailable,
@@ -129,6 +131,7 @@ impl ExportSummary {
         Self {
             first_day,
             last_day,
+            format: export.format.code(),
             transactions,
             problem,
         }
@@ -139,6 +142,7 @@ impl From<ExportProblem> for Problem {
     fn from(problem: ExportProblem) -> Self {
         match problem {
             ExportProblem::DetailsForgotten => Self::DetailsForgotten,
+            ExportProblem::DoesNotFitTheFormat => Self::DoesNotFitTheFormat,
             ExportProblem::FileUnreadable | ExportProblem::FileDiffers => Self::FileFailedItsCheck,
             ExportProblem::NotPublished(OutboxProblem::NameTaken) => Self::FileNameTaken,
             ExportProblem::NotPublished(OutboxProblem::Unwritable) => Self::OutboxUnavailable,

@@ -2,9 +2,10 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use statementproof_application::{
-    ColumnMatch, ColumnMatchStore, DecisionStore, ItemResult, Job, JobId, JobStore, OwnerDecision,
-    OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction, PublishedFile,
-    RecordedStatement, SourceSet, StatementHistory, StatementKey, StatementRevision, StoreProblem,
+    ColumnMatch, ColumnMatchStore, DecisionStore, ExportFormat, ItemResult, Job, JobId, JobStore,
+    OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction,
+    PublishedFile, RecordedStatement, SourceSet, StatementHistory, StatementKey, StatementRevision,
+    StoreProblem,
 };
 use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
 use statementproof_workspace_store::WorkspaceStore;
@@ -73,10 +74,11 @@ impl StatementHistory for SharedStore {
     fn record_export(
         &mut self,
         exported: &StatementRevision,
+        format: ExportFormat,
         positions: &BTreeSet<usize>,
         file: &PublishedFile,
     ) -> Result<(), StoreProblem> {
-        self.lock().record_export(exported, positions, file)
+        self.lock().record_export(exported, format, positions, file)
     }
 }
 

@@ -9,7 +9,7 @@ use statementproof_mcp_server::{ServerStopped, serve_assistant};
 const DOCUMENTED: &str = include_str!("../../../../docs/mcp/README.md");
 const IN_WORDS: &str = "[assistant]\nmay_pass_answers = true";
 const TOOLS: [&str; 5] = [
-    "export_ofx",
+    "export_statements",
     "get_status",
     "list_review_items",
     "list_statements",
@@ -60,11 +60,15 @@ async fn there_are_five_tools_and_none_can_approve_or_change_a_transaction() {
     assert_eq!(
         inputs.into_iter().collect::<Vec<_>>(),
         [
+            "csv",
             "everything",
+            "formats",
             "job_id",
             "new_and_corrected",
+            "ofx",
             "scope",
-            "workspace"
+            "workspace",
+            "xlsx"
         ]
     );
 }
@@ -80,7 +84,8 @@ async fn each_tool_says_whether_it_changes_anything() {
         assert_eq!(hints.read_only_hint.unwrap_or(false), is_read_only);
         assert_eq!(hints.destructive_hint.unwrap_or(false), false);
         assert_eq!(hints.idempotent_hint.unwrap_or(is_read_only), true);
-        let may_ask_a_cloud_model = ["process_statements", "export_ofx"].contains(&&*tool.name);
+        let may_ask_a_cloud_model =
+            ["process_statements", "export_statements"].contains(&&*tool.name);
         assert_eq!(hints.open_world_hint, Some(may_ask_a_cloud_model));
     }
 }
@@ -129,7 +134,15 @@ async fn the_tool_that_passes_answers_exists_only_when_the_owner_allows_it() {
     assert_eq!(tools.len(), TOOLS.len() + 1);
     assert_eq!(
         inputs.into_iter().collect::<Vec<_>>(),
-        ["answers", "question_id", "workspace"]
+        [
+            "answers",
+            "csv",
+            "formats",
+            "ofx",
+            "question_id",
+            "workspace",
+            "xlsx"
+        ]
     );
     let introduction = assistant.introduction();
     let instructions = introduction["instructions"].as_str().unwrap();

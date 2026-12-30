@@ -1,15 +1,16 @@
 const INSTRUCTIONS: &str = "\
-StatementProof turns bank statements on the user's computer into verified OFX files. \
-When the user wants to export statements, call export_ofx. It does everything: it processes the \
+StatementProof turns bank statements on the user's computer into verified files \
+for budget programs and spreadsheets. \
+When the user wants to export statements, call export_statements. It does everything: it processes the \
 statements, asks the user what is missing, checks the answers and writes the files. \
 It asks in a form that the user's assistant shows. The answers go straight to StatementProof, and \
 you never see them. \
-When state is running, call export_ofx again until it is finished. \
+When state is running, call export_statements again until it is finished. \
 Results contain only counts, dates, states and reason codes. \
 You cannot approve, correct or see a transaction. \
 A PDF without a CSV is read by the AI model the user chose in the configuration, never by you. \
 When something is still waiting, tell the user the reason in plain words. Offer to call \
-export_ofx again when its question is not_answered. \
+export_statements again when its question is not_answered. \
 Also tell the user about rows_left_out, files_not_opened and statement_gaps. A gap of \
 statement_missing means that a statement for those days was probably never downloaded. \
 Never make up a missing value. \

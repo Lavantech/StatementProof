@@ -1,11 +1,11 @@
-use statementproof_application::{RecordedStatement, StatementGap};
+use statementproof_application::StatementGap;
 
 use super::wording::amount;
 
 pub(super) fn is_new(gap: &StatementGap<'_>) -> bool {
     [gap.earlier, gap.later]
         .into_iter()
-        .any(waits_for_its_export)
+        .any(|statement| !statement.never_exported().is_empty())
 }
 
 pub(super) fn describe(gap: &StatementGap<'_>) -> String {
@@ -28,9 +28,4 @@ pub(super) fn describe(gap: &StatementGap<'_>) -> String {
         later.period.first(),
         amount(gap.later.opening_balance.cents()),
     )
-}
-
-fn waits_for_its_export(statement: &RecordedStatement) -> bool {
-    let details = statement.details.as_ref();
-    details.is_some_and(|details| !details.not_exported.is_empty())
 }

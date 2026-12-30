@@ -1,31 +1,10 @@
 use std::collections::BTreeSet;
-use std::fmt;
-
-use statementproof_domain::Fingerprint;
 
 use crate::{
-    ExportedStatement, PostedTransaction, RecordedDetails, RecordedStatement, StatementContents,
-    StatementHistory, StatementKey, StoreProblem, VerifiedStatement,
+    ExportFormat, FormatTools, Outbox, OutboxProblem, PostedTransaction, PublishedFile,
+    RecordedStatement, StatementContents, StatementHistory, StatementKey, StoreProblem,
+    UnreadableExport, UnwritableExport, VerifiedStatement,
 };
-
-pub trait ExportWriter {
-    fn write(&self, export: &VerifiedExport<'_>) -> Vec<u8>;
-
-    fn file_extension(&self) -> &'static str;
-}
-
-pub trait ExportReader {
-    fn read(&self, file: &[u8]) -> Result<ExportedStatement, UnreadableExport>;
-}
-
-pub trait Outbox {
-    fn publish(
-        &self,
-        name: &str,
-        extension: &str,
-        content: &[u8],
-    ) -> Result<PublishedFile, OutboxProblem>;
-}
 
 #[derive(Debug, Clone)]
 pub struct VerifiedExport<'a> {
@@ -40,37 +19,18 @@ pub enum ExportScope {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct UnreadableExport;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OutboxProblem {
-    NameTaken,
-    Unwritable,
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub struct PublishedFile {
-    pub name: String,
-    pub fingerprint: Fingerprint,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportProblem {
     DetailsForgotten,
+    DoesNotFitTheFormat,
     FileUnreadable,
     FileDiffers,
     NotPublished(OutboxProblem),
 }
 
-pub struct ExportTools<'a> {
-    pub writer: &'a dyn ExportWriter,
-    pub reader: &'a dyn ExportReader,
-    pub outbox: &'a dyn Outbox,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatementExport {
     pub key: StatementKey,
+    pub format: ExportFormat,
     pub result: Result<ExportedFile, ExportProblem>,
 }
 
@@ -81,15 +41,6 @@ pub struct ExportedFile {
 }
 
 impl VerifiedStatement {
-    #[must_use]
-    pub fn export_everything(&self) -> VerifiedExport<'_> {
-        let statement = self.contents();
-        VerifiedExport {
-            statement,
-            transactions: statement.transactions.iter().collect(),
-        }
-    }
-
     #[must_use]
     pub fn export_only(&self, positions: &BTreeSet<usize>) -> VerifiedExport<'_> {
         let statement = self.contents();
@@ -121,86 +72,76 @@ impl<'a> VerifiedExport<'a> {
 pub fn export_statements(
     scope: ExportScope,
     history: &mut impl StatementHistory,
-    tools: &ExportTools<'_>,
+    formats: &[FormatTools<'_>],
+    outbox: &dyn Outbox,
 ) -> Result<Vec<StatementExport>, StoreProblem> {
     let mut exports = Vec::new();
     for recorded in history.statements()? {
-        let result = match export_recorded(&recorded, scope, tools) {
-            Ok(None) => continue,
-            Ok(Some((positions, file))) => {
-                history.record_export(&recorded.revision, &positions, &file)?;
-                Ok(ExportedFile {
-                    file,
-                    transactions: positions.len(),
-                })
+        for tools in formats {
+            let positions = match scope {
+                ExportScope::Everything => recorded.positions(),
+                ExportScope::NewAndCorrected => recorded.not_exported_as(tools.format),
+            };
+            if scope == ExportScope::NewAndCorrected && positions.is_empty() {
+                continue;
             }
-            Err(problem) => Err(problem),
-        };
-        exports.push(StatementExport {
-            key: recorded.revision.key,
-            result,
-        });
+            let result = export_recorded(&recorded, &positions, tools, outbox);
+            if let Ok(exported) = &result {
+                let revision = &recorded.revision;
+                history.record_export(revision, tools.format, &positions, &exported.file)?;
+            }
+            exports.push(StatementExport {
+                key: recorded.revision.key.clone(),
+                format: tools.format,
+                result,
+            });
+        }
     }
     Ok(exports)
 }
 
 fn export_recorded(
     recorded: &RecordedStatement,
-    scope: ExportScope,
-    tools: &ExportTools<'_>,
-) -> Result<Option<(BTreeSet<usize>, PublishedFile)>, ExportProblem> {
-    let (positions, export) = match (scope, &recorded.details) {
-        (ExportScope::Everything, None) => return Err(ExportProblem::DetailsForgotten),
-        (ExportScope::NewAndCorrected, None) => return Ok(None),
-        (ExportScope::Everything, Some(RecordedDetails { statement, .. })) => (
-            (0..statement.contents().transactions.len()).collect(),
-            statement.export_everything(),
-        ),
-        (
-            ExportScope::NewAndCorrected,
-            Some(RecordedDetails {
-                statement,
-                not_exported,
-            }),
-        ) => {
-            if not_exported.is_empty() {
-                return Ok(None);
-            }
-            (not_exported.clone(), statement.export_only(not_exported))
-        }
-    };
-    let file = publish_export(&export, tools)?;
-    Ok(Some((positions, file)))
+    positions: &BTreeSet<usize>,
+    tools: &FormatTools<'_>,
+    outbox: &dyn Outbox,
+) -> Result<ExportedFile, ExportProblem> {
+    let statement = recorded
+        .details
+        .as_ref()
+        .ok_or(ExportProblem::DetailsForgotten)?;
+    let export = statement.export_only(positions);
+    let file = write_checked(&export, tools)?;
+    let key = &recorded.revision.key;
+    let name = format!(
+        "card-{}-{}",
+        key.account.last_digits(),
+        export.statement.balance_date
+    );
+    let file = outbox
+        .publish(&name, tools.format.code(), &file)
+        .map_err(ExportProblem::NotPublished)?;
+    Ok(ExportedFile {
+        file,
+        transactions: positions.len(),
+    })
 }
 
-fn publish_export(
+fn write_checked(
     export: &VerifiedExport<'_>,
-    tools: &ExportTools<'_>,
-) -> Result<PublishedFile, ExportProblem> {
-    let file = tools.writer.write(export);
+    tools: &FormatTools<'_>,
+) -> Result<Vec<u8>, ExportProblem> {
+    let file = tools
+        .writer
+        .write(export)
+        .map_err(|UnwritableExport| ExportProblem::DoesNotFitTheFormat)?;
     let read_back = tools
         .reader
         .read(&file)
         .map_err(|UnreadableExport| ExportProblem::FileUnreadable)?;
-    if read_back != ExportedStatement::expected_from(export) {
-        return Err(ExportProblem::FileDiffers);
-    }
-    let name = format!(
-        "card-{}-{}",
-        export.statement.key.account.last_digits(),
-        export.statement.balance_date
-    );
-    tools
-        .outbox
-        .publish(&name, tools.writer.file_extension(), &file)
-        .map_err(ExportProblem::NotPublished)
-}
-
-impl fmt::Debug for PublishedFile {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("PublishedFile")
-            .field("fingerprint", &self.fingerprint)
-            .finish_non_exhaustive()
+    if read_back.hold_exactly(export) {
+        Ok(file)
+    } else {
+        Err(ExportProblem::FileDiffers)
     }
 }

@@ -138,9 +138,24 @@ fn a_job_runs_in_the_background_and_its_results_are_exported() {
         [ItemOutcome::Recorded(_), ItemOutcome::Recorded(_)]
     ));
     assert_eq!(home.workspace().statements().unwrap().len(), 2);
-    assert_eq!(home.workspace().export(NewAndCorrected).unwrap().len(), 2);
-    assert_eq!(home.workspace().export(NewAndCorrected), Ok(vec![]));
-    assert_eq!(home.workspace().export(Everything).unwrap().len(), 2);
+    assert_eq!(
+        home.workspace()
+            .export(NewAndCorrected, &BTreeSet::new())
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        home.workspace().export(NewAndCorrected, &BTreeSet::new()),
+        Ok(vec![])
+    );
+    assert_eq!(
+        home.workspace()
+            .export(Everything, &BTreeSet::new())
+            .unwrap()
+            .len(),
+        2
+    );
     assert_eq!(file_names(&home.files.folder("home", "outbox")).len(), 2);
 }
 
@@ -319,7 +334,13 @@ fn a_pdf_without_a_csv_waits_for_ai_and_stops_nothing_else() {
     let waiting = ItemOutcome::NeedsReview(BTreeSet::from([ReviewCause::AiNeeded]));
     assert_eq!(outcomes.len(), 2);
     assert!(outcomes.contains(&waiting));
-    assert_eq!(home.workspace().export(NewAndCorrected).unwrap().len(), 1);
+    assert_eq!(
+        home.workspace()
+            .export(NewAndCorrected, &BTreeSet::new())
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 #[test]
@@ -363,7 +384,11 @@ fn a_decision_is_checked_remembered_and_used_by_the_next_job() {
         [ItemOutcome::Recorded(_)]
     ));
     assert_eq!(
-        restarted.workspace().export(NewAndCorrected).unwrap().len(),
+        restarted
+            .workspace()
+            .export(NewAndCorrected, &BTreeSet::new())
+            .unwrap()
+            .len(),
         1
     );
 }
@@ -456,7 +481,13 @@ fn a_stateless_workspace_exports_while_it_runs() {
 
     home.outcomes();
 
-    assert_eq!(home.workspace().export(NewAndCorrected).unwrap().len(), 1);
+    assert_eq!(
+        home.workspace()
+            .export(NewAndCorrected, &BTreeSet::new())
+            .unwrap()
+            .len(),
+        1
+    );
 }
 
 #[test]

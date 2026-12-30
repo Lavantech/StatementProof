@@ -63,7 +63,7 @@ On the server itself, the assistant tools are now at `http://localhost:8420/mcp`
 | Folder | In the container | What the program can do there |
 | --- | --- | --- |
 | `statements` | `/statements` | Read only. Docker refuses every change. |
-| `exports` | `/exports` | Write OFX files |
+| `exports` | `/exports` | Write exported files |
 | `state` | `/state` | Keep the database of each workspace |
 | `settings` | `/settings` | Read the configuration, and save the key when you make a new one |
 

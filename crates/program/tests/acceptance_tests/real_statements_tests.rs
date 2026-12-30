@@ -66,7 +66,7 @@ async fn every_real_csv_statement_is_recorded_and_exported_once() {
         .partition(|causes| **causes == json!(["ai_needed"]));
     let known = ask(&assistant, "list_statements").await;
     let recorded = &known["workspaces"][0]["recorded_statements"];
-    let exported = ask(&assistant, "export_ofx").await;
+    let exported = ask(&assistant, "export_statements").await;
     println!(
         "{} statements recorded, {} transactions exported, \
         {} PDFs without a CSV not checked because they need an AI model",
@@ -81,7 +81,7 @@ async fn every_real_csv_statement_is_recorded_and_exported_once() {
     let files = fs::read_dir(results.path().join("outbox")).unwrap().count();
     assert_eq!(first["recorded"], files);
     assert_eq!(process(&assistant).await["unchanged"], first["recorded"]);
-    let again = ask(&assistant, "export_ofx").await;
+    let again = ask(&assistant, "export_statements").await;
     assert_eq!(again["exports"].as_array().unwrap().len(), 0);
     assistant.cancel().await.unwrap();
 }

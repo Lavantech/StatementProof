@@ -6,7 +6,7 @@ Some statements cannot be exported until you answer a question. StatementProof a
 2. The assistant calls StatementProof, which reads and checks the files.
 3. If something is missing, a form opens. It names the files, says what is wrong and lists the questions.
 4. StatementProof checks your answers against the statement. If they do not fit, the form opens again, says why, and keeps what you typed.
-5. The OFX files are in your outbox, and the assistant tells you how many transactions they hold.
+5. The files are in your outbox, and the assistant tells you how many transactions they hold.
 
 Your answers go from the form to StatementProof. The assistant's AI model does not get them, so it cannot make one up. This is how the Model Context Protocol describes a form. StatementProof cannot check what the program that shows it does.
 

@@ -63,7 +63,9 @@ fn write(entries: &[Entry]) -> String {
     let (statement, evidence) = agreeing_pair(entries);
     let verified =
         VerifiedStatement::verify(&statement, &evidence, MissingPostingDates::BlockExport);
-    String::from_utf8(OfxWriter.write(&verified.unwrap().export_everything())).unwrap()
+    let everything = (0..entries.len()).collect();
+    let file = OfxWriter.write(&verified.unwrap().export_only(&everything));
+    String::from_utf8(file.unwrap()).unwrap()
 }
 
 fn purchase(id: Option<&'static str>) -> Entry {
@@ -90,7 +92,6 @@ fn refund(id: Option<&'static str>) -> Entry {
 #[test]
 fn a_statement_is_written_as_a_credit_card_ofx_file() {
     assert_eq!(write(&[purchase(Some("bank-1")), refund(None)]), EXPECTED);
-    assert_eq!(OfxWriter.file_extension(), "ofx");
 }
 
 #[test]

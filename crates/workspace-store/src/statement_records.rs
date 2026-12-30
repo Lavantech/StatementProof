@@ -1,9 +1,9 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, Row, params};
 use statementproof_application::{
-    PostedTransaction, PublishedFile, RecordedDetails, RecordedStatement, SourceSet,
+    ExportFormat, PostedTransaction, PublishedFile, RecordedStatement, SourceSet,
     StatementContents, StatementHistory, StatementKey, StatementRevision, StoreProblem,
     VerifiedStatement,
 };
@@ -36,10 +36,11 @@ const BANK_IDS_OUTSIDE: &str = "
     WHERE bank_id IS NOT NULL AND account_digits = ?1 AND currency = ?2
         AND NOT (first_day = ?3 AND last_day = ?4)";
 const TRANSACTIONS: &str = "
-    SELECT position, posted, transacted, cents, description, bank_id, is_exported
+    SELECT posted, transacted, cents, description, bank_id
     FROM current_transactions
     WHERE statement = ?1
     ORDER BY position";
+const EXPORTED: &str = "SELECT format, position FROM current_exports WHERE statement = ?1";
 
 struct StatementRow {
     id: i64,
@@ -107,11 +108,12 @@ impl StatementHistory for WorkspaceStore {
     fn record_export(
         &mut self,
         exported: &StatementRevision,
+        format: ExportFormat,
         positions: &BTreeSet<usize>,
         file: &PublishedFile,
     ) -> Result<(), StoreProblem> {
         let transaction = self.connection.transaction().map_err(store_problem)?;
-        insert_export(&transaction, exported, positions, file)?;
+        insert_export(&transaction, exported, format, positions, file)?;
         transaction.commit().map_err(store_problem)
     }
 }
@@ -141,13 +143,14 @@ fn read_statements(
             let details = if row.is_forgotten {
                 None
             } else {
-                Some(read_details(connection, &row)?)
+                Some(read_statement(connection, &row)?)
             };
             Ok(RecordedStatement {
                 revision: row.revision,
                 opening_balance: row.opening_balance,
                 closing_balance: row.closing_balance,
                 details,
+                exported: read_exported(connection, row.id)?,
             })
         })
         .collect()
@@ -177,48 +180,53 @@ fn statement_row(row: &Row<'_>) -> rusqlite::Result<StatementRow> {
     })
 }
 
-fn read_details(
+fn read_statement(
     connection: &Connection,
     statement: &StatementRow,
-) -> Result<RecordedDetails, StoreProblem> {
+) -> Result<VerifiedStatement, StoreProblem> {
     let currency = statement.revision.key.currency;
     let mut query = connection
         .prepare_cached(TRANSACTIONS)
         .map_err(store_problem)?;
-    let rows: Vec<(PostedTransaction, bool)> = query
+    let transactions = query
         .query_map([statement.id], |row| {
             let Stored(posted) = row.get("posted")?;
             let transacted: Option<Stored<Date>> = row.get("transacted")?;
-            let transaction = PostedTransaction {
+            Ok(PostedTransaction {
                 posted,
                 transacted: transacted.map(|Stored(date)| date),
                 amount: Money::from_cents(row.get("cents")?, currency),
                 description: row.get("description")?,
                 bank_id: row.get("bank_id")?,
-            };
-            Ok((transaction, row.get("is_exported")?))
+            })
         })
         .and_then(Iterator::collect)
         .map_err(store_problem)?;
-    let not_exported = rows
-        .iter()
-        .enumerate()
-        .filter(|(_, (_, is_exported))| !is_exported)
-        .map(|(position, _)| position)
-        .collect();
     let contents = StatementContents {
         key: statement.revision.key.clone(),
         opening_balance: statement.opening_balance,
         closing_balance: statement.closing_balance,
         balance_date: statement.balance_date,
-        transactions: rows
-            .into_iter()
-            .map(|(transaction, _)| transaction)
-            .collect(),
+        transactions,
     };
-    let statement = VerifiedStatement::from_record(contents).map_err(|_| StoreProblem::Damaged)?;
-    Ok(RecordedDetails {
-        statement,
-        not_exported,
-    })
+    VerifiedStatement::from_record(contents).map_err(|_| StoreProblem::Damaged)
+}
+
+fn read_exported(
+    connection: &Connection,
+    statement: i64,
+) -> Result<BTreeMap<ExportFormat, BTreeSet<usize>>, StoreProblem> {
+    let mut query = connection.prepare_cached(EXPORTED).map_err(store_problem)?;
+    let rows = query
+        .query_map([statement], |row| {
+            let Stored(format) = row.get("format")?;
+            Ok((format, row.get("position")?))
+        })
+        .map_err(store_problem)?;
+    let mut exported: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
+    for row in rows {
+        let (format, position) = row.map_err(store_problem)?;
+        exported.entry(format).or_default().insert(position);
+    }
+    Ok(exported)
 }

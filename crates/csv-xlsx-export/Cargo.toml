@@ -1,0 +1,21 @@
+[package]
+name = "statementproof-csv-xlsx-export"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+statementproof-domain.workspace = true
+statementproof-application.workspace = true
+calamine.workspace = true
+csv.workspace = true
+rust_decimal.workspace = true
+rust_xlsxwriter.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

@@ -160,8 +160,8 @@ fn a_csv_that_covers_more_months_creates_no_duplicates() {
         .unwrap()
         .iter()
         .map(|recorded| {
-            let details = recorded.details.as_ref().unwrap();
-            details.statement.contents().transactions.len()
+            let statement = recorded.details.as_ref().unwrap();
+            statement.contents().transactions.len()
         })
         .sum();
     assert_eq!(transactions, 4);

@@ -87,7 +87,7 @@ impl McpServer {
 
     #[tool(
         description = "Start processing every statement of a workspace in the background without \
-            exporting it, or continue a job that was interrupted. To export, call export_ofx \
+            exporting it, or continue a job that was interrupted. To export, call export_statements \
             instead. A PDF without a CSV is read by the AI model the user chose, which may be a \
             cloud service. Returns a job ID for get_status. When leaves_out_new_files is true, \
             call it again after this job finished.",
@@ -127,7 +127,7 @@ impl McpServer {
 
     #[tool(
         description = "List the statements of a job that wait for the user, with reason codes, \
-            without asking anything. export_ofx asks the user about them. rows_left_out counts \
+            without asking anything. export_statements asks the user about them. rows_left_out counts \
             the CSV rows that no statement covers now, and files_not_opened the files \
             StatementProof cannot open.",
         annotations(read_only_hint = true, open_world_hint = false)
@@ -146,9 +146,9 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Export the user's statements as OFX files. Processes every statement, asks \
-            the user in a form for what the files leave open, checks the answers and writes a \
-            file for each verified statement into the user's outbox. When state is running, call \
+        description = "Export the user's statements as OFX, CSV or XLSX files. Processes every \
+            statement, asks the user in a form for what the files leave open, checks the answers \
+            and writes a file for each verified statement into the user's outbox. When state is running, call \
             it again. A PDF without a CSV is read by the AI model the user chose, which may be a \
             cloud service. Statements that wait for the user do not hold back the others.",
         output_schema = schema_for_output::<ExportList>(),
@@ -158,7 +158,7 @@ impl McpServer {
             open_world_hint = true
         )
     )]
-    async fn export_ofx(
+    async fn export_statements(
         &self,
         Parameters(request): Parameters<ExportRequest>,
         RequestState(state): RequestState,
@@ -172,7 +172,7 @@ impl McpServer {
 
     #[tool(
         description = "Pass on what the user answered in the conversation to the questions of \
-            export_ofx, then continue the export. Pass only what the user said, exactly. The \
+            export_statements, then continue the export. Pass only what the user said, exactly. The \
             answers are checked against the statement, and nothing is saved when they do not fit.",
         output_schema = schema_for_output::<ExportList>(),
         annotations(
@@ -189,6 +189,7 @@ impl McpServer {
         let export = ExportRequest {
             workspace: request.workspace,
             scope: Scope::default(),
+            formats: request.formats,
         };
         let earlier = Earlier::asked_in_words(request.question_id, request.answers);
         self.export(export, Some(earlier), &context).await

@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use statementproof_application::{
-    DecisionProblem, ExportScope, ItemResult, ReviewCause, ReviewItem, StatementReview,
+    DecisionProblem, ExportFormat, ExportScope, ItemResult, ReviewCause, ReviewItem,
+    StatementReview,
 };
 use statementproof_local_processor::{JobState, JobStatus, LocalWorkspace};
 
@@ -24,6 +25,7 @@ pub(crate) struct Export<'a> {
     pub(crate) name: String,
     pub(crate) workspace: &'a LocalWorkspace,
     pub(crate) scope: ExportScope,
+    pub(crate) formats: BTreeSet<ExportFormat>,
     pub(crate) asking: Asking,
     pub(crate) longest_wait: Duration,
 }
@@ -213,7 +215,7 @@ impl ExportRun {
         let exports = if is_running {
             Vec::new()
         } else {
-            export.workspace.export(export.scope)?
+            export.workspace.export(export.scope, &export.formats)?
         };
         let mut waiting = Vec::new();
         let mut questions = Vec::new();

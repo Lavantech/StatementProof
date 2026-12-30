@@ -4,6 +4,7 @@ mod assistant_over_http_tests;
 #[path = "../../../local-processor/tests/support/bank_files.rs"]
 mod bank_files;
 mod csv_questions_tests;
+mod export_formats_tests;
 mod export_questions_tests;
 #[path = "../../../local-processor/tests/support/fake_ollama.rs"]
 mod fake_ollama;

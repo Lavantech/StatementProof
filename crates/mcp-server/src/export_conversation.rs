@@ -95,6 +95,7 @@ impl ExportConversation<'_> {
         asking: Asking,
     ) -> Result<(ExportRun, Step), ToolProblem> {
         let scope = request.scope.into();
+        let formats = request.formats.iter().copied().map(Into::into).collect();
         let longest_wait = self.options.longest_wait;
         self.workspaces
             .one(request.workspace.clone(), move |name, workspace| {
@@ -102,6 +103,7 @@ impl ExportConversation<'_> {
                     name,
                     workspace,
                     scope,
+                    formats,
                     asking,
                     longest_wait,
                 };

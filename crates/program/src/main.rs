@@ -17,7 +17,7 @@ use crate::settings::{describe, read_configuration, server_settings};
 #[command(
     name = "statementproof",
     version,
-    about = "Turns bank statements into verified OFX files"
+    about = "Turns bank statements into verified files for your budget program"
 )]
 struct Arguments {
     #[command(subcommand)]

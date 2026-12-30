@@ -7,11 +7,13 @@ mod confirmed_statement;
 mod csv_assessment;
 mod entry_matching;
 mod evidence_memory;
-mod exported_statement;
+mod export_format;
+mod exported_contents;
 mod file_intake;
 mod format_detector;
 mod job;
 mod left_out;
+mod outbox;
 mod owner_decision;
 mod pdf_assessment;
 mod printed_text;
@@ -46,11 +48,17 @@ pub use column_matching::{
 pub use confirmation::Confirmation;
 pub use confirmed_statement::ConfirmedStatement;
 pub use evidence_memory::EvidenceMemory;
-pub use exported_statement::{ExportedStatement, ExportedTransaction};
+pub use export_format::{
+    ExportFormat, ExportReader, ExportWriter, FormatTools, UnreadableExport, UnwritableExport,
+};
+pub use exported_contents::{
+    ExportedContents, ExportedRow, ExportedStatement, ExportedTransaction,
+};
 pub use file_intake::{DuplicateFile, StatementIntake, StatementReaders, take_in_statements};
 pub use format_detector::FormatDetector;
 pub use job::{ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, SourceSet};
 pub use left_out::{LeftOut, RowsLeftOut, left_out};
+pub use outbox::{Outbox, OutboxProblem, PublishedFile};
 pub use owner_decision::{
     BlockedStatement, DecisionProblem, DecisionStore, OwnerDecision, OwnerDecisions, decide,
     take_back_csv_answers,
@@ -67,15 +75,13 @@ pub use statement_evidence::{
     StatementEvidence,
 };
 pub use statement_export::{
-    ExportProblem, ExportReader, ExportScope, ExportTools, ExportWriter, ExportedFile, Outbox,
-    OutboxProblem, PublishedFile, StatementExport, UnreadableExport, VerifiedExport,
-    export_statements,
+    ExportProblem, ExportScope, ExportedFile, StatementExport, VerifiedExport, export_statements,
 };
 pub use statement_gaps::{StatementGap, find_gaps};
 pub use statement_groups::StatementGroup;
 pub use statement_history::{
-    Correction, HistoryComparison, HistoryConflict, RecordedDetails, RecordedStatement,
-    StatementHistory, StatementRevision, StoreProblem, compare_with_history,
+    Correction, HistoryComparison, HistoryConflict, RecordedStatement, StatementHistory,
+    StatementRevision, StoreProblem, compare_with_history,
 };
 pub use statement_matching::{MatchCertainty, StatementMatch, match_statements};
 pub use statement_parser::{

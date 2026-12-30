@@ -4,6 +4,12 @@ use statementproof_domain::Date;
 
 use crate::{PostedTransaction, VerifiedExport};
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExportedContents {
+    Statement(ExportedStatement),
+    Rows(Vec<ExportedRow>),
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct ExportedStatement {
     pub account_digits: String,
@@ -16,6 +22,13 @@ pub struct ExportedStatement {
 }
 
 #[derive(Clone, PartialEq, Eq)]
+pub struct ExportedRow {
+    pub account_digits: String,
+    pub currency: String,
+    pub transaction: ExportedTransaction,
+}
+
+#[derive(Clone, PartialEq, Eq)]
 pub struct ExportedTransaction {
     pub posted: Date,
     pub transacted: Option<Date>,
@@ -24,8 +37,31 @@ pub struct ExportedTransaction {
     pub bank_id: Option<String>,
 }
 
+impl ExportedContents {
+    pub(crate) fn hold_exactly(&self, export: &VerifiedExport<'_>) -> bool {
+        match self {
+            Self::Statement(statement) => *statement == ExportedStatement::expected_from(export),
+            Self::Rows(rows) => *rows == ExportedRow::all_expected_from(export),
+        }
+    }
+}
+
+impl ExportedRow {
+    fn all_expected_from(export: &VerifiedExport<'_>) -> Vec<Self> {
+        let key = &export.statement().key;
+        let transactions = export.transactions().iter();
+        transactions
+            .map(|transaction| Self {
+                account_digits: key.account.last_digits().to_owned(),
+                currency: key.currency.code().to_owned(),
+                transaction: ExportedTransaction::expected_from(transaction),
+            })
+            .collect()
+    }
+}
+
 impl ExportedStatement {
-    pub(crate) fn expected_from(export: &VerifiedExport<'_>) -> Self {
+    fn expected_from(export: &VerifiedExport<'_>) -> Self {
         let statement = export.statement();
         Self {
             account_digits: statement.key.account.last_digits().to_owned(),
@@ -59,6 +95,14 @@ impl fmt::Debug for ExportedStatement {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("ExportedStatement")
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for ExportedRow {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ExportedRow")
             .finish_non_exhaustive()
     }
 }
