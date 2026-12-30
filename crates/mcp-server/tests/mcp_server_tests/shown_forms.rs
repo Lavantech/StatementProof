@@ -6,16 +6,10 @@ use serde_json::{Value, json};
 
 use crate::assistant::{Assistant, Owner, ways_to_ask};
 use crate::bank_files::BankFiles;
+use crate::fake_ollama::{FakeOllama, Mood};
 use crate::file_names::file_names;
-
-pub(crate) const STATEMENT: &str = "\
-Statement period: Jan 1, 2020 – Jan 28, 2020
-Account number: **** **** **** 1234
-Previous balance|New balance|Minimum payment
-$80.00|$699.75|$10.00
-Trans date|Post date|Description|Amount (CAD)
-Jan 3|Jan 4|SYNTHETIC CAFE|$4.25
-Jan 15|Jan 16|SYNTHETIC SHOP|$615.50";
+use crate::synthetic_statement::text_of;
+use statementproof_pdf_drawing::draw_pages;
 
 pub(crate) fn january() -> Value {
     json!({
@@ -53,10 +47,16 @@ pub(crate) fn message(form: &Value) -> &str {
     form["message"].as_str().unwrap()
 }
 
-pub(crate) fn with_csv(csv: &str) -> BankFiles {
+pub(crate) fn with_january(text: &str) -> BankFiles {
     let files = BankFiles::new(&["home"]);
-    files.write("home", "january.csv", csv);
+    files.write("home", "january.pdf", draw_pages(&[text]));
     files
+}
+
+pub(crate) fn without_facts(month: usize) -> String {
+    let text = text_of(month);
+    let (_, below_the_facts) = text.split_once("$10.00\n").unwrap();
+    format!("Minimum payment\n$10.00\n{below_the_facts}")
 }
 
 pub(crate) fn ofx_in(files: &BankFiles) -> String {
@@ -88,10 +88,10 @@ pub(crate) async fn export_with(
     export(files, settings, way, answer).await
 }
 
-pub(crate) fn suggested(form: &Value) -> Vec<&str> {
-    let questions = &form["requestedSchema"]["properties"];
-    let suggested = names(form)
-        .into_iter()
-        .map(|name| questions[name]["default"].as_str().unwrap_or_default());
-    suggested.collect()
+pub(crate) async fn read_and_export(
+    files: &BankFiles,
+    answer: impl Fn(usize, &Value) -> ElicitResult + Send + Sync + 'static,
+) -> (Value, Vec<Value>) {
+    let ollama = FakeOllama::start(Mood::Right);
+    export_with(files, &ollama.settings(), answer).await
 }

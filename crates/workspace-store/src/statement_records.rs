@@ -3,15 +3,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, Row, params};
 use statementproof_application::{
-    ExportFormat, PostedTransaction, PublishedFile, RecordedStatement, SourceSet,
-    StatementContents, StatementHistory, StatementKey, StatementRevision, StoreProblem,
-    VerifiedStatement,
+    ExportFormat, PostedTransaction, PublishedFile, RecordedStatement, StatementContents,
+    StatementHistory, StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
 };
 use statementproof_domain::{AmountOwed, Date, MaskedAccount, Money, StatementPeriod};
 
 use crate::WorkspaceStore;
 use crate::export_records::insert_export;
-use crate::job_records::statement_key;
 use crate::stored_values::Stored;
 use crate::workspace_store::store_problem;
 
@@ -23,12 +21,6 @@ const STATEMENTS: &str = "
         AND (?2 IS NULL OR last_day >= ?2)
         AND (?3 IS NULL OR first_day <= ?3)
     ORDER BY account_digits, currency, first_day, last_day";
-const RECORDED_FROM: &str = "
-    SELECT DISTINCT account_digits, currency, first_day, last_day
-    FROM job_item_sources
-    JOIN job_items USING (job, position)
-    JOIN statements ON statements.id = job_items.statement
-    WHERE sha256 = ?1";
 const BANK_IDS_OUTSIDE: &str = "
     SELECT bank_id
     FROM current_transactions
@@ -86,23 +78,6 @@ impl StatementHistory for WorkspaceStore {
             )
             .and_then(Iterator::collect)
             .map_err(store_problem)
-    }
-
-    fn recorded_from(&self, sources: &SourceSet) -> Result<Vec<StatementKey>, StoreProblem> {
-        let mut query = self
-            .connection
-            .prepare_cached(RECORDED_FROM)
-            .map_err(store_problem)?;
-        let mut keys = BTreeSet::new();
-        for source in sources {
-            let found = query
-                .query_map([source.sha256().as_slice()], statement_key)
-                .map_err(store_problem)?;
-            for key in found {
-                keys.insert(key.map_err(store_problem)?);
-            }
-        }
-        Ok(keys.into_iter().collect())
     }
 
     fn record_export(

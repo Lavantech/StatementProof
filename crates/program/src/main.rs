@@ -1,4 +1,5 @@
 mod assistant_settings;
+mod chosen_model;
 mod default_places;
 mod measurement_report;
 mod measuring;

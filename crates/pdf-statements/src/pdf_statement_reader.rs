@@ -1,10 +1,9 @@
 use std::time::Duration;
 
 use statementproof_application::{
-    DateOrder, Evidence, EvidenceProblem, EvidenceReader, FormatDetector, PrintedText,
-    StatementEvidence,
+    DateOrder, Evidence, EvidenceProblem, EvidenceReader, PrintedText, StatementEvidence,
 };
-use statementproof_domain::{AmountOwed, Currency, Date, SourceFormat, StatementPeriod};
+use statementproof_domain::{AmountOwed, Currency, Date, StatementPeriod};
 
 use crate::account::find_account;
 use crate::balances::{PrintedBalance, closing_balances, opening_balances};
@@ -16,8 +15,6 @@ use crate::page_text::read_pages;
 use crate::period::find_period;
 use crate::proposals::pages_with_amounts;
 
-const HEADER: &[u8] = b"%PDF-";
-const BYTES_SEARCHED_FOR_THE_HEADER: usize = 1024;
 const MAX_TIME: Duration = Duration::from_secs(10);
 const ONLY_ON_CREDIT_CARD_STATEMENTS: &[&str] = &[
     "minimum payment",
@@ -27,20 +24,6 @@ const ONLY_ON_CREDIT_CARD_STATEMENTS: &[&str] = &[
 ];
 
 pub struct PdfStatementReader;
-
-impl FormatDetector for PdfStatementReader {
-    fn detect(&self, document: &[u8]) -> SourceFormat {
-        let has_header = document
-            .windows(HEADER.len())
-            .take(BYTES_SEARCHED_FOR_THE_HEADER)
-            .any(|bytes| bytes == HEADER);
-        if has_header {
-            SourceFormat::Pdf
-        } else {
-            SourceFormat::Unknown
-        }
-    }
-}
 
 impl PdfStatementReader {
     pub fn read_evidence_within(

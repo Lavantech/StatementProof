@@ -3,7 +3,6 @@ mod assistant_key_tests;
 mod assistant_over_http_tests;
 #[path = "../../../local-processor/tests/support/bank_files.rs"]
 mod bank_files;
-mod csv_questions_tests;
 mod export_formats_tests;
 mod export_questions_tests;
 #[path = "../../../local-processor/tests/support/fake_ollama.rs"]
@@ -15,7 +14,11 @@ mod file_names;
 mod form_text_tests;
 #[path = "../../../local-processor/tests/support/full_disk.rs"]
 mod full_disk;
+#[path = "../../../local-processor/tests/support/ollama_server.rs"]
+mod ollama_server;
 mod passed_answers_tests;
+#[path = "../../../local-processor/tests/support/printed_rows.rs"]
+mod printed_rows;
 mod private_data_tests;
 mod refused_calls_tests;
 mod shown_forms;

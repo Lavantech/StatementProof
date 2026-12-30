@@ -38,7 +38,7 @@ sh scripts/check.sh
 
 ## Make a change
 
-1. Create a branch from `main` and name it after the issue, such as `31-french-csv`.
+1. Create a branch from `main` and name it after the issue, such as `29-measure-a-model`.
 2. Write the test first and see it fail. Then write the code.
 3. Run `cargo test --workspace --locked` while you work. `sh scripts/check.sh` runs by itself before a push. A warning is a failure.
 4. Run `sh scripts/check_tests_notice_broken_code.sh main`. It shows which changes to your code no test would notice.
@@ -70,21 +70,22 @@ The owner reviews and merges. CI has to pass first.
 
 ## Tests
 
-In each crate, keep code in `src/` and tests in `tests/`. Tests use the crate's public API, so do not put test modules in `src/`. Name each test file after the module it covers, such as `source_selection_tests.rs` for `src/source_selection.rs`.
+In each crate, keep code in `src/` and tests in `tests/`. Tests use the crate's public API, so do not put test modules in `src/`. Name each test file after the module it covers, such as `verified_statement_tests.rs` for `src/verified_statement.rs`.
 
 A crate has one test program, such as `tests/domain_tests/main.rs`, with one module for each file. Rust links every program with all dependencies, so a program for each file makes the checks slower. Files that need Docker or real statements get a program of their own. The root `tests/` folder is one more program, for behavior across crates. `scripts/check.sh` fails when a Rust file has no `mod` line, because its tests would never run.
 
 Use synthetic sources in memory, or in a temporary folder when the test is about files. Keep real statements out of fixtures, expected outputs, snapshots, CI, issues and logs.
 
-For each new reader add independently calculated expected rows, an unknown layout, missing data, repeated purchases, sign and date differences and conflicting evidence. Test failures as strictly as successes. Provider tests use fakes without network access. Exercise retries, privacy boundaries, malformed input, reconciliation and independent OFX parsing as the pipeline grows. `crates/program/tests/program_tests/backup_guide_tests.rs` runs the backup commands of the home server guide as they are written there, and `tests/document_links_contract.rs` finds broken links in these documents.
+For each change to the PDF reader add independently calculated expected rows, an unknown layout, missing data, repeated purchases, sign and date differences and conflicting evidence. Test failures as strictly as successes. Provider tests use fakes without network access. Exercise retries, privacy boundaries, malformed input, reconciliation and independent OFX parsing as the pipeline grows. `crates/program/tests/program_tests/backup_guide_tests.rs` runs the backup commands of the home server guide as they are written there, and `tests/document_links_contract.rs` finds broken links in these documents.
 
-`tests/made_up_statements/` makes up statements and runs them from the files to the export. It checks five rules that were broken before:
+`tests/made_up_statements/` makes up statements and runs them from the PDF to the export. It checks these rules:
 
-- A CSV that agrees with its PDF is exported to the cent.
-- One mistake in the CSV, on the PDF or in the answer of a model blocks the statement.
-- Every CSV row is exported, or it is listed as left out.
+- A right PDF with a right answer of the model is exported to the cent, in every format.
+- One mistake on the PDF or in the answer of the model blocks the statement.
+- A direction that the PDF does not prove is never exported without asking.
+- Every statement is exported, or it waits for the owner.
 - A file that cannot be read never holds back another statement.
-- New bank IDs never lose, repeat or swap a transaction that was exported.
+- A statement that is downloaded again is never exported twice.
 
 When you find a new way to get a wrong export, add it there as a `Mistake` or a `Slip` before you fix it. The seed is fixed, so every run uses the same statements. To search further, raise the number of cases and change the seed in `tests/support/made_up_statement.rs` without committing it.
 

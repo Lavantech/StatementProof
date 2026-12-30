@@ -24,12 +24,15 @@ fn each_workspace_keeps_its_own_folders_and_retention() {
     ))
     .unwrap();
 
-    let groups: Vec<(&str, usize)> = processor
+    let statements: Vec<(&str, usize)> = processor
         .workspaces()
         .iter()
-        .map(|(name, workspace)| (name.as_str(), workspace.take_in().unwrap().groups.len()))
+        .map(|(name, workspace)| {
+            let intake = workspace.take_in().unwrap();
+            (name.as_str(), intake.statements.len())
+        })
         .collect();
-    assert_eq!(groups, [("first", 0), ("second", 1)]);
+    assert_eq!(statements, [("first", 0), ("second", 1)]);
     assert_eq!(file_names(&files.folder("first", "state")), [""; 0]);
     assert_eq!(file_names(&files.folder("second", "state")).len(), 1);
     assert_eq!(file_names(&files.folder("second", "outbox")), [""; 0]);

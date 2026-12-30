@@ -3,34 +3,30 @@ use std::ops::ControlFlow;
 
 use statementproof_application::AiProblem::{AnswerUnusable, Refused, Unavailable};
 use statementproof_application::{
-    AssessmentRules, Candidate, ConfirmedStatement, Direction, Evidence, ItemOutcome, ItemResult,
-    PrintedDates, ProposalStore, ProposedTransaction, ReviewCause, StatementEntry,
-    StatementEvidence, StatementGroup, assess_group, discard_wrong_reading, review_statements,
-    run_job, start_job,
+    AssessmentRules, Candidate, Confirmation, ConfirmedStatement, Direction, Evidence, ItemOutcome,
+    ItemResult, OwnerDecisions, PrintedDates, ProposalStore, ProposedTransaction, ReviewCause,
+    StatementEntry, StatementEvidence, StatementPdf, assess_pdf, discard_wrong_reading,
+    review_statements, run_job, start_job,
 };
-use statementproof_domain::{AmountOwed, Currency, Date, ExtractionPlan, StatementPeriod};
+use statementproof_domain::{AmountOwed, Currency, Date, StatementPeriod};
 
-use crate::agreeing_pair::march;
-use crate::groups::{answered_with, intake, key, of_account, pair};
+use crate::agreeing_statement::march;
 use crate::in_memory_store::InMemoryStore;
+use crate::pdfs::{answered, intake, key, of_account, pdf, without_closing_balance};
 use crate::scripted_ai::{Answer, ScriptedAi, WITHOUT_AI, printed_pages, proposed};
 
 const PAGE: &str = "Purchases\n4  5  CAFE NORTH  450";
 const EMPTY_PAGE: &str = "Total  450";
 
-fn pdf_alone(
+fn pdf_printing(
     fingerprint: u8,
     pages: &[&str],
     change: impl Fn(&mut StatementEvidence),
-) -> StatementGroup {
-    let mut group = pair([0, fingerprint], "CAFE", |evidence| {
+) -> StatementPdf {
+    pdf(fingerprint, "CAFE", |evidence| {
         evidence.text = printed_pages(pages);
-        evidence.entries[0].dates = PrintedDates::Two(march(4), march(5));
         change(evidence);
-    });
-    group.sources.remove(0);
-    group.plan = ExtractionPlan::PdfOnly;
-    group
+    })
 }
 
 fn right_answer() -> Answer {
@@ -40,9 +36,9 @@ fn right_answer() -> Answer {
 fn process(
     store: &mut InMemoryStore,
     rules: &AssessmentRules<'_>,
-    groups: &[StatementGroup],
+    pdfs: &[StatementPdf],
 ) -> Vec<ItemOutcome> {
-    let intake = intake(groups.to_vec());
+    let intake = intake(pdfs.to_vec());
     let id = start_job(&intake, store).unwrap();
     let finished = run_job(&id, &intake, rules, store, &mut |_| {
         ControlFlow::Continue(())
@@ -55,10 +51,10 @@ fn process(
         .collect()
 }
 
-fn process_once(group: &StatementGroup, answers: impl IntoIterator<Item = Answer>) -> ItemOutcome {
+fn process_once(pdf: &StatementPdf, answers: impl IntoIterator<Item = Answer>) -> ItemOutcome {
     let ai = ScriptedAi::answering(answers);
     let mut store = InMemoryStore::default();
-    process(&mut store, &ai.rules(), std::slice::from_ref(group)).remove(0)
+    process(&mut store, &ai.rules(), std::slice::from_ref(pdf)).remove(0)
 }
 
 fn review(causes: impl IntoIterator<Item = ReviewCause>) -> ItemOutcome {
@@ -68,9 +64,9 @@ fn review(causes: impl IntoIterator<Item = ReviewCause>) -> ItemOutcome {
 fn causes_shown(
     store: &InMemoryStore,
     rules: &AssessmentRules<'_>,
-    group: StatementGroup,
+    pdf: StatementPdf,
 ) -> BTreeSet<ReviewCause> {
-    let review = review_statements(intake(vec![group]), rules, store).unwrap();
+    let review = review_statements(intake(vec![pdf]), rules, store).unwrap();
     match &review.items[0].assessment.result {
         ItemResult::NeedsReview(causes) => causes.clone(),
         _ => BTreeSet::new(),
@@ -78,13 +74,13 @@ fn causes_shown(
 }
 
 #[test]
-fn a_pdf_alone_is_read_once_and_recorded() {
-    let group = [pdf_alone(1, &[PAGE], |_| {})];
+fn a_pdf_is_read_once_and_recorded() {
+    let pdf = [pdf_printing(1, &[PAGE], |_| {})];
     let ai = ScriptedAi::answering([right_answer()]);
     let mut store = InMemoryStore::default();
 
-    let first = process(&mut store, &ai.rules(), &group);
-    let second = process(&mut store, &ai.rules(), &group);
+    let first = process(&mut store, &ai.rules(), &pdf);
+    let second = process(&mut store, &ai.rules(), &pdf);
 
     assert_eq!(first, [ItemOutcome::Recorded(key("1234"))]);
     assert_eq!(second, [ItemOutcome::Unchanged(key("1234"))]);
@@ -98,30 +94,32 @@ fn a_pdf_alone_is_read_once_and_recorded() {
 }
 
 #[test]
-fn a_csv_with_its_pdf_is_never_sent_to_ai() {
-    let ai = ScriptedAi::answering([]);
-    let group = pair([1, 2], "CAFE", |evidence| {
-        evidence.text = printed_pages(&[PAGE]);
-    });
-
-    let outcomes = process(&mut InMemoryStore::default(), &ai.rules(), &[group]);
-
-    assert_eq!(outcomes, [ItemOutcome::Recorded(key("1234"))]);
-    assert_eq!(ai.asked(), []);
-}
-
-#[test]
 fn an_interrupted_reading_continues_with_the_missing_page() {
-    let group = [pdf_alone(1, &[PAGE, EMPTY_PAGE], |_| {})];
+    let pdf = [pdf_printing(1, &[PAGE, EMPTY_PAGE], |_| {})];
     let ai = ScriptedAi::answering([right_answer(), Err(Unavailable), Ok(Vec::new())]);
     let mut store = InMemoryStore::default();
 
-    let first = process(&mut store, &ai.rules(), &group);
-    let second = process(&mut store, &ai.rules(), &group);
+    let first = process(&mut store, &ai.rules(), &pdf);
+    let second = process(&mut store, &ai.rules(), &pdf);
 
     assert_eq!(first, [review([ReviewCause::AiUnavailable])]);
     assert_eq!(second, [ItemOutcome::Recorded(key("1234"))]);
     assert_eq!(ai.asked(), [1, 2, 2]);
+}
+
+#[test]
+fn a_page_that_another_program_read_meanwhile_does_not_stop_the_job() {
+    let pdf = [pdf_printing(1, &[PAGE, EMPTY_PAGE], |_| {})];
+    let ai = ScriptedAi::answering([Ok(Vec::new()), Ok(Vec::new())]);
+    let mut store = InMemoryStore {
+        read_meanwhile: Some(right_answer().unwrap()),
+        ..InMemoryStore::default()
+    };
+
+    let outcomes = process(&mut store, &ai.rules(), &pdf);
+
+    assert_eq!(outcomes, [ItemOutcome::Recorded(key("1234"))]);
+    assert_eq!(ai.asked(), [1, 2]);
 }
 
 #[test]
@@ -143,13 +141,13 @@ fn an_answer_that_is_not_printed_on_the_page_is_never_used() {
     ];
 
     for wrong in wrong_answers {
-        let group = pdf_alone(1, &[PAGE], |_| {});
+        let pdf = pdf_printing(1, &[PAGE], |_| {});
         assert_eq!(
-            process_once(&group, [Ok(wrong.clone()), Ok(wrong.clone())]),
+            process_once(&pdf, [Ok(wrong.clone()), Ok(wrong.clone())]),
             review([ReviewCause::AiAnswerUnusable])
         );
         assert_eq!(
-            process_once(&group, [Ok(wrong), right_answer()]),
+            process_once(&pdf, [Ok(wrong), right_answer()]),
             ItemOutcome::Recorded(key("1234"))
         );
     }
@@ -172,10 +170,10 @@ fn over_lines(
 #[test]
 fn two_equal_transactions_are_both_read_from_their_own_lines() {
     let page = "4  5  CAFE  225\n4  5  CAFE  225";
-    let group = pdf_alone(1, &[page], |evidence| evidence.entries.clear());
+    let pdf = pdf_printing(1, &[page], |evidence| evidence.entries.clear());
     let line = |line| proposed(line, ["5", "CAFE", "225"]);
 
-    let outcome = process_once(&group, [Ok(vec![line(2), line(1)])]);
+    let outcome = process_once(&pdf, [Ok(vec![line(2), line(1)])]);
 
     assert_eq!(outcome, ItemOutcome::Recorded(key("1234")));
 }
@@ -183,8 +181,8 @@ fn two_equal_transactions_are_both_read_from_their_own_lines() {
 #[test]
 fn parts_of_different_transactions_are_never_put_together() {
     let page = "Statement\nTotal  450\n4  5\nCAFE\n200\n7  8\nSHOP\n250";
-    let group = pdf_alone(1, &[page], |evidence| evidence.entries.clear());
-    let read = |cafe, shop| process_once(&group, [Ok(vec![cafe, shop]), Ok(Vec::new())]);
+    let pdf = pdf_printing(1, &[page], |evidence| evidence.entries.clear());
+    let read = |cafe, shop| process_once(&pdf, [Ok(vec![cafe, shop]), Ok(Vec::new())]);
     let cafe = |lines, texts| over_lines(lines, [Some("4"), Some("5")], texts);
     let shop = |lines, texts| over_lines(lines, [Some("7"), Some("8")], texts);
     let right_shop = || shop([6, 8], ["SHOP", "250"]);
@@ -213,11 +211,11 @@ fn a_date_or_a_sign_the_page_prints_once_is_not_used_twice_or_left_out() {
         ("4  5  CAFE  450  CR", [Some("4"), Some("5")]),
         ("4  5  CAFE  450  -", [Some("4"), Some("5")]),
     ] {
-        let group = pdf_alone(1, &[page], |evidence| evidence.entries.clear());
+        let pdf = pdf_printing(1, &[page], |evidence| evidence.entries.clear());
         let answer = || Ok(vec![over_lines([1, 1], dates, ["CAFE", "450"])]);
 
         assert_eq!(
-            process_once(&group, [answer(), answer()]),
+            process_once(&pdf, [answer(), answer()]),
             review([ReviewCause::AiAnswerUnusable])
         );
     }
@@ -250,12 +248,9 @@ fn a_posting_date_only_the_ai_names_does_not_count() {
             true,
         ),
     ] {
-        let group = pdf_alone(1, &[page], printed(on_the_pdf));
+        let pdf = pdf_printing(1, &[page], printed(on_the_pdf));
 
-        let outcome = process_once(
-            &group,
-            [Ok(vec![over_lines([1, 1], dates, ["CAFE", "450"])])],
-        );
+        let outcome = process_once(&pdf, [Ok(vec![over_lines([1, 1], dates, ["CAFE", "450"])])]);
 
         let expected = if is_proven {
             ItemOutcome::Recorded(key("1234"))
@@ -274,14 +269,14 @@ fn transactions_that_cancel_out_and_are_not_on_the_pdf_block_the_statement() {
     let opened = over_lines([3, 3], [Some("1"), Some("2")], ["Opened", "300"]);
     let free = over_lines([5, 5], [Some("1"), Some("2")], ["Fee", "0"]);
     let cafe = || proposed(2, ["5", "CAFE NORTH", "450"]);
-    let group = pdf_alone(1, &[&page], |_| {});
+    let pdf = pdf_printing(1, &[&page], |_| {});
 
     assert_eq!(
-        process_once(&group, [Ok(vec![cafe(), opened, paid])]),
+        process_once(&pdf, [Ok(vec![cafe(), opened, paid])]),
         review([ReviewCause::AiRowNotOnPdf])
     );
     assert_eq!(
-        process_once(&group, [Ok(vec![cafe(), free])]),
+        process_once(&pdf, [Ok(vec![cafe(), free])]),
         ItemOutcome::Recorded(key("1234"))
     );
 }
@@ -301,43 +296,41 @@ fn a_purchase_and_two_payments_that_cancel_it_block_the_statement() {
     ];
 
     assert_eq!(
-        process_once(&pdf_alone(1, &[&page], |_| {}), [Ok(answer)]),
+        process_once(&pdf_printing(1, &[&page], |_| {}), [Ok(answer)]),
         review([ReviewCause::AiRowNotOnPdf])
     );
 }
 
 #[test]
-fn a_statement_recorded_from_a_csv_is_not_read_by_ai_when_the_csv_is_gone() {
+fn a_recorded_statement_is_not_read_again_from_another_copy_of_the_pdf() {
+    let ai = ScriptedAi::answering([right_answer(), right_answer()]);
     let mut store = InMemoryStore::default();
-    let with_csv = pair([1, 2], "CAFE", |evidence| {
-        evidence.text = printed_pages(&[PAGE]);
-    });
-    process(&mut store, &WITHOUT_AI, &[with_csv]);
-    let ai = ScriptedAi::answering([right_answer()]);
+    process(&mut store, &ai.rules(), &[pdf_printing(1, &[PAGE], |_| {})]);
 
     for change in [
         (|_: &mut StatementEvidence| {}) as fn(&mut StatementEvidence),
-        |evidence| evidence.closing_balance = Evidence::NotFound,
+        without_closing_balance,
         |evidence| evidence.currency = Evidence::NotFound,
     ] {
-        let outcomes = process(&mut store, &ai.rules(), &[pdf_alone(2, &[PAGE], change)]);
+        let copy = pdf_printing(2, &[PAGE], change);
+        let outcomes = process(&mut store, &ai.rules(), &[copy]);
         assert_eq!(outcomes, [ItemOutcome::Unchanged(key("1234"))]);
     }
-    assert_eq!(ai.asked(), []);
+    assert_eq!(ai.asked(), [1]);
 
-    let another_total = pdf_alone(3, &[PAGE], |evidence| {
+    let another_total = pdf_printing(3, &[PAGE], |evidence| {
         evidence.opening_balance = Evidence::Found {
             value: AmountOwed::from_cents(20_000),
             page: 1,
         };
     });
     process(&mut store, &ai.rules(), &[another_total]);
-    assert_eq!(ai.asked(), [1]);
+    assert_eq!(ai.asked(), [1, 1]);
 }
 
 #[test]
 fn only_an_answer_that_cannot_be_used_is_asked_again() {
-    let group = [pdf_alone(1, &[PAGE], |_| {})];
+    let pdf = [pdf_printing(1, &[PAGE], |_| {})];
     for (problem, cause, tries) in [
         (Unavailable, ReviewCause::AiUnavailable, 1),
         (Refused, ReviewCause::AiRefused, 1),
@@ -345,7 +338,7 @@ fn only_an_answer_that_cannot_be_used_is_asked_again() {
     ] {
         let ai = ScriptedAi::answering([Err(problem), Err(problem)]);
 
-        let outcomes = process(&mut InMemoryStore::default(), &ai.rules(), &group);
+        let outcomes = process(&mut InMemoryStore::default(), &ai.rules(), &pdf);
 
         assert_eq!(outcomes, [review([cause])]);
         assert_eq!(ai.asked().len(), tries);
@@ -354,21 +347,19 @@ fn only_an_answer_that_cannot_be_used_is_asked_again() {
 
 #[test]
 fn an_outage_is_not_asked_about_again_in_the_same_job() {
-    let groups = [
-        pdf_alone(1, &[PAGE], |_| {}),
-        pdf_alone(2, &[PAGE], of_account("9876")),
-        pair([3, 4], "CAFE", of_account("5555")),
+    let pdfs = [
+        pdf_printing(1, &[PAGE], |_| {}),
+        pdf_printing(2, &[PAGE], of_account("9876")),
     ];
     let ai = ScriptedAi::answering([Err(Unavailable)]);
 
-    let outcomes = process(&mut InMemoryStore::default(), &ai.rules(), &groups);
+    let outcomes = process(&mut InMemoryStore::default(), &ai.rules(), &pdfs);
 
     assert_eq!(
         outcomes,
         [
             review([ReviewCause::AiUnavailable]),
             review([ReviewCause::AiUnavailable]),
-            ItemOutcome::Recorded(key("5555")),
         ]
     );
     assert_eq!(ai.asked(), [1]);
@@ -376,13 +367,13 @@ fn an_outage_is_not_asked_about_again_in_the_same_job() {
 
 #[test]
 fn an_unusable_answer_does_not_stop_the_next_pdf() {
-    let groups = [
-        pdf_alone(1, &[PAGE], |_| {}),
-        pdf_alone(2, &[PAGE], of_account("9876")),
+    let pdfs = [
+        pdf_printing(1, &[PAGE], |_| {}),
+        pdf_printing(2, &[PAGE], of_account("9876")),
     ];
     let ai = ScriptedAi::answering([Err(AnswerUnusable), Err(AnswerUnusable), right_answer()]);
 
-    let outcomes = process(&mut InMemoryStore::default(), &ai.rules(), &groups);
+    let outcomes = process(&mut InMemoryStore::default(), &ai.rules(), &pdfs);
 
     assert_eq!(
         outcomes,
@@ -395,7 +386,7 @@ fn an_unusable_answer_does_not_stop_the_next_pdf() {
 
 #[test]
 fn a_transaction_the_ai_left_out_blocks_the_statement() {
-    let group = pdf_alone(1, &[PAGE], |evidence| {
+    let pdf = pdf_printing(1, &[PAGE], |evidence| {
         evidence.entries = vec![StatementEntry {
             page: 1,
             line: 2,
@@ -405,7 +396,7 @@ fn a_transaction_the_ai_left_out_blocks_the_statement() {
     });
 
     assert_eq!(
-        process_once(&group, [Ok(Vec::new())]),
+        process_once(&pdf, [Ok(Vec::new())]),
         review([
             ReviewCause::PdfEntryNotReadByAi,
             ReviewCause::BalanceChangeDiffers
@@ -415,12 +406,12 @@ fn a_transaction_the_ai_left_out_blocks_the_statement() {
 
 #[test]
 fn a_row_that_cannot_be_read_is_named_as_a_row_of_the_ai() {
-    let group = pdf_alone(1, &["4  5  CAFE NORTH  450-"], |evidence| {
+    let pdf = pdf_printing(1, &["4  5  CAFE NORTH  450-"], |evidence| {
         evidence.entries.clear();
     });
 
     assert_eq!(
-        process_once(&group, [Ok(vec![proposed(1, ["5", "CAFE NORTH", "450-"])])]),
+        process_once(&pdf, [Ok(vec![proposed(1, ["5", "CAFE NORTH", "450-"])])]),
         review([ReviewCause::AiRowUnread, ReviewCause::BalanceChangeDiffers])
     );
 }
@@ -437,37 +428,37 @@ fn a_pdf_without_a_currency_waits_for_the_owner_after_the_reading() {
             ReviewCause::CurrencyConflicting,
         ),
     ] {
-        let group = pdf_alone(1, &[PAGE], |evidence| {
+        let pdf = pdf_printing(1, &[PAGE], |evidence| {
             evidence.currency = evidence_of_currency.clone();
         });
         let ai = ScriptedAi::answering([right_answer()]);
         let mut store = InMemoryStore::default();
 
-        let outcomes = process(&mut store, &ai.rules(), std::slice::from_ref(&group));
+        let outcomes = process(&mut store, &ai.rules(), std::slice::from_ref(&pdf));
         assert_eq!(outcomes, [review([cause])]);
 
         let currency = ConfirmedStatement {
             currency: Some(Currency::Cad),
             ..ConfirmedStatement::default()
         };
-        let answered = answered_with(&[], &group, &currency);
-        let assessment = assess_group(&group, &answered, &ai.rules(), &store).unwrap();
+        let answered = [answered(&pdf, currency)].into_iter().collect();
+        let assessment = assess_pdf(&pdf, &answered, &ai.rules(), &store).unwrap();
         assert!(matches!(assessment.result, ItemResult::New(_)));
-        assert_eq!(assessment.proposed.unwrap().rows.len(), 1);
+        assert_eq!(assessment.proposed.len(), 1);
         assert_eq!(ai.asked(), [1]);
     }
 }
 
 #[test]
 fn a_statement_whose_details_were_forgotten_is_not_read_again() {
-    let group = [pdf_alone(1, &[PAGE], |_| {})];
+    let pdf = [pdf_printing(1, &[PAGE], |_| {})];
     let ai = ScriptedAi::answering([right_answer()]);
     let mut store = InMemoryStore::default();
-    process(&mut store, &ai.rules(), &group);
+    process(&mut store, &ai.rules(), &pdf);
     store.recorded[0].details = None;
     store.proposed.clear();
 
-    let outcomes = process(&mut store, &ai.rules(), &group);
+    let outcomes = process(&mut store, &ai.rules(), &pdf);
 
     assert_eq!(outcomes, [review([ReviewCause::DetailsForgotten])]);
     assert_eq!(ai.asked(), [1]);
@@ -485,9 +476,9 @@ fn a_statement_whose_details_were_forgotten_is_not_read_again() {
         };
     };
     for another_statement in [
-        pdf_alone(1, &[PAGE], of_account("9876")),
-        pdf_alone(1, &[PAGE], in_dollars),
-        pdf_alone(1, &[PAGE], next_month),
+        pdf_printing(1, &[PAGE], of_account("9876")),
+        pdf_printing(1, &[PAGE], in_dollars),
+        pdf_printing(1, &[PAGE], next_month),
     ] {
         assert_eq!(
             process(&mut store, &WITHOUT_AI, &[another_statement]),
@@ -498,11 +489,11 @@ fn a_statement_whose_details_were_forgotten_is_not_read_again() {
 
 #[test]
 fn a_review_names_the_last_problem_with_the_ai() {
-    let group = || pdf_alone(1, &[PAGE], |_| {});
+    let pdf = || pdf_printing(1, &[PAGE], |_| {});
     let ai = ScriptedAi::answering([Err(Refused)]);
     let mut store = InMemoryStore::default();
     let shown =
-        |store: &InMemoryStore, rules: &AssessmentRules<'_>| causes_shown(store, rules, group());
+        |store: &InMemoryStore, rules: &AssessmentRules<'_>| causes_shown(store, rules, pdf());
 
     assert_eq!(
         shown(&store, &ai.rules()),
@@ -513,7 +504,7 @@ fn a_review_names_the_last_problem_with_the_ai() {
         BTreeSet::from([ReviewCause::AiNeeded])
     );
 
-    process(&mut store, &ai.rules(), &[group()]);
+    process(&mut store, &ai.rules(), &[pdf()]);
 
     assert_eq!(
         shown(&store, &ai.rules()),
@@ -523,7 +514,7 @@ fn a_review_names_the_last_problem_with_the_ai() {
         shown(&store, &WITHOUT_AI),
         BTreeSet::from([ReviewCause::AiNeeded])
     );
-    let another = pdf_alone(2, &[PAGE], |_| {});
+    let another = pdf_printing(2, &[PAGE], |_| {});
     assert_eq!(
         causes_shown(&store, &ai.rules(), another),
         BTreeSet::from([ReviewCause::AiReadingUnfinished])
@@ -532,56 +523,58 @@ fn a_review_names_the_last_problem_with_the_ai() {
 
 #[test]
 fn only_a_wrong_reading_of_the_named_pdf_is_discarded() {
-    let wrong = || {
-        pdf_alone(1, &[PAGE], |evidence| {
-            evidence.closing_balance = Evidence::NotFound;
-        })
-    };
-    let right = || pdf_alone(2, &[PAGE], of_account("9876"));
+    let wrong = || pdf_printing(1, &[PAGE], without_closing_balance);
+    let right = || pdf_printing(2, &[PAGE], of_account("9876"));
+    let absent = pdf_printing(3, &[PAGE], |_| {});
     let ai = ScriptedAi::answering([right_answer(), right_answer()]);
     let mut store = InMemoryStore::default();
     process(&mut store, &ai.rules(), &[wrong(), right()]);
     let kept = |store: &InMemoryStore| {
-        [wrong(), right()].map(|group| {
-            let pdf = group.sources[0].fingerprint;
-            store.proposals(&pdf).unwrap().len()
-        })
+        [wrong(), right()].map(|pdf| store.proposals(&pdf.fingerprint).unwrap().len())
     };
     let intake = intake(vec![wrong(), right()]);
 
-    for (group, rules) in [
+    for (pdf, rules) in [
         (right(), ai.rules()),
         (wrong(), WITHOUT_AI),
-        (pair([1, 2], "CAFE", |_| {}), ai.rules()),
+        (absent, ai.rules()),
     ] {
-        let sources = group.source_set();
-        let is_discarded = discard_wrong_reading(&sources, &intake, &rules, &mut store);
+        let is_discarded = discard_wrong_reading(&pdf.fingerprint, &intake, &rules, &mut store);
         assert_eq!(is_discarded, Ok(false));
         assert_eq!(kept(&store), [1, 1]);
     }
 
-    for (is_discarded, left) in [(true, [0, 1]), (false, [0, 1])] {
-        let sources = wrong().source_set();
-        let result = discard_wrong_reading(&sources, &intake, &ai.rules(), &mut store);
+    for is_discarded in [true, false] {
+        let pdf = wrong().fingerprint;
+        let result = discard_wrong_reading(&pdf, &intake, &ai.rules(), &mut store);
         assert_eq!(result, Ok(is_discarded));
-        assert_eq!(kept(&store), left);
+        assert_eq!(kept(&store), [0, 1]);
     }
+    assert_eq!(store.decisions, []);
 }
 
 #[test]
-fn a_csv_with_its_pdf_has_no_reading_to_discard() {
-    let group = pair([1, 2], "CAFE", |evidence| {
-        evidence.closing_balance = Evidence::NotFound;
-    });
-    let pdf = group.sources[1].fingerprint;
-    let ai = ScriptedAi::answering([]);
+fn a_new_reading_needs_a_new_confirmation_of_the_direction() {
+    let pdf = pdf_printing(1, &[PAGE], without_closing_balance);
+    let ai = ScriptedAi::answering([right_answer()]);
     let mut store = InMemoryStore::default();
-    store.record_proposals(&pdf, 1, &[]).unwrap();
+    process(&mut store, &ai.rules(), std::slice::from_ref(&pdf));
+    let both = ConfirmedStatement {
+        confirmations: BTreeSet::from([Confirmation::Direction, Confirmation::NoBankIds]),
+        ..ConfirmedStatement::default()
+    };
+    store.decisions = vec![answered(&pdf, both)];
 
-    let sources = group.source_set();
-    discard_wrong_reading(&sources, &intake(vec![group]), &ai.rules(), &mut store).unwrap();
+    let fingerprint = pdf.fingerprint;
+    let is_discarded =
+        discard_wrong_reading(&fingerprint, &intake(vec![pdf]), &ai.rules(), &mut store);
 
-    assert_eq!(store.proposals(&pdf).unwrap().len(), 1);
+    assert_eq!(is_discarded, Ok(true));
+    let decisions: OwnerDecisions = store.decisions.into_iter().collect();
+    assert_eq!(
+        decisions.confirmed(&fingerprint).confirmations,
+        BTreeSet::from([Confirmation::NoBankIds])
+    );
 }
 
 #[test]

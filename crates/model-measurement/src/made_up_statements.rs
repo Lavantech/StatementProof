@@ -1,8 +1,3 @@
-use statementproof_application::StatementField::{
-    Amount, Credit, Currency, Debit, Description, PostingDate, TransactionDate,
-};
-
-use crate::made_up_statement::Contents::{Csv, Pdf};
 use crate::made_up_statement::Line::Text;
 use crate::made_up_statement::{Line, MadeUpStatement, charge, credit};
 
@@ -13,7 +8,7 @@ const TWO_DATES: Line = Text("Trans date|Post date|Description|Amount (CAD)");
 pub const MADE_UP_STATEMENTS: &[MadeUpStatement] = &[
     MadeUpStatement {
         name: "One printed date",
-        contents: Pdf(&[&[
+        pages: &[&[
             Text("Statement period: Mar 1, 2026 – Mar 31, 2026"),
             ACCOUNT,
             BALANCES,
@@ -25,11 +20,11 @@ pub const MADE_UP_STATEMENTS: &[MadeUpStatement] = &[
             charge(&["Mar 22"], "BOOKS AND TEA", "$31.50"),
             charge(&["Mar 28"], "CITY PARKING", "$5.61"),
             Text("Total of new purchases||$178.65"),
-        ]]),
+        ]],
     },
     MadeUpStatement {
         name: "Two printed dates",
-        contents: Pdf(&[&[
+        pages: &[&[
             Text("Statement period: Apr 1, 2026 – Apr 30, 2026"),
             ACCOUNT,
             BALANCES,
@@ -42,11 +37,11 @@ pub const MADE_UP_STATEMENTS: &[MadeUpStatement] = &[
             charge(&["Apr 24", "Apr 24"], "ANNUAL FEE", "$29.00"),
             charge(&["Apr 30", "Apr 30"], "INTEREST CHARGE", "$7.42"),
             Text("Total of new activity|||$226.10"),
-        ]]),
+        ]],
     },
     MadeUpStatement {
         name: "Payments with a sign",
-        contents: Pdf(&[&[
+        pages: &[&[
             Text("Statement period: May 1, 2026 – May 31, 2026"),
             ACCOUNT,
             BALANCES,
@@ -58,11 +53,11 @@ pub const MADE_UP_STATEMENTS: &[MadeUpStatement] = &[
             credit(&["May 15", "May 16"], "SHOE STORE REFUND", "-$129.95"),
             charge(&["May 19", "May 20"], "CITY TRANSIT", "$3.35"),
             credit(&["May 27", "May 28"], "GARDEN CENTRE", "$18.40 CR"),
-        ]]),
+        ]],
     },
     MadeUpStatement {
         name: "Payments without a sign",
-        contents: Pdf(&[&[
+        pages: &[&[
             Text("Statement period: Jun 1, 2026 – Jun 30, 2026"),
             ACCOUNT,
             BALANCES,
@@ -78,11 +73,11 @@ pub const MADE_UP_STATEMENTS: &[MadeUpStatement] = &[
             charge(&["Jun 9", "Jun 10"], "HARDWARE STORE", "$23.64"),
             charge(&["Jun 21", "Jun 22"], "CORNER CAFE", "$11.20"),
             Text("Total purchases|||$109.84"),
-        ]]),
+        ]],
     },
     MadeUpStatement {
         name: "Foreign amounts",
-        contents: Pdf(&[&[
+        pages: &[&[
             Text("Statement period: Jul 1, 2026 – Jul 31, 2026"),
             ACCOUNT,
             BALANCES,
@@ -95,11 +90,11 @@ pub const MADE_UP_STATEMENTS: &[MadeUpStatement] = &[
             charge(&["Jul 17", "Jul 18"], "SOFTWARE SHOP", "$27.39"),
             Text("||USD 20.00 at 1.36950"),
             charge(&["Jul 23", "Jul 24"], "CORNER CAFE", "$8.10"),
-        ]]),
+        ]],
     },
     MadeUpStatement {
         name: "Several pages",
-        contents: Pdf(&[
+        pages: &[
             &[
                 Text("Statement period: Aug 1, 2026 – Aug 31, 2026"),
                 ACCOUNT,
@@ -127,11 +122,11 @@ pub const MADE_UP_STATEMENTS: &[MadeUpStatement] = &[
                 charge(&["Aug 28", "Aug 31"], "HARBOUR HOTEL", "$49.50"),
                 Text("Page 3 of 3"),
             ],
-        ]),
+        ],
     },
     MadeUpStatement {
         name: "Page without transactions",
-        contents: Pdf(&[
+        pages: &[
             &[
                 Text("Statement period: Sep 1, 2026 – Sep 30, 2026"),
                 ACCOUNT,
@@ -149,36 +144,6 @@ pub const MADE_UP_STATEMENTS: &[MadeUpStatement] = &[
                 Text("Rewards earned this month|$4.75"),
                 Text("Paying only $10.00 each month takes 4 years"),
             ],
-        ]),
-    },
-    MadeUpStatement {
-        name: "Dutch column names",
-        contents: Csv {
-            columns: &[
-                ("Transactiedatum", Some(TransactionDate)),
-                ("Boekdatum", Some(PostingDate)),
-                ("Omschrijving", Some(Description)),
-                ("Af", Some(Debit)),
-                ("Bij", Some(Credit)),
-                ("Saldo", None),
-            ],
-            rows: "2026-10-02,2026-10-03,CORNER CAFE,11.10,,390.36\n\
-                2026-10-09,2026-10-09,PAYMENT THANK YOU,,379.26,11.10\n",
-        },
-    },
-    MadeUpStatement {
-        name: "German column names",
-        contents: Csv {
-            columns: &[
-                ("Kartennummer", None),
-                ("Belegdatum", Some(TransactionDate)),
-                ("Buchungsdatum", Some(PostingDate)),
-                ("Verwendungszweck", Some(Description)),
-                ("Betrag", Some(Amount)),
-                ("Währung", Some(Currency)),
-            ],
-            rows: "**** 4821,2026-11-04,2026-11-05,CORNER CAFE,9.80,CAD\n\
-                **** 4821,2026-11-12,2026-11-13,PAYMENT THANK YOU,-11.10,CAD\n",
-        },
+        ],
     },
 ];

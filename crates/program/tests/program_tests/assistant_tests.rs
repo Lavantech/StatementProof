@@ -5,15 +5,18 @@ use crate::bank_files::BankFiles;
 use crate::fake_ollama::{FakeOllama, Mood};
 use crate::file_names::file_names;
 use crate::program::{Configured, start_problem};
-use crate::synthetic_statement::pdf_of;
+use crate::synthetic_statement::text_of;
+use statementproof_pdf_drawing::draw_pages;
 
 #[tokio::test]
 async fn an_assistant_processes_and_exports_statements_through_the_program() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
     files.add_month("home", 1);
-    files.write("home", "alone.pdf", pdf_of(2));
-    let configured = Configured::new(files);
+    let wrong = text_of(2).replace("$4.25", "$4.26");
+    files.write("home", "wrong.pdf", draw_pages(&[wrong]));
+    let ollama = FakeOllama::start(Mood::Right);
+    let configured = Configured::with(files, &ollama.settings());
     let assistant = connect(&configured.path).await;
 
     let status = process(&assistant).await;
@@ -24,7 +27,7 @@ async fn an_assistant_processes_and_exports_statements_through_the_program() {
     assert_eq!(status["needs_review"], 1);
     assert_eq!(
         review["items"][0]["causes"],
-        serde_json::json!(["ai_needed"])
+        serde_json::json!(["balance_change_differs"])
     );
     assert_eq!(exported["exports"].as_array().unwrap().len(), 2);
     let outbox = file_names(&configured.files.folder("home", "outbox"));
@@ -36,7 +39,8 @@ async fn an_assistant_processes_and_exports_statements_through_the_program() {
 async fn a_restart_remembers_what_was_recorded_and_exported() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
-    let configured = Configured::new(files);
+    let ollama = FakeOllama::start(Mood::Right);
+    let configured = Configured::with(files, &ollama.settings());
     let first = connect(&configured.path).await;
     let before = process(&first).await;
     ask(&first, "export_statements").await;
@@ -48,12 +52,13 @@ async fn a_restart_remembers_what_was_recorded_and_exported() {
     assert_eq!(process(&second).await["unchanged"], 1);
     let exported = ask(&second, "export_statements").await;
     assert_eq!(exported["exports"], serde_json::json!([]));
+    assert_eq!(ollama.questions_asked(), 1);
 }
 
 #[tokio::test]
 async fn a_job_cut_off_by_a_lost_assistant_continues_later() {
     let files = BankFiles::new(&["home"]);
-    files.write("home", "alone.pdf", pdf_of(0));
+    files.add_month("home", 0);
     let ollama = FakeOllama::start(Mood::Right);
     let configured = Configured::with(files, &ollama.settings());
     let first = connect(&configured.path).await;

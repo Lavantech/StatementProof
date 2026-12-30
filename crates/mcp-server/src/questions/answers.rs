@@ -1,24 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
-use statementproof_application::{
-    Confirmation, ConfirmedColumns, ConfirmedFacts, ConfirmedStatement, DateOrder, MatchedColumn,
-    OwnerDecision, ReviewItem, StatementField, UnknownColumns,
-};
-use statementproof_domain::{
-    AmountOwed, Currency, Date, MaskedAccount, SourceSign, StatementPeriod,
-};
+use statementproof_application::{Confirmation, ConfirmedStatement, OwnerDecision, ReviewItem};
+use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
 use statementproof_statement_text::parse_cents;
 
 use super::question_names::{
-    ACCOUNT, ANSWER_AGAIN, BALANCE_DATE, CLOSING_BALANCE, COLUMN_NAMES, CSV_CURRENCY, CURRENCY,
-    DATE_ORDER, DAY_FIRST, FIRST_DAY, LAST_DAY, MONTH_FIRST, NOT_USED, OPENING_BALANCE,
-    PURCHASES_NEGATIVE, PURCHASES_POSITIVE, READ_AGAIN, SOURCE_SIGN, column_question,
-    confirmation_question,
+    ACCOUNT, BALANCE_DATE, CLOSING_BALANCE, CURRENCY, FIRST_DAY, LAST_DAY, OPENING_BALANCE,
+    READ_AGAIN, confirmation_question,
 };
 
 const ACCOUNT_DIGITS: usize = 4;
-const LONGEST_ANSWER: usize = 20_000;
+const LONGEST_ANSWER: usize = 100;
 const YES: &str = "true";
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -60,10 +53,6 @@ impl Answers {
         self.is_yes(READ_AGAIN)
     }
 
-    pub(crate) fn asks_to_answer_again(&self) -> bool {
-        self.is_yes(ANSWER_AGAIN)
-    }
-
     pub(crate) fn limited_to(mut self, asked: &BTreeSet<String>) -> Self {
         self.0.retain(|name, _| asked.contains(name));
         self
@@ -96,90 +85,9 @@ impl Answers {
             return Err(Unreadable("An answer is too long."));
         }
         let next = item.next_decision.clone();
-        let columns = match item.group.unknown_columns() {
-            Some(unknown) => self.read_match(unknown)?,
-            None => self.read_names()?,
-        };
         Ok(OwnerDecision {
-            csv: self.read_csv_facts(columns, next.csv)?,
             statement: self.read_statement_facts(next.statement)?,
             ..next
-        })
-    }
-
-    fn read_match(&self, unknown: &UnknownColumns) -> Result<Option<ConfirmedColumns>, Unreadable> {
-        if !self.has(&column_question(0)) {
-            return Ok(None);
-        }
-        let columns = unknown
-            .columns
-            .iter()
-            .enumerate()
-            .map(|(position, column)| {
-                let field = match self.get(&column_question(position)) {
-                    NOT_USED => None,
-                    code => Some(
-                        StatementField::from_code(code)
-                            .ok_or(Unreadable("Choose what each column holds."))?,
-                    ),
-                };
-                Ok(MatchedColumn {
-                    name: column.name.clone(),
-                    field,
-                })
-            });
-        let columns: Vec<MatchedColumn> = columns.collect::<Result<_, _>>()?;
-        let mut used = BTreeSet::new();
-        let is_used_twice =
-            |field: StatementField| field != StatementField::Amount && !used.insert(field);
-        if columns
-            .iter()
-            .filter_map(|column| column.field)
-            .any(is_used_twice)
-        {
-            return Err(Unreadable(
-                "Two columns cannot hold the same, unless both hold an amount.",
-            ));
-        }
-        Ok(Some(ConfirmedColumns::Matched(columns)))
-    }
-
-    fn read_names(&self) -> Result<Option<ConfirmedColumns>, Unreadable> {
-        self.answer(COLUMN_NAMES, "Write the names of the columns.", |text| {
-            let names = text.split(',').map(|name| name.trim().to_owned());
-            Some(ConfirmedColumns::Named(names.collect()))
-        })
-    }
-
-    fn read_csv_facts(
-        &self,
-        columns: Option<ConfirmedColumns>,
-        known: ConfirmedFacts,
-    ) -> Result<ConfirmedFacts, Unreadable> {
-        let date_order =
-            self.answer(
-                DATE_ORDER,
-                "Choose the order of day and month.",
-                |text| match text {
-                    MONTH_FIRST => Some(DateOrder::MonthFirst),
-                    DAY_FIRST => Some(DateOrder::DayFirst),
-                    _ => None,
-                },
-            )?;
-        let source_sign = self.answer(
-            SOURCE_SIGN,
-            "Choose how the file writes a purchase.",
-            |text| match text {
-                PURCHASES_POSITIVE => Some(SourceSign::PurchasesPositive),
-                PURCHASES_NEGATIVE => Some(SourceSign::PurchasesNegative),
-                _ => None,
-            },
-        )?;
-        Ok(ConfirmedFacts {
-            columns: columns.or(known.columns),
-            currency: self.read_currency(CSV_CURRENCY)?.or(known.currency),
-            date_order: date_order.or(known.date_order),
-            source_sign: source_sign.or(known.source_sign),
         })
     }
 
@@ -213,7 +121,7 @@ impl Answers {
                 .read_date(BALANCE_DATE)?
                 .or(known.balance_date)
                 .or(last_day),
-            currency: self.read_currency(CURRENCY)?.or(known.currency),
+            currency: self.read_currency()?.or(known.currency),
             confirmations: Confirmation::ALL
                 .into_iter()
                 .filter(|confirmation| self.is_yes(&confirmation_question(*confirmation)))
@@ -246,8 +154,8 @@ impl Answers {
         })
     }
 
-    fn read_currency(&self, name: &str) -> Result<Option<Currency>, Unreadable> {
-        self.answer(name, "Choose a currency from the list.", |text| {
+    fn read_currency(&self) -> Result<Option<Currency>, Unreadable> {
+        self.answer(CURRENCY, "Choose a currency from the list.", |text| {
             Currency::from_code(text).ok()
         })
     }

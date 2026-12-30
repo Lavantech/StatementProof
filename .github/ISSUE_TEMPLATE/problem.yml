@@ -16,10 +16,10 @@ body:
     id: example
     attributes:
       label: Made-up lines that show it
-      description: For a CSV, keep the column names, the separator and the way dates and amounts are written, and change everything else.
+      description: Keep the headings, the order of the columns and the way dates and amounts are printed, and change everything else.
       placeholder: |
-        Posting date;Description;Amount
-        2026-05-04;Corner bakery;12,40
+        Trans date   Post date   Description      Amount
+        May 2        May 4       CORNER BAKERY    12.40
       render: text
   - type: input
     id: codes

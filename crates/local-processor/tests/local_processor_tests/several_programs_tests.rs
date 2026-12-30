@@ -7,6 +7,7 @@ use statementproof_application::ExportScope::NewAndCorrected;
 use statementproof_local_processor::{Configuration, JobState, LocalProcessor};
 
 use crate::bank_files::BankFiles;
+use crate::fake_ollama::{FakeOllama, Mood};
 use crate::file_names::file_names;
 
 const PROGRAMS: usize = 3;
@@ -31,12 +32,14 @@ fn process_and_export(configuration: &Configuration, start: &Barrier) -> BTreeSe
 
 #[test]
 fn programs_that_share_a_workspace_name_every_file_between_them() {
+    let ollama = FakeOllama::start(Mood::Right);
     for _ in 0..ROUNDS {
         let files = BankFiles::new(&["home"]);
         for month in 0..MONTHS {
             files.add_month("home", month);
         }
-        let configuration = Configuration::parse(&files.settings("home", "")).unwrap();
+        let configuration =
+            Configuration::parse(&files.settings("home", &ollama.settings())).unwrap();
         let start = Barrier::new(PROGRAMS);
 
         let named: BTreeSet<String> = thread::scope(|scope| {

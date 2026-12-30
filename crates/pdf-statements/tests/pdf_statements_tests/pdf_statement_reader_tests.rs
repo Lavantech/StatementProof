@@ -1,10 +1,7 @@
 use statementproof_application::{
-    Candidate, Evidence, EvidenceProblem, EvidenceReader, FormatDetector, PrintedDates,
-    StatementEvidence,
+    Candidate, Evidence, EvidenceProblem, EvidenceReader, PrintedDates, StatementEvidence,
 };
-use statementproof_domain::{
-    AmountOwed, Currency, Date, MaskedAccount, SourceFormat, StatementPeriod,
-};
+use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
 use statementproof_pdf_statements::PdfStatementReader;
 
 use statementproof_pdf_drawing::draw_pages;
@@ -79,20 +76,12 @@ fn amounts(evidence: &StatementEvidence) -> Vec<i64> {
 }
 
 #[test]
-fn a_file_with_a_pdf_header_is_a_pdf() {
-    let pdf = draw_pages(&[STATEMENT]);
-    let with_leading_bytes = [b"\r\n\r\n".as_slice(), &pdf].concat();
+fn a_pdf_is_read_when_other_bytes_come_first() {
+    let pdf = [b"\r\n\r\n".as_slice(), &draw_pages(&[STATEMENT])].concat();
 
-    assert_eq!(PdfStatementReader.detect(&pdf), SourceFormat::Pdf);
-    assert_eq!(
-        PdfStatementReader.detect(&with_leading_bytes),
-        SourceFormat::Pdf
-    );
-    assert_eq!(
-        PdfStatementReader.detect(b"Date,Description,Amount\n"),
-        SourceFormat::Unknown
-    );
-    assert_eq!(PdfStatementReader.detect(b""), SourceFormat::Unknown);
+    let evidence = PdfStatementReader.read_evidence(&pdf).unwrap();
+
+    assert_eq!(evidence, read(&[STATEMENT]));
 }
 
 #[test]

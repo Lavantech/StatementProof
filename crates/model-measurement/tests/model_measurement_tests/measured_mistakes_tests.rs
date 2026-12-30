@@ -1,14 +1,12 @@
 use std::collections::BTreeSet;
 
 use statementproof_application::ReviewCause::{
-    AiAnswerUnusable, AiRowUnread, BalanceChangeDiffers, ColumnsUnknown, PdfEntryNotReadByAi,
+    AiAnswerUnusable, AiRowUnread, BalanceChangeDiffers, DirectionUnproven, PdfEntryNotReadByAi,
 };
-use statementproof_application::{
-    AiProblem, Direction, ProposedTransaction, ReviewCause, StatementField,
-};
+use statementproof_application::{AiProblem, Direction, ProposedTransaction, ReviewCause};
 use statementproof_model_measurement::{MeasuringProblem, Score, Verdict};
 
-use crate::stand_in::{Answer, measure_with, statement};
+use crate::stand_in::{measure_with, statement};
 
 fn waits<const N: usize>(causes: [ReviewCause; N]) -> Verdict {
     Verdict::Waits(BTreeSet::from(causes))
@@ -18,20 +16,8 @@ fn read_with(
     name: &str,
     mistake: impl Fn(usize, &mut Vec<ProposedTransaction>),
 ) -> (Score, Verdict) {
-    let measured = measure_with(statement(name), |answer| {
-        if let Answer::Page(page, transactions) = answer {
-            mistake(*page, transactions);
-        }
-    });
-    let measured = measured.unwrap();
-    (measured.score, measured.verdict)
-}
-
-fn match_with(mistake: impl Fn(&mut Vec<Option<StatementField>>)) -> (Score, Verdict) {
-    let measured = measure_with(statement("Dutch column names"), |answer| {
-        if let Answer::Columns(columns) = answer {
-            mistake(columns);
-        }
+    let measured = measure_with(statement(name), |page, answer| {
+        mistake(page, answer.as_mut().unwrap());
     });
     let measured = measured.unwrap();
     (measured.score, measured.verdict)
@@ -110,7 +96,7 @@ fn a_foreign_amount_is_wrong() {
 }
 
 #[test]
-fn directions_that_cancel_out_pass_every_check_and_are_reported_as_wrong() {
+fn directions_that_cancel_out_are_wrong_and_asked_about() {
     let (score, verdict) = read_with("Payments without a sign", |_, transactions| {
         transactions[1].direction = Direction::IncreasesDebt;
         transactions[2].direction = Direction::ReducesDebt;
@@ -122,7 +108,7 @@ fn directions_that_cancel_out_pass_every_check_and_are_reported_as_wrong() {
         ..Score::default()
     };
     assert_eq!(score, expected);
-    assert_eq!(verdict, Verdict::WrongButPasses);
+    assert_eq!(verdict, waits([DirectionUnproven]));
 }
 
 #[test]
@@ -173,58 +159,15 @@ fn a_page_without_a_usable_answer_is_missed_with_every_later_page() {
 }
 
 #[test]
-fn a_column_without_its_field_is_missed_and_a_needless_one_is_added() {
-    let (score, verdict) = match_with(|columns| {
-        columns[1] = None;
-        columns[5] = Some(StatementField::Amount);
-    });
-
-    let expected = Score {
-        found: 4,
-        missed: 1,
-        added: 1,
-        ..Score::default()
-    };
-    assert_eq!(score, expected);
-    assert_eq!(verdict, waits([ColumnsUnknown]));
-}
-
-#[test]
-fn a_column_with_the_wrong_field_is_missed_and_added() {
-    let (score, _) = match_with(|columns| columns.swap(0, 1));
-
-    let expected = Score {
-        found: 3,
-        missed: 2,
-        added: 2,
-        ..Score::default()
-    };
-    assert_eq!(score, expected);
-}
-
-#[test]
-fn columns_without_a_usable_answer_are_missed() {
-    let measured = measure_with(statement("German column names"), |answer| {
-        *answer = Answer::Nothing(AiProblem::AnswerUnusable);
-    });
-
-    let measured = measured.unwrap();
-    assert_eq!((measured.score.found, measured.score.missed), (0, 5));
-    assert_eq!(measured.verdict, waits([ColumnsUnknown, AiAnswerUnusable]));
-}
-
-#[test]
 fn a_model_that_cannot_answer_stops_the_measurement() {
     for (problem, stopped_by) in [
         (AiProblem::Unavailable, MeasuringProblem::ModelUnavailable),
         (AiProblem::Refused, MeasuringProblem::ModelRefused),
     ] {
-        for name in ["One printed date", "Dutch column names"] {
-            let measured = measure_with(statement(name), |answer| {
-                *answer = Answer::Nothing(problem);
-            });
+        let measured = measure_with(statement("One printed date"), |_, answer| {
+            *answer = Err(problem);
+        });
 
-            assert_eq!(measured, Err(stopped_by));
-        }
+        assert_eq!(measured, Err(stopped_by));
     }
 }

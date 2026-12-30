@@ -1,94 +1,110 @@
 use std::collections::BTreeSet;
 
-use statementproof_domain::ExtractionPlan;
-
-use crate::column_matching::suggest_match;
-use crate::csv_assessment::assess_csv;
-use crate::pdf_assessment::assess_pdf;
+use crate::ai_reading::proposals_of_every_page;
+use crate::reconciliation::{rows_of_unproven_direction, unusable_facts};
 use crate::statement_history::repeats_a_bank_id;
 use crate::{
-    ColumnMatch, ColumnMatchStore, ColumnMatcher, DecisionStore, ExportBlocker, HistoryComparison,
-    ItemResult, MissingPostingDates, OwnerDecisions, ParsedStatement, ProposalReader,
-    ProposalStore, ReviewCause, StatementGroup, StatementHistory, StoreProblem,
-    TransactionProposer, UnknownColumns, VerifiedStatement, compare_with_history,
+    Confirmation, DecisionStore, Evidence, Finding, HistoryComparison, ItemResult,
+    MissingPostingDates, OwnerDecisions, ProposalReader, ProposalStore, ProposedRow,
+    RecordedStatement, ReviewCause, StatementEvidence, StatementHistory, StatementPdf,
+    StoreProblem, TransactionProposer, VerifiedStatement, compare_with_history,
 };
 
-pub trait StatementRecords:
-    StatementHistory + DecisionStore + ProposalStore + ColumnMatchStore
-{
-}
+pub trait StatementRecords: StatementHistory + DecisionStore + ProposalStore {}
 
-impl<S: StatementHistory + DecisionStore + ProposalStore + ColumnMatchStore> StatementRecords
-    for S
-{
-}
+impl<S: StatementHistory + DecisionStore + ProposalStore> StatementRecords for S {}
 
 #[derive(Clone, Copy)]
 pub struct AssessmentRules<'a> {
     pub missing_posting_dates: MissingPostingDates,
     pub proposals: &'a dyn ProposalReader,
-    pub ai: Option<AiReaders<'a>>,
-}
-
-#[derive(Clone, Copy)]
-pub struct AiReaders<'a> {
-    pub pages: &'a dyn TransactionProposer,
-    pub columns: &'a dyn ColumnMatcher,
+    pub ai: Option<&'a dyn TransactionProposer>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assessment {
     pub result: ItemResult,
-    pub blockers: Vec<ExportBlocker>,
-    pub proposed: Option<ParsedStatement>,
-    pub suggested_columns: ColumnMatch,
+    pub findings: Vec<Finding>,
+    pub proposed: Vec<ProposedRow>,
 }
 
-pub fn assess_group(
-    group: &StatementGroup,
+pub fn assess_pdf(
+    pdf: &StatementPdf,
     decisions: &OwnerDecisions,
     rules: &AssessmentRules<'_>,
     records: &impl StatementRecords,
 ) -> Result<Assessment, StoreProblem> {
-    if let Some(columns) = group.unknown_columns() {
-        return assess_columns(columns, rules, records);
-    }
-    match group.plan {
-        ExtractionPlan::Csv { has_pdf_evidence } => {
-            assess_csv(group, has_pdf_evidence, decisions, rules, records)
+    let evidence = match &pdf.evidence {
+        Ok(evidence) => evidence,
+        Err(problem) => return Ok(blocked((*problem).into())),
+    };
+    let confirmed = decisions.confirmed(&pdf.fingerprint);
+    let evidence = &confirmed.fill_gaps(evidence);
+    if let Some(recorded) = find_recorded(evidence, records)? {
+        if recorded.details.is_none() {
+            return Ok(blocked(ReviewCause::DetailsForgotten));
         }
-        ExtractionPlan::PdfOnly => assess_pdf(group, decisions, rules, records),
-        ExtractionPlan::Review(reason) => Ok(blocked(reason.into())),
+        if has_the_same_balances(&recorded, evidence) {
+            return Ok(decided(ItemResult::Unchanged(recorded.revision.key)));
+        }
     }
-}
-
-fn assess_columns(
-    columns: &UnknownColumns,
-    rules: &AssessmentRules<'_>,
-    records: &impl StatementRecords,
-) -> Result<Assessment, StoreProblem> {
-    let suggestion = suggest_match(columns, records)?;
-    let waits_for_ai = rules.ai.is_some() && suggestion.needs_ai;
-    let unfinished = waits_for_ai.then_some(ReviewCause::AiReadingUnfinished);
+    let pages = &evidence.text.pages;
+    let Some(proposals) = proposals_of_every_page(&pdf.fingerprint, pages, records)? else {
+        return Ok(blocked(match rules.ai {
+            Some(_) => ReviewCause::AiReadingUnfinished,
+            None => ReviewCause::AiNeeded,
+        }));
+    };
+    let Some(currency) = evidence.currency.found() else {
+        return Ok(blocked_by(unusable_facts(evidence)));
+    };
+    let proposed = rules
+        .proposals
+        .read_proposals(evidence, *currency, &proposals);
+    let unproven = if confirmed.confirmations.contains(&Confirmation::Direction) {
+        Vec::new()
+    } else {
+        rows_of_unproven_direction(&proposed, &evidence.entries)
+    };
+    let assessment =
+        match VerifiedStatement::verify(&proposed, evidence, rules.missing_posting_dates) {
+            Err(findings) => blocked_by(findings),
+            Ok(_) if !unproven.is_empty() => blocked_by(unproven),
+            Ok(statement) if confirmed.confirmations.contains(&Confirmation::NoBankIds) => {
+                record(statement.without_bank_ids(), records)?
+            }
+            Ok(statement) => record(statement, records)?,
+        };
     Ok(Assessment {
-        result: needs_review([ReviewCause::ColumnsUnknown].into_iter().chain(unfinished)),
-        blockers: Vec::new(),
-        proposed: None,
-        suggested_columns: suggestion.columns,
+        proposed,
+        ..assessment
     })
 }
 
-pub(crate) fn blocked_by(
-    blockers: Vec<ExportBlocker>,
-    cause_of: fn(ExportBlocker) -> ReviewCause,
-) -> Assessment {
-    Assessment {
-        blockers: blockers.clone(),
-        ..decided(needs_review(blockers.into_iter().map(cause_of)))
-    }
+fn find_recorded(
+    evidence: &StatementEvidence,
+    history: &impl StatementHistory,
+) -> Result<Option<RecordedStatement>, StoreProblem> {
+    let (Some(account), Some(period)) = (evidence.account.found(), evidence.period.found()) else {
+        return Ok(None);
+    };
+    let recorded = history.statements_sharing_days(account, *period)?;
+    Ok(recorded.into_iter().find(|recorded| {
+        let key = &recorded.revision.key;
+        key.period == *period && does_not_differ(&evidence.currency, key.currency)
+    }))
 }
 
-pub(crate) fn record(
+fn has_the_same_balances(recorded: &RecordedStatement, evidence: &StatementEvidence) -> bool {
+    does_not_differ(&evidence.opening_balance, recorded.opening_balance)
+        && does_not_differ(&evidence.closing_balance, recorded.closing_balance)
+}
+
+fn does_not_differ<T: PartialEq>(evidence: &Evidence<T>, recorded: T) -> bool {
+    evidence.found().is_none_or(|found| *found == recorded)
+}
+
+fn record(
     statement: VerifiedStatement,
     history: &impl StatementHistory,
 ) -> Result<Assessment, StoreProblem> {
@@ -107,16 +123,23 @@ pub(crate) fn record(
     })
 }
 
-pub(crate) fn blocked(cause: ReviewCause) -> Assessment {
+fn blocked_by(findings: Vec<Finding>) -> Assessment {
+    let causes = findings.iter().copied().map(ReviewCause::from);
+    Assessment {
+        findings: findings.clone(),
+        ..decided(needs_review(causes))
+    }
+}
+
+fn blocked(cause: ReviewCause) -> Assessment {
     decided(needs_review([cause]))
 }
 
-pub(crate) fn decided(result: ItemResult) -> Assessment {
+fn decided(result: ItemResult) -> Assessment {
     Assessment {
         result,
-        blockers: Vec::new(),
-        proposed: None,
-        suggested_columns: ColumnMatch::new(),
+        findings: Vec::new(),
+        proposed: Vec::new(),
     }
 }
 

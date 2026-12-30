@@ -1,26 +1,35 @@
-use std::fmt::Write;
 use std::time::{Duration, Instant};
 
-use serde_json::json;
+use statementproof_pdf_drawing::draw_pages;
 
 use crate::home_server::HomeServer;
 
-const ROWS: usize = 100_000;
+const STATEMENTS: usize = 120;
+const PAGES: usize = 5;
+const ROWS_ON_A_PAGE: usize = 40;
 const IDLE: Duration = Duration::from_secs(10);
 const TICKS_A_SECOND: u32 = 100;
 
-fn large_csv() -> String {
-    let mut csv = "Transaction Date,Posting Date,Description,Debit (CAD),Credit (CAD)\n".to_owned();
-    for row in 0..ROWS {
-        let (month, day) = (row / 28 % 12 + 1, row % 28 + 1);
-        let (dollars, cents) = (row % 900 + 1, row % 100);
-        writeln!(
-            csv,
-            "2026-{month:02}-{day:02},2026-{month:02}-{day:02},SYNTHETIC SHOP {row},{dollars}.{cents:02},"
-        )
-        .unwrap();
-    }
-    csv
+fn large_statement(number: usize) -> Vec<u8> {
+    let (year, month) = (2016 + number / 12, number % 12 + 1);
+    let rows = PAGES * ROWS_ON_A_PAGE;
+    let facts = format!(
+        "Statement period: {year}-{month:02}-01 – {year}-{month:02}-28\n\
+        Account number: **** **** **** 1234\n\
+        Previous balance|New balance|Minimum payment\n\
+        $0.00|${rows}.00|$10.00\n"
+    );
+    let page = |page: usize| {
+        let facts = if page == 0 { facts.as_str() } else { "" };
+        let rows = (0..ROWS_ON_A_PAGE).map(|row| {
+            let day = (page * ROWS_ON_A_PAGE + row) * 28 / rows + 1;
+            let date = format!("{year}-{month:02}-{day:02}");
+            format!("{date}|{date}|SYNTHETIC SHOP {page} {row}|$1.00\n")
+        });
+        let columns = "Trans date|Post date|Description|Amount (CAD)\n";
+        format!("{facts}{columns}{}", rows.collect::<String>())
+    };
+    draw_pages(&(0..PAGES).map(page).collect::<Vec<_>>())
 }
 
 fn megabytes(server: &HomeServer, field: &str) -> u32 {
@@ -41,7 +50,9 @@ fn processor_ticks(server: &HomeServer) -> u32 {
 #[ignore = "needs Docker and the image from docker compose build"]
 fn the_server_meets_its_targets_on_two_processors_and_two_gigabytes() {
     let server = HomeServer::new();
-    server.write("large.csv", large_csv());
+    for number in 0..STATEMENTS {
+        server.write(&format!("{number}.pdf"), large_statement(number));
+    }
     let key = server.make_key();
 
     let (assistant, startup) = server.start(&key);
@@ -53,19 +64,19 @@ fn the_server_meets_its_targets_on_two_processors_and_two_gigabytes() {
     let idle_memory = megabytes(&server, "VmRSS:");
     let started = Instant::now();
     let status = assistant.process();
-    let large_csv = started.elapsed();
+    let reading = started.elapsed();
     let peak_memory = megabytes(&server, "VmHWM:");
-    let waiting = assistant.ask("list_review_items", &json!({}));
 
     println!(
         "startup {startup:.1?}, idle {idle_memory} MB and {idle_processor:.1} % of a processor, \
-        {ROWS} CSV rows in {large_csv:.1?} with a peak of {peak_memory} MB"
+        {STATEMENTS} statements with {PAGES} pages each in {reading:.1?} \
+        with a peak of {peak_memory} MB"
     );
-    assert_eq!(status["finished"], 1);
-    assert_eq!(waiting["items"][0]["causes"], json!(["pdf_missing"]));
+    assert_eq!(status["recorded"], STATEMENTS);
+    assert_eq!(server.pages_read(), STATEMENTS * PAGES);
     assert!(startup < Duration::from_secs(5));
     assert!(idle_memory < 100);
     assert!(idle_processor < 1.0);
-    assert!(large_csv < Duration::from_secs(10));
+    assert!(reading < Duration::from_secs(60));
     assert!(peak_memory < 512);
 }

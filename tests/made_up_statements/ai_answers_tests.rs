@@ -1,31 +1,21 @@
-use std::ops::ControlFlow;
-
 use proptest::prelude::{any, prop_assert, prop_assert_eq, prop_assume};
 use proptest::proptest;
 use proptest::sample::Index;
 use statementproof_application::ExportScope::Everything;
 use statementproof_application::{
-    AiProblem, AiReaders, AssessmentRules, ColumnMatch, ColumnMatcher, Direction, ItemOutcome,
-    MissingPostingDates, PrintedPage, ProposedTransaction, TransactionProposer, run_job, start_job,
+    AiProblem, Direction, ItemOutcome, PrintedPage, ProposedTransaction, TransactionProposer,
 };
-use statementproof_pdf_statements::PdfStatementReader;
 
 use crate::made_up_statement::{
     MadeUpStatement, exported_in, printed, same_statements_every_time, statement,
 };
 use crate::processor::Processor;
 
-struct Answer(Vec<ProposedTransaction>);
+pub(crate) struct Answer(pub(crate) Vec<ProposedTransaction>);
 
 impl TransactionProposer for Answer {
     fn propose(&self, _: &PrintedPage) -> Result<Vec<ProposedTransaction>, AiProblem> {
         Ok(self.0.clone())
-    }
-}
-
-impl ColumnMatcher for Answer {
-    fn match_columns(&self, _: &[String]) -> Result<ColumnMatch, AiProblem> {
-        Err(AiProblem::Unavailable)
     }
 }
 
@@ -56,7 +46,7 @@ const SLIPS: [Slip; 10] = [
     Slip::PostingDateLeftOut,
 ];
 
-fn right_answer(made_up: &MadeUpStatement) -> Vec<ProposedTransaction> {
+pub(crate) fn right_answer(made_up: &MadeUpStatement) -> Vec<ProposedTransaction> {
     let lines_above = made_up.pdf().lines().count() - made_up.rows.len();
     let rows = (lines_above + 1..).zip(&made_up.rows);
     rows.map(|(line, row)| ProposedTransaction {
@@ -73,6 +63,13 @@ fn right_answer(made_up: &MadeUpStatement) -> Vec<ProposedTransaction> {
         },
     })
     .collect()
+}
+
+pub(crate) fn turned(direction: Direction) -> Direction {
+    match direction {
+        Direction::IncreasesDebt => Direction::ReducesDebt,
+        Direction::ReducesDebt => Direction::IncreasesDebt,
+    }
 }
 
 fn slip_up(answer: &mut Vec<ProposedTransaction>, slip: Slip, first: Index, second: Index) {
@@ -110,43 +107,22 @@ fn slip_up(answer: &mut Vec<ProposedTransaction>, slip: Slip, first: Index, seco
         }
         Slip::RowTwice => answer.push(other),
         Slip::PairInvented => {
-            let turned = |direction| match direction {
-                Direction::IncreasesDebt => Direction::ReducesDebt,
-                Direction::ReducesDebt => Direction::IncreasesDebt,
-            };
             let mut back = other.clone();
             back.amount = back.amount.replace('-', "");
             back.direction = turned(back.direction);
             answer.extend([other, back]);
         }
         Slip::DirectionTurned => {
-            answer[first].direction = match answer[first].direction {
-                Direction::IncreasesDebt => Direction::ReducesDebt,
-                Direction::ReducesDebt => Direction::IncreasesDebt,
-            };
+            answer[first].direction = turned(answer[first].direction);
         }
         Slip::PostingDateLeftOut => answer[first].posting_date = None,
     }
 }
 
 fn process(processor: &Processor, answer: &Answer) -> Vec<Option<ItemOutcome>> {
-    let rules = AssessmentRules {
-        missing_posting_dates: MissingPostingDates::BlockExport,
-        proposals: &PdfStatementReader,
-        ai: Some(AiReaders {
-            pages: answer,
-            columns: answer,
-        }),
-    };
-    let intake = processor.take_in();
-    let job = start_job(&intake, &mut processor.store()).unwrap();
-    let mut go_on = |_| ControlFlow::Continue(());
-    run_job(&job, &intake, &rules, &mut processor.store(), &mut go_on)
-        .unwrap()
-        .continue_value()
-        .unwrap();
+    let outcomes = processor.process_with(answer);
     processor.export(Everything);
-    processor.outcomes()
+    outcomes
 }
 
 proptest! {
@@ -156,15 +132,12 @@ proptest! {
     fn a_right_answer_is_exported_to_the_cent(made_up in statement(4)) {
         let root = tempfile::tempdir().unwrap();
         let processor = Processor::in_folder(root.path());
-        processor.add_pdf("may", &made_up.pdf());
+        processor.add("may", &[&made_up.pdf()]);
 
         let outcomes = process(&processor, &Answer(right_answer(&made_up)));
 
         prop_assert!(matches!(outcomes[..], [Some(ItemOutcome::Recorded(_))]), "{outcomes:?}");
-        let mut expected = made_up.expected();
-        expected.iter_mut().for_each(|transaction| transaction.id.clear());
-        expected.sort();
-        prop_assert_eq!(exported_in(&processor.outbox()), expected);
+        prop_assert_eq!(exported_in(&processor.outbox()), made_up.expected());
     }
 
     #[test]
@@ -185,7 +158,7 @@ proptest! {
         prop_assume!(same_rows(&wrong) != same_rows(&right));
         let root = tempfile::tempdir().unwrap();
         let processor = Processor::in_folder(root.path());
-        processor.add_pdf("may", &made_up.pdf());
+        processor.add("may", &[&made_up.pdf()]);
 
         let outcomes = process(&processor, &Answer(wrong.clone()));
 

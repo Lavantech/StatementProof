@@ -84,31 +84,25 @@ impl Owner {
 }
 
 #[test]
-fn statement_files_are_found_in_subfolders() {
+fn pdf_files_are_found_in_subfolders() {
     let owner = Owner::new();
-    for path in ["march.csv", "2026/card/APRIL.PDF", "2026/may.xlsx"] {
+    for path in ["march.pdf", "2026/card/APRIL.PDF", "2026/may.Pdf"] {
         owner.write(path, "synthetic");
     }
 
     assert_eq!(
         owner.list().files,
-        ["2026/card/APRIL.PDF", "2026/may.xlsx", "march.csv"].map(|path| owner.file(path))
+        ["2026/card/APRIL.PDF", "2026/may.Pdf", "march.pdf"].map(|path| owner.file(path))
     );
 }
 
 #[test]
-fn other_files_are_counted_and_not_listed() {
+fn files_that_are_not_a_pdf_are_counted_and_not_listed() {
     let owner = Owner::new();
-    for path in [
-        "notes.txt",
-        "photo.jpg",
-        "csv",
-        "._march.csv",
-        ".hidden/a.csv",
-    ] {
+    for path in ["notes.txt", "photo.jpg", "march.csv", "april.xlsx", "pdf"] {
         owner.write(path, "synthetic");
     }
-    let _socket = UnixListener::bind(owner.inbox.join("s.csv")).unwrap();
+    let _socket = UnixListener::bind(owner.inbox.join("s.pdf")).unwrap();
 
     assert_eq!(
         owner.list(),
@@ -120,16 +114,26 @@ fn other_files_are_counted_and_not_listed() {
 }
 
 #[test]
+fn hidden_files_and_folders_are_ignored() {
+    let owner = Owner::new();
+    for path in [".DS_Store", "._march.pdf", ".hidden/april.pdf"] {
+        owner.write(path, "synthetic");
+    }
+
+    assert_eq!(owner.list(), FileListing::default());
+}
+
+#[test]
 fn a_path_that_leaves_the_folder_is_refused() {
     let owner = Owner::new();
-    owner.write("card/march.csv", "inside");
-    let secret = owner.root.path().join("secret.csv");
+    owner.write("card/march.pdf", "inside");
+    let secret = owner.root.path().join("secret.pdf");
     fs::write(&secret, "outside").unwrap();
 
     for escape in [
-        "../secret.csv",
-        "card/../../secret.csv",
-        "../inbox/card/march.csv",
+        "../secret.pdf",
+        "card/../../secret.pdf",
+        "../inbox/card/march.pdf",
     ] {
         assert_eq!(
             owner.read(escape),
@@ -138,7 +142,7 @@ fn a_path_that_leaves_the_folder_is_refused() {
         );
     }
     assert_eq!(owner.read(&secret), Err(FileProblem::OutsideFolder));
-    assert_eq!(owner.read("card/../card/march.csv").unwrap(), b"inside");
+    assert_eq!(owner.read("card/../card/march.pdf").unwrap(), b"inside");
 }
 
 #[test]
@@ -146,30 +150,30 @@ fn a_link_that_leaves_the_folder_is_refused() {
     let owner = Owner::new();
     let root = owner.root.path();
     fs::create_dir(root.join("private")).unwrap();
-    fs::write(root.join("private/secret.csv"), "outside").unwrap();
-    symlink("../private/secret.csv", owner.inbox.join("relative.csv")).unwrap();
+    fs::write(root.join("private/secret.pdf"), "outside").unwrap();
+    symlink("../private/secret.pdf", owner.inbox.join("relative.pdf")).unwrap();
     symlink(
-        root.join("private/secret.csv"),
-        owner.inbox.join("absolute.csv"),
+        root.join("private/secret.pdf"),
+        owner.inbox.join("absolute.pdf"),
     )
     .unwrap();
     symlink("../private", owner.inbox.join("folder")).unwrap();
-    symlink("folder/secret.csv", owner.inbox.join("twice.csv")).unwrap();
+    symlink("folder/secret.pdf", owner.inbox.join("twice.pdf")).unwrap();
 
     assert_eq!(
         owner.list(),
         FileListing {
-            refused: ["absolute.csv", "folder", "relative.csv", "twice.csv"]
+            refused: ["absolute.pdf", "folder", "relative.pdf", "twice.pdf"]
                 .map(|path| owner.refused(path, FileProblem::OutsideFolder))
                 .to_vec(),
             ..FileListing::default()
         }
     );
     for link in [
-        "relative.csv",
-        "absolute.csv",
-        "twice.csv",
-        "folder/secret.csv",
+        "relative.pdf",
+        "absolute.pdf",
+        "twice.pdf",
+        "folder/secret.pdf",
     ] {
         assert_eq!(owner.read(link), Err(FileProblem::OutsideFolder), "{link}");
     }
@@ -178,14 +182,14 @@ fn a_link_that_leaves_the_folder_is_refused() {
 #[test]
 fn a_file_swapped_for_an_outside_link_after_listing_is_refused() {
     let owner = Owner::new();
-    owner.write("march.csv", "inside");
-    fs::write(owner.root.path().join("secret.csv"), "outside").unwrap();
+    owner.write("march.pdf", "inside");
+    fs::write(owner.root.path().join("secret.pdf"), "outside").unwrap();
     let workspaces = owner.workspaces();
     let personal = statements(&workspaces);
     let listed = personal.list().unwrap().files.remove(0);
 
-    fs::remove_file(owner.inbox.join("march.csv")).unwrap();
-    symlink("../secret.csv", owner.inbox.join("march.csv")).unwrap();
+    fs::remove_file(owner.inbox.join("march.pdf")).unwrap();
+    symlink("../secret.pdf", owner.inbox.join("march.pdf")).unwrap();
 
     assert_eq!(
         personal.read(&listed).unwrap_err(),
@@ -196,14 +200,14 @@ fn a_file_swapped_for_an_outside_link_after_listing_is_refused() {
 #[test]
 fn a_file_swapped_for_an_outside_link_during_reading_never_leaks() {
     let owner = Owner::new();
-    owner.write("march.csv", "inside");
-    let march = owner.inbox.join("march.csv");
+    owner.write("march.pdf", "inside");
+    let march = owner.inbox.join("march.pdf");
     let staged = owner.root.path().join("staged");
-    let secret = owner.root.path().join("secret.csv");
+    let secret = owner.root.path().join("secret.pdf");
     fs::write(&secret, "outside").unwrap();
     let workspaces = owner.workspaces();
     let personal = statements(&workspaces);
-    let file = owner.file("march.csv");
+    let file = owner.file("march.pdf");
     let is_done = AtomicBool::new(false);
 
     let (inside, refused) = thread::scope(|scope| {
@@ -237,29 +241,29 @@ fn a_file_swapped_for_an_outside_link_during_reading_never_leaks() {
 #[test]
 fn links_that_stay_inside_the_folder_are_followed_once() {
     let owner = Owner::new();
-    owner.write("card/march.csv", "inside");
-    symlink("card/march.csv", owner.inbox.join("link.csv")).unwrap();
+    owner.write("card/march.pdf", "inside");
+    symlink("card/march.pdf", owner.inbox.join("link.pdf")).unwrap();
     symlink(".", owner.inbox.join("loop")).unwrap();
 
     let listing = owner.list();
 
     assert_eq!(
         listing.files,
-        ["card/march.csv", "link.csv"].map(|path| owner.file(path))
+        ["card/march.pdf", "link.pdf"].map(|path| owner.file(path))
     );
     assert_eq!(listing.refused, []);
-    assert_eq!(owner.read("link.csv").unwrap(), b"inside");
+    assert_eq!(owner.read("link.pdf").unwrap(), b"inside");
 }
 
 #[test]
 fn a_folder_that_was_not_declared_is_refused() {
     let owner = Owner::new();
-    owner.write("card/march.csv", "inside");
+    owner.write("card/march.pdf", "inside");
     let workspaces = owner.workspaces();
     let personal = statements(&workspaces);
 
     for folder in [owner.root.path().to_path_buf(), owner.inbox.join("card")] {
-        let file = StatementFile::new(folder, PathBuf::from("march.csv"));
+        let file = StatementFile::new(folder, PathBuf::from("march.pdf"));
         assert_eq!(
             personal.read(&file).unwrap_err(),
             FileProblem::UndeclaredFolder
@@ -270,51 +274,51 @@ fn a_folder_that_was_not_declared_is_refused() {
 #[test]
 fn only_regular_files_are_read() {
     let owner = Owner::new();
-    owner.write("card/march.csv", "inside");
-    let _socket = UnixListener::bind(owner.inbox.join("s.csv")).unwrap();
+    owner.write("card/march.pdf", "inside");
+    let _socket = UnixListener::bind(owner.inbox.join("s.pdf")).unwrap();
 
     assert_eq!(owner.read("card"), Err(FileProblem::NotAFile));
-    assert_eq!(owner.read("s.csv"), Err(FileProblem::NotAFile));
-    assert_eq!(owner.read("missing.csv"), Err(FileProblem::Unreadable));
+    assert_eq!(owner.read("s.pdf"), Err(FileProblem::NotAFile));
+    assert_eq!(owner.read("missing.pdf"), Err(FileProblem::Unreadable));
 }
 
 #[test]
 fn a_broken_link_is_reported() {
     let owner = Owner::new();
-    symlink("gone.csv", owner.inbox.join("march.csv")).unwrap();
+    symlink("gone.pdf", owner.inbox.join("march.pdf")).unwrap();
 
     assert_eq!(
         owner.list().refused,
-        [owner.refused("march.csv", FileProblem::Unreadable)]
+        [owner.refused("march.pdf", FileProblem::Unreadable)]
     );
 }
 
 #[test]
 fn a_file_without_read_permission_is_not_mistaken_for_one_outside() {
     let owner = Owner::new();
-    owner.write("private.csv", "synthetic");
-    let private = owner.inbox.join("private.csv");
+    owner.write("private.pdf", "synthetic");
+    let private = owner.inbox.join("private.pdf");
     fs::set_permissions(private, Permissions::from_mode(0o000)).unwrap();
 
-    assert_eq!(owner.read("private.csv"), Err(FileProblem::Unreadable));
+    assert_eq!(owner.read("private.pdf"), Err(FileProblem::Unreadable));
 }
 
 #[test]
 fn a_file_over_the_size_limit_is_refused() {
     let owner = Owner::new();
     for (name, size) in [
-        ("largest.csv", LARGEST_FILE),
-        ("larger.csv", LARGEST_FILE + 1),
+        ("largest.pdf", LARGEST_FILE),
+        ("larger.pdf", LARGEST_FILE + 1),
     ] {
         let file = File::create(owner.inbox.join(name)).unwrap();
         file.set_len(size).unwrap();
     }
 
     assert_eq!(
-        owner.read("largest.csv").unwrap().len(),
+        owner.read("largest.pdf").unwrap().len(),
         usize::try_from(LARGEST_FILE).unwrap()
     );
-    assert_eq!(owner.read("larger.csv"), Err(FileProblem::TooLarge));
+    assert_eq!(owner.read("larger.pdf"), Err(FileProblem::TooLarge));
 }
 
 #[test]
@@ -325,7 +329,7 @@ fn a_folder_with_too_many_files_is_refused_as_a_whole() {
     }
     assert_eq!(owner.list().other_files, 10_000);
 
-    owner.write("march.csv", "synthetic");
+    owner.write("march.pdf", "synthetic");
     let workspaces = owner.workspaces();
     assert_eq!(statements(&workspaces).list(), Err(TooManyFiles));
 }
@@ -333,9 +337,9 @@ fn a_folder_with_too_many_files_is_refused_as_a_whole() {
 #[test]
 fn the_fingerprint_is_the_sha_256_of_the_content() {
     let owner = Owner::new();
-    owner.write("a.csv", "abc");
-    owner.write("b.csv", "abc");
-    owner.write("c.csv", "abd");
+    owner.write("a.pdf", "abc");
+    owner.write("b.pdf", "abc");
+    owner.write("c.pdf", "abd");
     let workspaces = owner.workspaces();
     let fingerprint = |path| {
         let personal = statements(&workspaces);
@@ -343,18 +347,18 @@ fn the_fingerprint_is_the_sha_256_of_the_content() {
     };
 
     assert_eq!(
-        fingerprint("a.csv"),
+        fingerprint("a.pdf"),
         Fingerprint::from_sha256(SHA256_OF_ABC)
     );
-    assert_eq!(fingerprint("a.csv"), fingerprint("b.csv"));
-    assert_ne!(fingerprint("a.csv"), fingerprint("c.csv"));
+    assert_eq!(fingerprint("a.pdf"), fingerprint("b.pdf"));
+    assert_ne!(fingerprint("a.pdf"), fingerprint("c.pdf"));
 }
 
 #[test]
 fn reading_needs_no_write_access_and_changes_nothing() {
     let owner = Owner::new();
-    owner.write("march.csv", "synthetic");
-    let file = owner.inbox.join("march.csv");
+    owner.write("march.pdf", "synthetic");
+    let file = owner.inbox.join("march.pdf");
     fs::set_permissions(&file, Permissions::from_mode(0o400)).unwrap();
     fs::set_permissions(&owner.inbox, Permissions::from_mode(0o500)).unwrap();
     let state = || -> (Vec<u8>, SystemTime, SystemTime, usize) {
@@ -367,8 +371,8 @@ fn reading_needs_no_write_access_and_changes_nothing() {
     };
     let before = state();
 
-    assert_eq!(owner.list().files, [owner.file("march.csv")]);
-    assert_eq!(owner.read("march.csv").unwrap(), b"synthetic");
+    assert_eq!(owner.list().files, [owner.file("march.pdf")]);
+    assert_eq!(owner.read("march.pdf").unwrap(), b"synthetic");
 
     let after = state();
     fs::set_permissions(&owner.inbox, Permissions::from_mode(0o700)).unwrap();

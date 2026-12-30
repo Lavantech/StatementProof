@@ -1,4 +1,4 @@
 mod ai_answers_tests;
-mod csv_direction_tests;
+mod direction_tests;
 mod export_formats_tests;
-mod statement_pairs_tests;
+mod right_and_wrong_pdf_tests;

@@ -19,7 +19,7 @@ const MOST_JOBS: usize = 3;
 const STILL_BUSY: &str = "StatementProof is still working on your statements. \
     Try again when that is done.";
 const READ_OFTEN_ENOUGH: &str = "The PDF was already read again several times. Choose another model \
-    in the configuration and restart, or add the CSV.";
+    in the configuration and restart.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Asking {
@@ -116,12 +116,9 @@ impl ExportRun {
         item: &ReviewItem,
     ) -> Result<(), ToolProblem> {
         let workspace = export.workspace;
-        let sources = &item.next_decision.sources;
-        if answers.asks_to_answer_again() {
-            return Ok(workspace.take_back_csv_answers(sources)?);
-        }
         if answers.asks_to_read_again() {
-            let problem = match workspace.read_again(sources, export.time_left())? {
+            let pdf = &item.pdf.fingerprint;
+            let problem = match workspace.read_again(pdf, export.time_left())? {
                 AnotherReading::Started(_) => None,
                 AnotherReading::StillBusy => Some(Problem::Unreadable(STILL_BUSY)),
                 AnotherReading::TooMany => Some(Problem::Unreadable(READ_OFTEN_ENOUGH)),
@@ -195,7 +192,7 @@ impl ExportRun {
             .items
             .iter()
             .filter(|item| !is_skipped(item))
-            .filter_map(|item| self.form(export, review, item))
+            .filter_map(|item| self.form(export, item))
             .collect()
     }
 
@@ -210,21 +207,13 @@ impl ExportRun {
         }
         self.progress.is_notice_shown = true;
         let recorded = export.workspace.statements()?;
-        let has_a_form = |item: &ReviewItem| self.form(export, review, item).is_some();
+        let has_a_form = |item: &ReviewItem| self.form(export, item).is_some();
         Ok(notice(review, &recorded, has_a_form))
     }
 
-    fn form(
-        &self,
-        export: &Export<'_>,
-        review: &StatementReview,
-        item: &ReviewItem,
-    ) -> Option<Form> {
-        let may_belong_to_a_pdf =
-            |item: &ReviewItem| open_causes(item).contains(&ReviewCause::CsvPossiblyNotRead);
+    fn form(&self, export: &Export<'_>, item: &ReviewItem) -> Option<Form> {
         let showing = Showing {
             uses_ai: export.workspace.uses_ai(),
-            asks_about_the_csv_first: review.items.iter().any(may_belong_to_a_pdf),
             shows_transactions: export.asking == Asking::InForms,
         };
         item_form(item, self.refusals.get(&form_id(item)), showing)
@@ -247,12 +236,12 @@ impl ExportRun {
         for item in &review.items {
             let mut causes = open_causes(item);
             if !is_running && is_not_recorded(item) {
-                causes.insert(ReviewCause::SourcesChanged);
+                causes.insert(ReviewCause::PdfChanged);
             }
             if causes.is_empty() {
                 continue;
             }
-            let form = self.form(&export, review, item);
+            let form = self.form(&export, item);
             let asked = match (&form, export.asking) {
                 (None, _) => Asked::None,
                 (Some(_), Asking::InForms) => Asked::NotAnswered,
@@ -268,7 +257,7 @@ impl ExportRun {
             unfinished,
             &exports,
             waiting,
-            &review.left_out,
+            review,
             &export.workspace.statements()?,
             questions,
         )))

@@ -42,12 +42,10 @@ fn posted_on(date: &str) -> ProposedTransaction {
 }
 
 fn read(evidence: &StatementEvidence, proposals: &[ProposedTransaction]) -> Vec<Row> {
-    let statement = PdfStatementReader.read_proposals(evidence, Currency::Cad, proposals);
-    let lines: Vec<u64> = statement.rows.iter().map(|row| row.line).collect();
-    assert_eq!(lines, (1..).take(proposals.len()).collect::<Vec<u64>>());
-    assert_eq!(statement.header_line, None);
-    assert_eq!(statement.unused_columns, Vec::<String>::new());
-    statement.rows.into_iter().map(|row| row.outcome).collect()
+    let rows = PdfStatementReader.read_proposals(evidence, Currency::Cad, proposals);
+    let numbers: Vec<usize> = rows.iter().map(|row| row.number).collect();
+    assert_eq!(numbers, (1..=proposals.len()).collect::<Vec<usize>>());
+    rows.into_iter().map(|row| row.outcome).collect()
 }
 
 fn read_one(proposal: ProposedTransaction) -> Row {
@@ -127,8 +125,8 @@ fn printed_dates_are_completed_from_the_statement_period() {
         ]
     );
     let transaction = rows[0].as_ref().unwrap();
-    assert_eq!(transaction.description(), "SYNTHETIC GROCER");
-    assert_eq!(transaction.source_id(), None);
+    assert_eq!(transaction.description, "SYNTHETIC GROCER");
+    assert_eq!(transaction.bank_id, None);
 }
 
 #[test]
@@ -173,14 +171,14 @@ fn a_posting_date_cannot_be_before_the_transaction_date() {
 fn the_direction_decides_what_an_amount_means() {
     use Direction::{IncreasesDebt, ReducesDebt};
     let read = |amount, direction| {
-        read_one(proposed([None, Some("Nov 16")], amount, direction))
-            .map(|row| [row.source_amount().cents(), row.customer_amount().cents()])
+        read_one(proposed([None, Some("Nov 16")], amount, direction)).map(|row| row.amount.cents())
     };
 
-    assert_eq!(read("$84.75", IncreasesDebt), Ok([84_75, -84_75]));
-    assert_eq!(read("$84.75", ReducesDebt), Ok([84_75, 84_75]));
+    assert_eq!(read("$84.75", IncreasesDebt), Ok(-84_75));
+    assert_eq!(read("$84.75", ReducesDebt), Ok(84_75));
+    assert_eq!(read("$0.00", IncreasesDebt), Ok(0));
     for amount in ["–$84.75", "$84.75 CR"] {
-        assert_eq!(read(amount, ReducesDebt), Ok([-84_75, 84_75]));
+        assert_eq!(read(amount, ReducesDebt), Ok(84_75));
         assert_eq!(
             read(amount, IncreasesDebt),
             Err(RowProblem::SignContradictsDirection)

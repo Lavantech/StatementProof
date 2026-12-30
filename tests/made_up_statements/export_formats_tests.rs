@@ -55,11 +55,11 @@ proptest! {
     #![proptest_config(same_statements_every_time())]
 
     #[test]
-    fn a_right_pair_is_exported_to_the_cent_in_every_format(made_up in statement(4)) {
+    fn a_right_pdf_is_exported_to_the_cent_in_every_format(made_up in statement(4)) {
         let exported_as = |format| {
             let root = tempfile::tempdir().unwrap();
             let processor = Processor::in_folder(root.path());
-            processor.add("may", &made_up.csv(), &made_up.pdf());
+            processor.add("may", &[&made_up.pdf()]);
             processor.process();
             let first = processor.export_as(format, NewAndCorrected);
             assert_eq!(processor.export_as(format, NewAndCorrected), []);

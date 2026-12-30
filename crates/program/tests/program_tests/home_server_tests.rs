@@ -6,14 +6,15 @@ use serde_json::json;
 use statementproof_mcp_server::make_assistant_key;
 
 use crate::bank_files::BankFiles;
+use crate::fake_ollama::{FakeOllama, Mood};
 use crate::file_names::file_names;
 use crate::http_assistant::HttpAssistant;
 use crate::program::{Configured, PROGRAM, run, start_problem};
 
-fn home_server(more: &str) -> Configured {
+fn home_server(model: &str, more: &str) -> Configured {
     let files = BankFiles::new(&["home"]);
     let settings = format!(
-        "[server]\nassistant_key_file = {:?}\n{more}",
+        "{model}\n[server]\nassistant_key_file = {:?}\n{more}",
         files.folder("home", "assistant-key"),
     );
     Configured::with(files, &settings)
@@ -42,7 +43,8 @@ fn stop(mut program: Child) {
 
 #[test]
 fn an_assistant_on_another_device_uses_the_server() {
-    let configured = home_server("listen = \"127.0.0.1:0\"");
+    let ollama = FakeOllama::start(Mood::Right);
+    let configured = home_server(&ollama.settings(), "listen = \"127.0.0.1:0\"");
     configured.files.add_month("home", 0);
     let made = run(&[
         "assistant-key",
@@ -92,9 +94,10 @@ fn first_line(port: u16, request: &str, host: &str, key: &str) -> String {
 #[test]
 fn the_server_answers_to_its_encrypted_address() {
     let port = free_port();
-    let configured = home_server(&format!(
-        "listen = \"127.0.0.1:{port}\"\naddress = \"https://nas.example.com\""
-    ));
+    let configured = home_server(
+        "",
+        &format!("listen = \"127.0.0.1:{port}\"\naddress = \"https://nas.example.com\""),
+    );
     let key = make_assistant_key(&configured.files.folder("home", "assistant-key")).unwrap();
 
     let (program, announced) = start(&configured);
@@ -123,7 +126,7 @@ fn the_server_needs_its_settings_and_a_key() {
         );
     }
 
-    let configured = home_server("");
+    let configured = home_server("", "");
     assert_eq!(
         start_problem("serve", &configured.path),
         "statementproof: make a key first with: statementproof assistant-key\n"
@@ -134,7 +137,7 @@ fn the_server_needs_its_settings_and_a_key() {
 fn a_port_that_is_in_use_is_named() {
     let other = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = other.local_addr().unwrap().port();
-    let configured = home_server(&format!("listen = \"127.0.0.1:{port}\""));
+    let configured = home_server("", &format!("listen = \"127.0.0.1:{port}\""));
     make_assistant_key(&configured.files.folder("home", "assistant-key")).unwrap();
 
     assert_eq!(

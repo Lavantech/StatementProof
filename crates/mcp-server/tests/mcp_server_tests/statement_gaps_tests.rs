@@ -2,8 +2,9 @@ use serde_json::json;
 
 use crate::assistant::{Assistant, Owner, accept, ways_to_ask};
 use crate::bank_files::BankFiles;
-use crate::shown_forms::{STATEMENT, export_with, message, names};
-use crate::synthetic_statement::csv_of;
+use crate::fake_ollama::{FakeOllama, Mood};
+use crate::shown_forms::{message, names, read_and_export};
+use crate::synthetic_statement::text_of;
 use statementproof_pdf_drawing::draw_pages;
 
 fn january_and_march() -> BankFiles {
@@ -20,10 +21,12 @@ async fn a_missing_month_is_shown_with_balances_once_and_reported_until_it_is_ad
         "first_day": "2020-01-29",
         "last_day": "2020-02-29"
     }]);
+    let ollama = FakeOllama::start(Mood::Right);
     for way in ways_to_ask() {
         let files = january_and_march();
+        let configuration = files.settings("home", &ollama.settings());
         let owner = Owner::answering(|_, _| accept(json!({})));
-        let assistant = Assistant::connect_for(owner, &files.settings("home", ""), way).await;
+        let assistant = Assistant::connect_for(owner, &configuration, way).await;
 
         let first = assistant.ask("export_statements", json!({})).await;
         let second = assistant.ask("export_statements", json!({})).await;
@@ -56,14 +59,13 @@ async fn a_missing_month_is_shown_with_balances_once_and_reported_until_it_is_ad
 async fn statements_that_contradict_each_other_are_reported_with_the_days_they_meet() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
-    let february = STATEMENT
+    let february = text_of(0)
         .replace("Jan 1, 2020 – Jan 28, 2020", "Jan 29, 2020 – Feb 28, 2020")
         .replace("\nJan ", "\nFeb ")
         .replace("|Jan ", "|Feb ");
-    files.write("home", "february.csv", csv_of(1));
     files.write("home", "february.pdf", draw_pages(&[&february]));
 
-    let (result, forms) = export_with(&files, "", |_, _| accept(json!({}))).await;
+    let (result, forms) = read_and_export(&files, |_, _| accept(json!({}))).await;
 
     assert_eq!(
         result["statement_gaps"],
@@ -84,7 +86,7 @@ async fn files_that_no_answer_can_fix_and_gaps_are_named_together() {
     let files = january_and_march();
     files.write("home", "damaged.pdf", "%PDF-1.7 damaged");
 
-    let (_, forms) = export_with(&files, "", |_, _| accept(json!({}))).await;
+    let (_, forms) = read_and_export(&files, |_, _| accept(json!({}))).await;
 
     let sections: Vec<&str> = message(&forms[0]).split("\n\n").collect();
     assert_eq!(forms.len(), 1);

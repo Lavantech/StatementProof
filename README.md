@@ -5,7 +5,7 @@
 
 Turn credit card statements from any bank into files that your budget program can import, checked to the cent.
 
-StatementProof runs on your own computer, and you use it through your AI assistant. It reads the CSV and PDF files you downloaded, checks that the transactions add up from the opening to the closing balance, and writes an OFX, CSV or XLSX file. The assistant's model never sees a transaction.
+StatementProof runs on your own computer, and you use it through your AI assistant. It reads the PDF statements you downloaded with an AI model of your choice, checks that the transactions add up from the opening to the closing balance, and writes an OFX, CSV or XLSX file. A cloud model gets the pages with names, merchants and amounts hidden, and a local model sends nothing out.
 
 > [!IMPORTANT]
 > There is no release yet, and [the release guide](docs/release/README.md) lists what is missing. Do not rely on StatementProof for your real finances until then.
@@ -14,18 +14,18 @@ StatementProof runs on your own computer, and you use it through your AI assista
 
 > **You:** Export my new statements.
 >
-> *The assistant calls StatementProof. For one CSV without a PDF, a form opens and asks for the balances on your statement. You fill it in.*
+> *The assistant calls StatementProof. One PDF does not say its currency, so a form opens and asks for it. You fill it in.*
 >
 > **Assistant:** Two statements are in your export folder: 5 August to 4 September with 42 transactions, and 5 October to 4 November with 38. The statement between them seems to be missing. Download it from your bank and I can export it too.
 
 ## Features
 
-- **Works with any bank.** When StatementProof does not know the column names of a CSV, you match them once.
-- **Never guesses.** A CSV and its PDF have to agree, and every statement has to add up. If something is missing, it [asks you](docs/questions/README.md). If something contradicts, it does not export the statement.
-- **Leaves nothing out in silence.** It tells you about rows it could not use, files it could not open and months that seem to be missing.
+- **Works with any bank.** Almost every bank lets you download statements as PDF, and nothing here depends on the layout of one of them.
+- **Never guesses.** Every transaction has to be printed on the page, and every statement has to add up. If something is missing, it [asks you](docs/questions/README.md). If something contradicts, it does not export the statement.
+- **Leaves nothing out in silence.** It tells you about statements that wait, files it could not open and months that seem to be missing.
 - **Exports nothing twice.** Each export holds only what is new or corrected since the last one.
-- **Keeps your data at home.** It reads only the folders you name, and calls no other service unless you turn that on.
-- **Uses AI only where you allow it.** A [local or cloud model](docs/ai/README.md) can read a PDF that has no CSV. It proposes, and StatementProof checks.
+- **Hides your data from the cloud.** It replaces names, merchants, account numbers and amounts with codes before a page leaves your computer. [This list](docs/ai/README.md#what-a-cloud-model-sees) says what stays readable.
+- **Does not trust the AI.** The model only points to text on the page. StatementProof reads the amounts and dates itself and checks them.
 
 ## Install
 
@@ -34,14 +34,14 @@ You need macOS or Linux and [Homebrew](https://brew.sh/).
 ```sh
 brew tap lavantech/statementproof https://github.com/Lavantech/StatementProof
 brew install --HEAD lavantech/statementproof/statementproof
-statementproof setup
+statementproof setup --cloud-model claude-opus-5-6 --provider anthropic --key-file ~/Private/ai-key
 ```
 
-`setup` creates your folders and the configuration file. It connects Claude Code if that is installed, and prints the settings for other assistants. You can also [install it with Cargo](docs/setup/README.md#install-without-homebrew) or run it on a [home server](docs/homelab/README.md) with Docker.
+`setup` creates your folders and the configuration file. The options choose the AI model that reads your statements, and you can [use another one](docs/setup/README.md#choose-a-model), also on your own computer. It connects Claude Code if that is installed, and prints the settings for other assistants. You can also [install it with Cargo](docs/setup/README.md#install-without-homebrew) or run it on a [home server](docs/homelab/README.md) with Docker.
 
 ## Use it
 
-1. Download your statements from your bank as CSV, as PDF, or best as both. Put them into `~/StatementProof/statements`.
+1. Download your statements from your bank as PDF. Put them into `~/StatementProof/statements`.
 2. Ask your assistant to export your statements.
 3. Answer the form if one opens.
 4. Import the file from `~/StatementProof/exports` into your budget program.
@@ -50,15 +50,15 @@ statementproof setup
 
 | | |
 | --- | --- |
-| Statements | Credit card statements as CSV with PDF, CSV alone, or PDF alone with an AI model. No scanned PDFs. |
-| Column names in a CSV | English and French. You match any other language once. |
+| Statements | Credit card statements as PDF, in English and in CAD, USD or AUD. No scanned PDFs. |
+| AI models | Claude, OpenAI, or a local model in Ollama |
 | Exports | [OFX, CSV and XLSX](docs/exports/README.md) |
 | Assistants | Claude Code and any other that supports the [Model Context Protocol](https://modelcontextprotocol.io/). It should be able to show [forms](docs/questions/README.md#an-assistant-without-forms). |
 | Systems | macOS and Linux, and Docker for a home server |
 
 ## Privacy
 
-Your statements, the database and the exports stay on your computer. The assistant gets counts, dates, states and reason codes, and [every field](docs/mcp/README.md) is listed. Your answers go from the form to StatementProof and not to the model. [Security and privacy](SECURITY.md) explains the limits, and how to report a flaw.
+Your statements, the database and the exports stay on your computer. Only the AI model you chose gets the text of the pages, and a cloud model gets it with [names and amounts hidden](docs/ai/README.md#what-a-cloud-model-sees). The assistant gets counts, dates, states and reason codes, and [every field](docs/mcp/README.md) is listed. Your answers go from the form to StatementProof and not to the model. [Security and privacy](SECURITY.md) explains the limits, and how to report a flaw.
 
 ## Documentation
 

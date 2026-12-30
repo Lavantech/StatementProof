@@ -26,9 +26,8 @@ const DELETE_FORGOTTEN: &str = "
 const DELETE_FORGOTTEN_READINGS: &str = "
     DELETE FROM ai_page_readings
     WHERE pdf_sha256 IN (
-        SELECT sha256
-        FROM job_item_sources
-        JOIN job_items USING (job, position)
+        SELECT job_items.pdf_sha256
+        FROM job_items
         JOIN statements ON statements.id = job_items.statement
         WHERE details_forgotten
     )";

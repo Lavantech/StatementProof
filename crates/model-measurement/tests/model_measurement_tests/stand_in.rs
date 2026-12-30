@@ -1,20 +1,15 @@
 use statementproof_application::{
-    AiProblem, AiReaders, ColumnMatch, ColumnMatcher, PrintedPage, ProposedTransaction,
-    TransactionProposer,
+    AiProblem, PrintedPage, ProposedTransaction, TransactionProposer,
 };
 use statementproof_model_measurement::{
-    Contents, Line, MADE_UP_STATEMENTS, MadeUpStatement, Measurement, MeasuringProblem, measure,
+    Line, MADE_UP_STATEMENTS, MadeUpStatement, Measurement, MeasuringProblem, measure,
 };
 
-pub(crate) struct StandIn<'a> {
-    pub(crate) statement: &'a MadeUpStatement,
-    pub(crate) mistake: &'a (dyn Fn(&mut Answer) + 'a),
-}
+pub(crate) type Answer = Result<Vec<ProposedTransaction>, AiProblem>;
 
-pub(crate) enum Answer {
-    Page(usize, Vec<ProposedTransaction>),
-    Columns(ColumnMatch),
-    Nothing(AiProblem),
+struct StandIn<'a> {
+    statement: &'a MadeUpStatement,
+    mistake: &'a dyn Fn(usize, &mut Answer),
 }
 
 pub(crate) fn statement(name: &str) -> &'static MadeUpStatement {
@@ -26,49 +21,23 @@ pub(crate) fn statement(name: &str) -> &'static MadeUpStatement {
 
 pub(crate) fn measure_with(
     statement: &MadeUpStatement,
-    mistake: impl Fn(&mut Answer),
+    mistake: impl Fn(usize, &mut Answer),
 ) -> Result<Measurement, MeasuringProblem> {
     let model = StandIn {
         statement,
         mistake: &mistake,
     };
-    let readers = AiReaders {
-        pages: &model,
-        columns: &model,
-    };
-    measure(statement, readers)
+    measure(statement, &model)
 }
 
 impl TransactionProposer for StandIn<'_> {
-    fn propose(&self, page: &PrintedPage) -> Result<Vec<ProposedTransaction>, AiProblem> {
-        let Contents::Pdf(pages) = self.statement.contents else {
-            panic!("a CSV is never sent to a model");
-        };
-        let known = (1..).zip(pages[page.number - 1]);
-        let answer = known.filter_map(|(number, line)| right_answer(number, line));
-        let mut answer = Answer::Page(page.number, answer.collect());
-        (self.mistake)(&mut answer);
-        match answer {
-            Answer::Page(_, transactions) => Ok(transactions),
-            Answer::Nothing(problem) => Err(problem),
-            Answer::Columns(_) => unreachable!(),
-        }
-    }
-}
-
-impl ColumnMatcher for StandIn<'_> {
-    fn match_columns(&self, names: &[String]) -> Result<ColumnMatch, AiProblem> {
-        let Contents::Csv { columns, .. } = self.statement.contents else {
-            panic!("a PDF has no column names");
-        };
-        assert!(columns.iter().map(|(name, _)| *name).eq(names));
-        let mut answer = Answer::Columns(columns.iter().map(|(_, field)| *field).collect());
-        (self.mistake)(&mut answer);
-        match answer {
-            Answer::Columns(columns) => Ok(columns),
-            Answer::Nothing(problem) => Err(problem),
-            Answer::Page(..) => unreachable!(),
-        }
+    fn propose(&self, page: &PrintedPage) -> Answer {
+        let known = (1..).zip(self.statement.pages[page.number - 1]);
+        let mut answer = Ok(known
+            .filter_map(|(number, line)| right_answer(number, line))
+            .collect());
+        (self.mistake)(page.number, &mut answer);
+        answer
     }
 }
 

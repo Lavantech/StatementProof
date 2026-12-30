@@ -11,14 +11,26 @@ StatementProof runs on your computer. Your assistant starts it and talks to it o
    brew install --HEAD lavantech/statementproof/statementproof
    ```
 
-2. Create the folders and the configuration file, and connect Claude Code if it is installed.
+2. Choose the [AI model](#choose-a-model) that reads your statements. Then create the folders and the configuration file, and connect Claude Code if it is installed. This is the command for a cloud model.
 
    ```sh
-   statementproof setup
+   statementproof setup --cloud-model claude-opus-5-6 --provider anthropic --key-file ~/Private/ai-key
    ```
 
 3. For another assistant, copy the settings that `setup` prints into its MCP settings.
-4. Put your statements into the folder that `setup` names, and ask your assistant to export them.
+4. Put your PDF statements into the folder that `setup` names, and ask your assistant to export them.
+
+## Choose a model
+
+StatementProof needs a model to read the transactions from a PDF. The [AI guide](../ai/README.md) explains what each choice sends and how to test a model with made-up statements.
+
+| You want | Options for `setup` |
+| --- | --- |
+| A cloud model, with names, merchants and amounts [hidden](../ai/README.md#what-a-cloud-model-sees) | `--cloud-model NAME --provider anthropic --key-file FILE`, or `--provider openai`. Create the API key at the provider and save it alone in that file, where your assistant cannot read it. |
+| A model on your own computer, so that nothing leaves it | `--local-model NAME`, with the name of a model that you downloaded with [Ollama](https://ollama.com/) |
+| To decide later | None. `setup` creates everything else and tells you that a model is missing. |
+
+The options work only while there is no configuration file yet. Later, change the model [in that file](../ai/README.md#choose-a-model).
 
 ## Install without Homebrew
 

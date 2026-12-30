@@ -1,7 +1,6 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 use statementproof_application::{RecordedStatement, StatementIntake};
-use statementproof_domain::ExtractionPlan;
 
 use super::days::days;
 use super::statement_gaps::{Gap, gaps_in};
@@ -19,15 +18,12 @@ pub(crate) struct WorkspaceStatements {
     statement_gaps: Vec<Gap>,
 }
 
-#[derive(Debug, Default, Serialize, JsonSchema)]
+#[derive(Debug, Serialize, JsonSchema)]
 struct FileCounts {
-    csv_with_pdf: usize,
-    csv_without_pdf: usize,
-    pdf_without_csv: usize,
-    needs_review: usize,
+    pdf: usize,
     exact_copies: usize,
-    refused: usize,
-    other: usize,
+    not_opened: usize,
+    not_pdf: usize,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -50,25 +46,12 @@ impl WorkspaceStatements {
         intake: &StatementIntake,
         recorded: &[RecordedStatement],
     ) -> Self {
-        let mut files = FileCounts {
+        let files = FileCounts {
+            pdf: intake.statements.len(),
             exact_copies: intake.duplicates.len(),
-            refused: intake.refused.len(),
-            other: intake.other_files,
-            ..FileCounts::default()
+            not_opened: intake.refused.len(),
+            not_pdf: intake.other_files,
         };
-        for group in &intake.groups {
-            let count = match group.plan {
-                ExtractionPlan::Csv {
-                    has_pdf_evidence: true,
-                } => &mut files.csv_with_pdf,
-                ExtractionPlan::Csv {
-                    has_pdf_evidence: false,
-                } => &mut files.csv_without_pdf,
-                ExtractionPlan::PdfOnly => &mut files.pdf_without_csv,
-                ExtractionPlan::Review(_) => &mut files.needs_review,
-            };
-            *count = count.saturating_add(1);
-        }
         Self {
             workspace,
             files,

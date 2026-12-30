@@ -29,13 +29,19 @@ You need Docker 28 or newer with Compose on Linux or macOS, about 4 GB of free d
    echo "STATEMENTPROOF_USER=$(id -u):$(id -g)" >> .env
    ```
 
-4. Write `~/statementproof/settings/statementproof.toml`. The paths are the ones inside the container. Leave out `address` until you have [an encrypted address](#reach-it-from-other-devices).
+4. Write `~/statementproof/settings/statementproof.toml`. The paths are the ones inside the container. Leave out `address` until you have [an encrypted address](#reach-it-from-other-devices). The model under `[ai.cloud]` reads your PDFs, and you can also [use one on the server](#use-a-model-on-the-same-server). Save its API key alone in `~/statementproof/settings/ai-key`.
 
    ```toml
    [workspaces.personal]
    statements = ["/statements/personal"]
    outbox = "/exports/personal"
    state = "/state/personal"
+   ai = "cloud"
+
+   [ai.cloud]
+   provider = "anthropic"
+   model = "claude-opus-5-6"
+   key_file = "/settings/ai-key"
 
    [server]
    listen = "0.0.0.0:8420"
@@ -136,11 +142,11 @@ docker compose restart
 
 ### Use a model on the same server
 
-A container cannot reach an Ollama that listens on `127.0.0.1` of the server. Run Ollama as another container in the same Docker network, and set `address = "http://ollama:11434"` under [`[ai.local]`](../ai/README.md#on-your-computer), with the name of that container.
+Then nothing leaves your network. A container cannot reach an Ollama that listens on `127.0.0.1` of the server. Run Ollama as another container in the same Docker network, set `ai = "local"`, and set `address = "http://ollama:11434"` under [`[ai.local]`](../ai/README.md#on-your-computer), with the name of that container.
 
 ## Back up
 
-The folders `state` and `settings` hold everything StatementProof cannot create again: the history of your statements, your answers, and what was exported. Stop the program first, so that the copy is complete.
+The folders `state` and `settings` hold everything StatementProof cannot create again: the history of your statements, your answers, what was exported, and the keys. Stop the program first, so that the copy is complete.
 
 ```sh
 docker compose stop
@@ -177,12 +183,12 @@ docker compose up --detach --build
 
 ## What it needs
 
-Measured in Docker, limited to two processors and 2 GB of memory.
+Measured in Docker, limited to two processors and 2 GB of memory. A real AI model needs much longer to answer than the made-up one of this measurement, so its time comes on top.
 
 | | Target | Measured |
 | --- | --- | --- |
 | Start until the first answer | 5 s | 0.3 s |
 | Memory while idle | 100 MB | 11 MB |
 | Processor while idle | 1 % | 0.0 % |
-| 100,000 CSV rows | 10 s | 2.0 s |
-| Most memory during that | 512 MB | 59 MB |
+| 120 statements with 5 pages and 200 transactions each | 60 s | |
+| Most memory during that | 512 MB | |

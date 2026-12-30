@@ -1,22 +1,23 @@
 use crate::assistant::Assistant;
 use crate::bank_files::BankFiles;
-use crate::synthetic_statement::{csv_of, pdf_of};
+use crate::fake_ollama::{FakeOllama, Mood};
+use crate::shown_forms::without_facts;
+use crate::synthetic_statement::text_of;
 use serde_json::json;
+use statementproof_pdf_drawing::draw_pages;
 
 #[tokio::test]
 async fn no_answer_contains_statement_data_file_names_or_folders() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
     files.add_month("home", 3);
-    files.write(
-        "home",
-        "differs-1234.csv",
-        format!("{}2020-02-20,2020-02-21,SYNTHETIC EXTRA,4.26,\n", csv_of(1)),
-    );
-    files.write("home", "differs-1234.pdf", pdf_of(1));
-    let assistant = Assistant::connect(&files.settings("home", "")).await;
+    let differs = text_of(1) + "\nFeb 20|Feb 21|SYNTHETIC EXTRA|$4.26";
+    files.write("home", "differs-1234.pdf", draw_pages(&[differs]));
+    files.write("home", "alone-1234.pdf", draw_pages(&[without_facts(2)]));
+    files.write("home", "notes-1234.csv", "SYNTHETIC NOTES");
+    let ollama = FakeOllama::start(Mood::Right);
+    let assistant = Assistant::connect(&files.settings("home", &ollama.settings())).await;
 
-    files.write("home", "alone-1234.csv", csv_of(2));
     let mut answers = vec![assistant.call("process_statements", json!({})).await];
     assert_eq!(assistant.finish_job().await["needs_review"], 2);
     for (tool, arguments) in [
@@ -54,10 +55,13 @@ async fn no_answer_contains_statement_data_file_names_or_folders() {
             "CAFE",
             "SHOP",
             "EXTRA",
+            "NOTES",
+            "notes-",
             "synthetic",
             "differs-",
             "alone-",
             ".csv",
+            ".pdf",
             ".ofx",
             ".xlsx",
             "statements/",

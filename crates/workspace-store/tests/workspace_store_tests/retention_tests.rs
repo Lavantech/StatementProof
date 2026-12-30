@@ -3,7 +3,7 @@ use std::fs;
 
 use crate::correction::correction;
 use crate::exports::{export, export_as, exported, not_exported};
-use crate::state::{State, cafe, key, record, refund, sources, statement};
+use crate::state::{State, cafe, key, pdf, record, refund, statement};
 use statementproof_application::ExportFormat::{Csv, Ofx};
 use statementproof_application::{JobStore, StatementHistory};
 use statementproof_domain::AmountOwed;
@@ -94,7 +94,7 @@ fn a_new_job_forgets_without_opening_the_database_again() {
     export(&mut store, 1, &[0, 1]).unwrap();
     assert!(store.statements().unwrap()[0].details.is_some());
 
-    store.start_job(&[sources(2)]).unwrap();
+    store.start_job(&[pdf(2)]).unwrap();
 
     assert_eq!(store.statements().unwrap()[0].details, None);
 }
@@ -128,7 +128,7 @@ fn forgetting_keeps_which_format_still_misses_a_correction() {
     let mut corrected = refund();
     corrected.description = "SYNTHETIC REFUND NORTH".to_owned();
     let corrected = statement(key("1234", 3), vec![cafe(), corrected]);
-    let job = store.start_job(&[sources(1)]).unwrap();
+    let job = store.start_job(&[pdf(1)]).unwrap();
     store
         .finish_item(&job, 0, &correction(corrected, &[1]))
         .unwrap();
@@ -173,7 +173,7 @@ fn a_transaction_that_was_not_exported_is_never_forgotten() {
     let mut corrected = refund();
     corrected.description = "SYNTHETIC REFUND NORTH".to_owned();
     let corrected = statement(key("1234", 3), vec![cafe(), corrected]);
-    let job = store.start_job(&[sources(1)]).unwrap();
+    let job = store.start_job(&[pdf(1)]).unwrap();
     store
         .finish_item(&job, 0, &correction(corrected, &[1]))
         .unwrap();

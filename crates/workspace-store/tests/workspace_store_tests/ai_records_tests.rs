@@ -3,15 +3,10 @@ use std::fs;
 use statementproof_application::{
     Direction, ProposalStore, ProposedPages, ProposedTransaction, StoreProblem,
 };
-use statementproof_domain::Fingerprint;
 use statementproof_workspace_store::Retention::{Hybrid, Stateless};
 
 use crate::exports::export;
-use crate::state::{State, cafe, key, record, sources, statement};
-
-fn pdf(number: u8) -> Fingerprint {
-    Fingerprint::from_sha256([number; 32])
-}
+use crate::state::{State, cafe, key, pdf, record, statement};
 
 fn purchase() -> ProposedTransaction {
     ProposedTransaction {
@@ -114,14 +109,11 @@ fn an_unknown_direction_is_reported_as_damage() {
 fn proposals_are_forgotten_with_the_details_of_their_statement() {
     let state = State::new();
     let mut store = state.open();
-    let of_the_statement = *sources(1).first().unwrap();
-    store
-        .record_proposals(&of_the_statement, 1, &[purchase()])
-        .unwrap();
+    store.record_proposals(&pdf(1), 1, &[purchase()]).unwrap();
     store.record_proposals(&pdf(9), 1, &[payment()]).unwrap();
     record(&mut store, &statement(key("1234", 3), vec![cafe()]));
     let kept = |store: &dyn ProposalStore| {
-        [of_the_statement, pdf(9)].map(|pdf| store.proposals(&pdf).unwrap().len())
+        [pdf(1), pdf(9)].map(|pdf| store.proposals(&pdf).unwrap().len())
     };
     let right_after_export = Hybrid {
         days_after_export: 0,

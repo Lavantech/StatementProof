@@ -1,11 +1,8 @@
-use std::collections::BTreeSet;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 
-use crate::exports::exported;
 use crate::state::{State, cafe, key, record, refund, statement};
-use statementproof_application::ExportFormat::Ofx;
-use statementproof_application::{DecisionStore, OwnerDecisions, StatementHistory};
+use statementproof_application::StatementHistory;
 use statementproof_workspace_store::Retention::Persistent;
 use statementproof_workspace_store::{OpenProblem, WorkspaceStore};
 
@@ -52,68 +49,8 @@ fn opening_again_keeps_the_version_and_the_data() {
 
     assert_eq!(state.open().statements().unwrap().len(), 1);
 
-    assert_eq!(before, 6);
+    assert_eq!(before, 7);
     assert_eq!(version(), before);
-}
-
-#[test]
-fn a_database_without_the_review_tables_is_extended() {
-    let state = State::new();
-    let older = state.raw();
-    older
-        .execute_batch(include_str!("../../src/migrations/0001_initial.sql"))
-        .unwrap();
-    older.pragma_update(None, "user_version", 1).unwrap();
-    older
-        .execute_batch(
-            "INSERT INTO statements (id, account_digits, currency, first_day, last_day)
-            VALUES (1, '1234', 'CAD', '2026-03-01', '2026-03-28');
-            INSERT INTO statement_revisions
-                (statement, revision, opening_cents, closing_cents, balance_date)
-            VALUES (1, 1, 10000, 10000, '2026-03-28');",
-        )
-        .unwrap();
-    drop(older);
-
-    let store = state.open();
-
-    assert_eq!(store.statements().unwrap().len(), 1);
-    assert_eq!(store.decisions().unwrap(), OwnerDecisions::default());
-}
-
-#[test]
-fn an_export_from_before_there_were_formats_counts_as_ofx() {
-    let state = State::new();
-    let older = state.raw();
-    for migration in [
-        include_str!("../../src/migrations/0001_initial.sql"),
-        include_str!("../../src/migrations/0002_review.sql"),
-        include_str!("../../src/migrations/0003_ai_readings.sql"),
-        include_str!("../../src/migrations/0004_column_matches.sql"),
-        include_str!("../../src/migrations/0005_confirmations.sql"),
-    ] {
-        older.execute_batch(migration).unwrap();
-    }
-    older.pragma_update(None, "user_version", 5).unwrap();
-    older
-        .execute_batch(
-            "INSERT INTO statements (id, account_digits, currency, first_day, last_day)
-            VALUES (1, '1234', 'CAD', '2026-03-01', '2026-03-28');
-            INSERT INTO statement_revisions
-                (statement, revision, opening_cents, closing_cents, balance_date)
-            VALUES (1, 1, 10000, 10450, '2026-03-28');
-            INSERT INTO transaction_revisions
-                (statement, position, revision, posted, cents, description)
-            VALUES (1, 0, 1, '2026-03-05', -450, 'SYNTHETIC CAFE');
-            INSERT INTO exports (id, statement, revision, file_name, file_sha256)
-            VALUES (1, 1, 1, 'card-1234.ofx', zeroblob(32));
-            INSERT INTO exported_transactions (export, statement, position, revision)
-            VALUES (1, 1, 0, 1);",
-        )
-        .unwrap();
-    drop(older);
-
-    assert_eq!(exported(&state.open()), [(Ofx, BTreeSet::from([0]))]);
 }
 
 #[test]

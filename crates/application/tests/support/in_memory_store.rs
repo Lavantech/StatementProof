@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use statementproof_application::{
-    ColumnMatch, ColumnMatchStore, DecisionStore, ExportFormat, ItemOutcome, ItemResult, Job,
-    JobId, JobItem, JobStore, OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages,
-    ProposedTransaction, PublishedFile, RecordedStatement, SourceSet, StatementHistory,
-    StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
+    DecisionStore, ExportFormat, ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore,
+    OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction,
+    PublishedFile, RecordedStatement, StatementHistory, StatementKey, StatementRevision,
+    StoreProblem, VerifiedStatement,
 };
 use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
 
@@ -24,7 +24,7 @@ pub(crate) struct InMemoryStore {
     pub(crate) history_problem: Option<StoreProblem>,
     pub(crate) next_export_problem: Option<StoreProblem>,
     pub(crate) proposed: BTreeMap<Fingerprint, ProposedPages>,
-    pub(crate) matches: BTreeMap<Vec<String>, ColumnMatch>,
+    pub(crate) read_meanwhile: Option<Vec<ProposedTransaction>>,
 }
 
 impl InMemoryStore {
@@ -85,19 +85,6 @@ impl StatementHistory for InMemoryStore {
         Ok(ids.collect())
     }
 
-    fn recorded_from(&self, sources: &SourceSet) -> Result<Vec<StatementKey>, StoreProblem> {
-        let items = self.job.iter().flat_map(|job| &job.items);
-        let keys = items
-            .filter(|item| !item.sources.is_disjoint(sources))
-            .filter_map(|item| match item.outcome.as_ref()? {
-                ItemOutcome::Recorded(key)
-                | ItemOutcome::Unchanged(key)
-                | ItemOutcome::Corrected(key) => Some(key.clone()),
-                ItemOutcome::NeedsReview(_) => None,
-            });
-        Ok(keys.collect())
-    }
-
     fn record_export(
         &mut self,
         exported: &StatementRevision,
@@ -146,6 +133,12 @@ impl ProposalStore for InMemoryStore {
         proposals: &[ProposedTransaction],
     ) -> Result<(), StoreProblem> {
         let pages = self.proposed.entry(*pdf).or_default();
+        if let Some(proposals) = self.read_meanwhile.take() {
+            pages.insert(page, proposals);
+        }
+        if pages.contains_key(&page) {
+            return Err(StoreProblem::ChangedMeanwhile);
+        }
         pages.insert(page, proposals.to_vec());
         Ok(())
     }
@@ -156,26 +149,11 @@ impl ProposalStore for InMemoryStore {
     }
 }
 
-impl ColumnMatchStore for InMemoryStore {
-    fn proposed_match(&self, names: &[String]) -> Result<Option<ColumnMatch>, StoreProblem> {
-        Ok(self.matches.get(names).cloned())
-    }
-
-    fn record_proposed_match(
-        &mut self,
-        names: &[String],
-        proposed: &ColumnMatch,
-    ) -> Result<(), StoreProblem> {
-        self.matches.insert(names.to_vec(), proposed.clone());
-        Ok(())
-    }
-}
-
 impl JobStore for InMemoryStore {
-    fn start_job(&mut self, items: &[SourceSet]) -> Result<JobId, StoreProblem> {
+    fn start_job(&mut self, pdfs: &[Fingerprint]) -> Result<JobId, StoreProblem> {
         let id = JobId::parse(JOB).unwrap();
-        let items = items.iter().map(|sources| JobItem {
-            sources: sources.clone(),
+        let items = pdfs.iter().map(|pdf| JobItem {
+            pdf: *pdf,
             outcome: None,
         });
         self.job = Some(Job {

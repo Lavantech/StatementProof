@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use strum::{EnumString, VariantNames};
 
 const OLLAMA: &str = "http://127.0.0.1:11434";
@@ -24,8 +24,9 @@ pub enum ModelSettings {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, EnumString, VariantNames)]
 #[serde(rename_all = "lowercase")]
+#[strum(serialize_all = "lowercase")]
 pub enum CloudProvider {
     Anthropic,
     OpenAi,
@@ -54,13 +55,23 @@ struct WrittenCloudModel {
     key_file: PathBuf,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, EnumString, VariantNames)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, EnumString, VariantNames)]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum AiChoice {
     Local,
     Cloud,
     CloudWithFullText,
+}
+
+impl ModelSettings {
+    #[must_use]
+    pub fn on_this_computer(name: &str) -> Self {
+        Self::Local {
+            address: ollama(),
+            name: name.to_owned(),
+        }
+    }
 }
 
 impl AiModels {

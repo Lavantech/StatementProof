@@ -3,7 +3,7 @@ use statementproof_application::{ExportWriter, MissingPostingDates, VerifiedStat
 use statementproof_domain::EntryDates::{Both, Posted};
 use statementproof_ofx_export::OfxWriter;
 
-use crate::agreeing_pair::{Entry, agreeing_pair, march};
+use crate::agreeing_statement::{Entry, agreeing_statement, march};
 
 const EXPECTED: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <?OFX OFXHEADER="200" VERSION="211" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>
@@ -60,7 +60,7 @@ const EXPECTED: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 "#;
 
 fn write(entries: &[Entry]) -> String {
-    let (statement, evidence) = agreeing_pair(entries);
+    let (statement, evidence) = agreeing_statement(entries);
     let verified =
         VerifiedStatement::verify(&statement, &evidence, MissingPostingDates::BlockExport);
     let everything = (0..entries.len()).collect();

@@ -12,7 +12,8 @@ use statementproof_mcp_server::{
 use tower::ServiceExt;
 
 use crate::bank_files::BankFiles;
-use crate::synthetic_statement::csv_of;
+use crate::fake_ollama::{FakeOllama, Mood};
+use crate::shown_forms::{january, with_january, without_facts};
 
 const LARGEST_ANSWER: usize = 1 << 20;
 const NEWEST: &str = "2026-07-28";
@@ -21,11 +22,14 @@ const NAS: &str = "nas.example.com";
 struct Server {
     router: Router,
     key: String,
+    _ollama: FakeOllama,
 }
 
 impl Server {
     fn new(files: &BankFiles) -> Self {
-        let configuration = Configuration::parse(&files.settings("home", "")).unwrap();
+        let ollama = FakeOllama::start(Mood::Right);
+        let settings = files.settings("home", &ollama.settings());
+        let configuration = Configuration::parse(&settings).unwrap();
         let processor = Arc::new(LocalProcessor::open(&configuration).unwrap());
         let key_file = files.folder("home", "assistant-key");
         let key = make_assistant_key(&key_file).unwrap();
@@ -39,6 +43,7 @@ impl Server {
                 address.as_ref(),
             ),
             key,
+            _ollama: ollama,
         }
     }
 
@@ -164,16 +169,7 @@ fn headers_for(tool: &str) -> [(&str, &str); 3] {
 }
 
 fn answered() -> Value {
-    json!({
-        "action": "accept",
-        "content": {
-            "account": "1234",
-            "first_day": "2020-01-01",
-            "last_day": "2020-01-28",
-            "opening_balance": "80.00",
-            "closing_balance": "699.75",
-        },
-    })
+    json!({ "action": "accept", "content": january() })
 }
 
 #[tokio::test]
@@ -196,8 +192,7 @@ async fn an_assistant_with_the_key_uses_the_same_tools() {
 
 #[tokio::test]
 async fn an_answer_reaches_an_export_over_http() {
-    let files = BankFiles::new(&["home"]);
-    files.write("home", "january.csv", csv_of(0));
+    let files = with_january(&without_facts(0));
     let server = Server::new(&files);
 
     let asked = server.call("export_statements", json!({})).await;
@@ -216,8 +211,7 @@ async fn an_answer_reaches_an_export_over_http() {
 
 #[tokio::test]
 async fn an_older_assistant_shows_the_form_during_the_export() {
-    let files = BankFiles::new(&["home"]);
-    files.write("home", "january.csv", csv_of(0));
+    let files = with_january(&without_facts(0));
     let server = Server::new(&files);
     let session = Session::start(&server).await;
 

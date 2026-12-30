@@ -43,7 +43,7 @@ fn a_model_that_reads_everything_right_is_good_enough_without_any_workspace() {
         assert!(report.contains(title), "{report}");
     }
     let rows = report.lines().filter(|line| line.ends_with("  right"));
-    assert_eq!(rows.count(), 27);
+    assert_eq!(rows.count(), 21);
     assert!(report.ends_with("Good enough: the model read every statement right each time.\n"));
 }
 
@@ -69,7 +69,9 @@ fn the_report_shows_what_a_weak_model_did_with_each_statement() {
     assert_eq!(without_a_sign[8..], ["waits:", "balance_change_differs"]);
     let with_a_sign = row("Payments with a sign");
     assert_eq!(with_a_sign[..7], ["4", "2", "0", "0", "0", "1", "0"]);
-    assert!(report.ends_with("Not good enough: the model read 3 of 9 statements right.\n"));
+    let conclusion = report.lines().last();
+    let expected = "Not good enough: the model read 4 of 7 statements right.";
+    assert_eq!(conclusion, Some(expected), "{report}");
 }
 
 #[test]

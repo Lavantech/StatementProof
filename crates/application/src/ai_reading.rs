@@ -1,82 +1,43 @@
-use std::collections::BTreeSet;
-
-use statementproof_domain::{ExtractionPlan, Fingerprint};
+use statementproof_domain::Fingerprint;
 
 use crate::printed_text::Place;
 use crate::{
-    AiProblem, AiReaders, AssessmentRules, ColumnMatch, ColumnMatchStore, ColumnMatcher,
-    ItemResult, PrintedPage, ProposalStore, ProposedTransaction, SourceSet, StatementField,
-    StatementGroup, StatementIntake, StatementRecords, StoreProblem, TransactionProposer,
-    assess_group,
+    AiProblem, AssessmentRules, Confirmation, ItemResult, PrintedPage, ProposalStore,
+    ProposedTransaction, StatementIntake, StatementRecords, StoreProblem, TransactionProposer,
+    assess_pdf,
 };
 
 const TRIES_FOR_A_USABLE_ANSWER: usize = 2;
 const SEPARATE_SIGNS: [&str; 5] = ["CR", "Cr", "-", "–", "−"];
 
 pub fn discard_wrong_reading<S: StatementRecords>(
-    sources: &SourceSet,
+    pdf: &Fingerprint,
     intake: &StatementIntake,
     rules: &AssessmentRules<'_>,
     store: &mut S,
 ) -> Result<bool, StoreProblem> {
     let decisions = store.decisions()?;
-    let pdf_alone = intake
-        .groups
-        .iter()
-        .find(|group| group.plan == ExtractionPlan::PdfOnly && group.source_set() == *sources);
-    let (Some(_), Some(group)) = (rules.ai, pdf_alone) else {
+    let (Some(_), Some(statement)) = (rules.ai, intake.statement(pdf)) else {
         return Ok(false);
     };
-    let assessment = assess_group(group, &decisions, rules, store)?;
-    let (ItemResult::NeedsReview(_), Some((pdf, _))) = (assessment.result, group.pdf()) else {
+    let assessment = assess_pdf(statement, &decisions, rules, store)?;
+    let is_wrong = matches!(assessment.result, ItemResult::NeedsReview(_));
+    if !is_wrong || store.proposals(pdf)?.is_empty() {
         return Ok(false);
-    };
-    let is_read = !store.proposals(pdf)?.is_empty();
-    if is_read {
-        store.discard_proposals(pdf)?;
     }
-    Ok(is_read)
-}
-
-pub(crate) fn read_with_ai(
-    group: &StatementGroup,
-    ai: AiReaders<'_>,
-    store: &mut (impl ProposalStore + ColumnMatchStore),
-) -> Result<Result<(), AiProblem>, StoreProblem> {
-    match (group.unknown_columns(), group.pdf()) {
-        (Some(columns), _) => propose_match(&columns.names(), ai.columns, store),
-        (None, Some((pdf, evidence))) => {
-            read_missing_pages(pdf, &evidence.text.pages, ai.pages, store)
-        }
-        (None, None) => Ok(Ok(())),
+    let mut decision = decisions.next(pdf);
+    let was_about_this_reading = decision
+        .statement
+        .confirmations
+        .remove(&Confirmation::Direction);
+    if was_about_this_reading {
+        store.record_decision(&decision)?;
     }
+    store.discard_proposals(pdf)?;
+    Ok(true)
 }
 
-fn propose_match(
-    names: &[String],
-    ai: &dyn ColumnMatcher,
-    store: &mut impl ColumnMatchStore,
-) -> Result<Result<(), AiProblem>, StoreProblem> {
-    let proposed = ask_until_usable(
-        || ai.match_columns(names),
-        |proposed| is_a_match(proposed, names),
-    );
-    match proposed {
-        Ok(proposed) => store.record_proposed_match(names, &proposed).map(Ok),
-        Err(problem) => Ok(Err(problem)),
-    }
-}
-
-fn is_a_match(proposed: &ColumnMatch, names: &[String]) -> bool {
-    let mut used = BTreeSet::new();
-    proposed.len() == names.len()
-        && proposed
-            .iter()
-            .flatten()
-            .all(|field| *field != StatementField::TransactionId && used.insert(*field))
-}
-
-fn read_missing_pages(
+pub(crate) fn read_missing_pages(
     pdf: &Fingerprint,
     pages: &[PrintedPage],
     ai: &dyn TransactionProposer,
@@ -87,10 +48,13 @@ fn read_missing_pages(
         if known.contains_key(&page.number) {
             continue;
         }
-        let proposals = ask_until_usable(|| ai.propose(page), |answer| are_printed(answer, page));
-        match proposals {
-            Ok(proposals) => store.record_proposals(pdf, page.number, &proposals)?,
+        let proposals = match ask_until_usable(page, ai) {
+            Ok(proposals) => proposals,
             Err(problem) => return Ok(Err(problem)),
+        };
+        match store.record_proposals(pdf, page.number, &proposals) {
+            Ok(()) | Err(StoreProblem::ChangedMeanwhile) => {}
+            Err(problem) => return Err(problem),
         }
     }
     Ok(Ok(()))
@@ -109,13 +73,13 @@ pub(crate) fn proposals_of_every_page(
     Ok(proposals.map(|pages| pages.concat()))
 }
 
-fn ask_until_usable<T>(
-    ask: impl Fn() -> Result<T, AiProblem>,
-    is_usable: impl Fn(&T) -> bool,
-) -> Result<T, AiProblem> {
+fn ask_until_usable(
+    page: &PrintedPage,
+    ai: &dyn TransactionProposer,
+) -> Result<Vec<ProposedTransaction>, AiProblem> {
     for _ in 0..TRIES_FOR_A_USABLE_ANSWER {
-        match ask() {
-            Ok(answer) if is_usable(&answer) => return Ok(answer),
+        match ai.propose(page) {
+            Ok(proposals) if are_printed(&proposals, page) => return Ok(proposals),
             Ok(_) | Err(AiProblem::AnswerUnusable) => {}
             Err(problem) => return Err(problem),
         }

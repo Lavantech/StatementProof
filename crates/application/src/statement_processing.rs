@@ -1,12 +1,14 @@
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 
-use crate::ai_reading::read_with_ai;
+use statementproof_domain::Fingerprint;
+
+use crate::ai_reading::read_missing_pages;
 use crate::assessment::needs_review;
 use crate::statement_review::name_problem;
 use crate::{
     AiProblem, AssessmentRules, ItemResult, Job, JobId, JobStore, OwnerDecisions, ReviewCause,
-    SourceSet, StatementGroup, StatementIntake, StatementRecords, StoreProblem, assess_group,
+    StatementIntake, StatementPdf, StatementRecords, StoreProblem, assess_pdf,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,12 +27,12 @@ pub fn start_job(
     intake: &StatementIntake,
     jobs: &mut impl JobStore,
 ) -> Result<JobId, StoreProblem> {
-    let items: Vec<SourceSet> = intake
-        .groups
+    let pdfs: Vec<Fingerprint> = intake
+        .statements
         .iter()
-        .map(StatementGroup::source_set)
+        .map(|statement| statement.fingerprint)
         .collect();
-    jobs.start_job(&items)
+    jobs.start_job(&pdfs)
 }
 
 pub fn run_job<S: JobStore + StatementRecords>(
@@ -51,13 +53,9 @@ pub fn run_job<S: JobStore + StatementRecords>(
         if item.outcome.is_some() {
             continue;
         }
-        let group = intake
-            .groups
-            .iter()
-            .find(|group| group.source_set() == item.sources);
-        let mut process = |store: &mut S| match group {
-            Some(group) => process_group(group, &decisions, rules, store, &mut outage),
-            None => Ok(needs_review([ReviewCause::SourcesChanged])),
+        let mut process = |store: &mut S| match intake.statement(&item.pdf) {
+            Some(statement) => process_pdf(statement, &decisions, rules, store, &mut outage),
+            None => Ok(needs_review([ReviewCause::PdfChanged])),
         };
         finish_item(id, position, &mut process, store).map_err(JobProblem::Store)?;
         let progress = JobProgress {
@@ -74,11 +72,11 @@ pub fn run_job<S: JobStore + StatementRecords>(
 impl Job {
     #[must_use]
     pub fn covers(&self, intake: &StatementIntake) -> bool {
-        let sources: BTreeSet<&SourceSet> = self.items.iter().map(|item| &item.sources).collect();
+        let pdfs: BTreeSet<&Fingerprint> = self.items.iter().map(|item| &item.pdf).collect();
         intake
-            .groups
+            .statements
             .iter()
-            .all(|group| sources.contains(&group.source_set()))
+            .all(|statement| pdfs.contains(&statement.fingerprint))
     }
 }
 
@@ -105,15 +103,17 @@ fn is_finished(id: &JobId, position: usize, jobs: &impl JobStore) -> Result<bool
     Ok(item.is_some_and(|item| item.outcome.is_some()))
 }
 
-fn process_group(
-    group: &StatementGroup,
+fn process_pdf(
+    pdf: &StatementPdf,
     decisions: &OwnerDecisions,
     rules: &AssessmentRules<'_>,
     store: &mut impl StatementRecords,
     outage: &mut Option<AiProblem>,
 ) -> Result<ItemResult, StoreProblem> {
-    let mut result = assess_group(group, decisions, rules, store)?.result;
-    let (Some(ai), ItemResult::NeedsReview(causes)) = (rules.ai, &mut result) else {
+    let mut result = assess_pdf(pdf, decisions, rules, store)?.result;
+    let (Some(ai), Ok(evidence), ItemResult::NeedsReview(causes)) =
+        (rules.ai, &pdf.evidence, &mut result)
+    else {
         return Ok(result);
     };
     if !causes.contains(&ReviewCause::AiReadingUnfinished) {
@@ -121,8 +121,8 @@ fn process_group(
     }
     let problem = match *outage {
         Some(problem) => problem,
-        None => match read_with_ai(group, ai, store)? {
-            Ok(()) => return Ok(assess_group(group, decisions, rules, store)?.result),
+        None => match read_missing_pages(&pdf.fingerprint, &evidence.text.pages, ai, store)? {
+            Ok(()) => return Ok(assess_pdf(pdf, decisions, rules, store)?.result),
             Err(problem) => problem,
         },
     };

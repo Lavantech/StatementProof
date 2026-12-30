@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
 use proptest::collection::vec;
-use proptest::prelude::{Just, ProptestConfig, Strategy, any, prop_oneof};
+use proptest::prelude::{Just, ProptestConfig, Strategy, prop_oneof};
 use proptest::sample::select;
 use proptest::test_runner::RngSeed;
 
@@ -26,7 +26,6 @@ pub(crate) struct MadeUpStatement {
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Row {
-    pub(crate) id: String,
     pub(crate) made: u32,
     pub(crate) posted: u32,
     pub(crate) name: &'static str,
@@ -42,21 +41,14 @@ pub(crate) fn same_statements_every_time() -> ProptestConfig {
 }
 
 pub(crate) fn statement(month: usize) -> impl Strategy<Value = MadeUpStatement> {
-    (0..500_000_i64, vec(row(), 1..12), any::<bool>()).prop_map(
-        move |(opening, mut rows, has_ids)| {
-            rows.sort_by_key(|row| row.posted);
-            for (number, row) in rows.iter_mut().enumerate() {
-                if has_ids {
-                    row.id = format!("{month}-{number}");
-                }
-            }
-            MadeUpStatement {
-                month,
-                opening,
-                rows,
-            }
-        },
-    )
+    (0..500_000_i64, vec(row(), 1..12)).prop_map(move |(opening, mut rows)| {
+        rows.sort_by_key(|row| row.posted);
+        MadeUpStatement {
+            month,
+            opening,
+            rows,
+        }
+    })
 }
 
 fn row() -> impl Strategy<Value = Row> {
@@ -66,7 +58,6 @@ fn row() -> impl Strategy<Value = Row> {
         1 => -300_000..0_i64,
     ];
     (1..=LAST_DAY, 0..4_u32, select(&NAMES[..]), spent).prop_map(|(made, wait, name, spent)| Row {
-        id: String::new(),
         made,
         posted: (made + wait).min(LAST_DAY),
         name,
@@ -77,23 +68,6 @@ fn row() -> impl Strategy<Value = Row> {
 impl MadeUpStatement {
     pub(crate) fn closing(&self) -> i64 {
         self.opening + self.rows.iter().map(|row| row.spent).sum::<i64>()
-    }
-
-    pub(crate) fn csv(&self) -> String {
-        csv_of([self])
-    }
-
-    pub(crate) fn french_csv(&self, space: char) -> String {
-        let csv = self.csv();
-        let rows = csv.lines().skip(1).map(|line| {
-            let mut cells: Vec<String> = line.split(',').map(str::to_owned).collect();
-            for amount in &mut cells[4..] {
-                *amount = french(amount, space);
-            }
-            cells.join(";") + "\n"
-        });
-        let names = "Numéro de transaction;Date de la transaction;Date d'inscription;Libellé;Débit (CAD);Crédit (CAD)\n";
-        [names.to_owned()].into_iter().chain(rows).collect()
     }
 
     pub(crate) fn pdf(&self) -> String {
@@ -115,13 +89,19 @@ impl MadeUpStatement {
         pdf
     }
 
+    pub(crate) fn pdf_without_signs(&self) -> String {
+        let pdf = self.pdf();
+        let (facts, rows) = pdf.split_once("Trans date").unwrap();
+        format!("{facts}Trans date{}", rows.replace("|-$", "|$"))
+    }
+
     pub(crate) fn expected(&self) -> Vec<Exported> {
         let mut expected: Vec<Exported> = self
             .rows
             .iter()
             .map(|row| Exported {
-                id: row.id.clone(),
-                posted: self.day(row.posted, ""),
+                id: String::new(),
+                posted: format!("2026{:02}{:02}", self.month + 1, row.posted),
                 amount: units(-row.spent),
                 name: row.name.to_owned(),
             })
@@ -133,46 +113,12 @@ impl MadeUpStatement {
     pub(crate) fn printed_day(&self, day: u32) -> String {
         format!("{} {day}", MONTHS[self.month % 12])
     }
-
-    fn day(&self, day: u32, separator: &str) -> String {
-        format!("2026{separator}{:02}{separator}{day:02}", self.month + 1)
-    }
-}
-
-pub(crate) fn csv_of<'a>(statements: impl IntoIterator<Item = &'a MadeUpStatement>) -> String {
-    let mut csv =
-        "Transaction ID,Transaction Date,Posting Date,Description,Debit (CAD),Credit (CAD)\n"
-            .to_owned();
-    for statement in statements {
-        for row in &statement.rows {
-            let amount = units(row.spent.abs());
-            let (debit, credit) = if row.spent < 0 {
-                ("", amount.as_str())
-            } else {
-                (amount.as_str(), "")
-            };
-            let (made, posted) = (statement.day(row.made, "-"), statement.day(row.posted, "-"));
-            let (id, name) = (&row.id, row.name);
-            writeln!(csv, "{id},{made},{posted},{name},{debit},{credit}").unwrap();
-        }
-    }
-    csv
 }
 
 fn units(cents: i64) -> String {
     let sign = if cents < 0 { "-" } else { "" };
     let cents = cents.abs();
     format!("{sign}{}.{:02}", cents / 100, cents % 100)
-}
-
-fn french(amount: &str, space: char) -> String {
-    let amount = amount.replace('.', ",");
-    match amount.len().checked_sub("234,56".len()) {
-        Some(thousands @ 1..) => {
-            format!("{}{space}{}", &amount[..thousands], &amount[thousands..])
-        }
-        _ => amount,
-    }
 }
 
 pub(crate) fn printed(cents: i64) -> String {

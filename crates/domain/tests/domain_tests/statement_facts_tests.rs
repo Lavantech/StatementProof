@@ -41,15 +41,6 @@ fn a_period_includes_its_first_and_last_day() {
 }
 
 #[test]
-fn days_left_are_counted_up_to_the_last_day() {
-    let period = StatementPeriod::new(date(3, 2), date(4, 1)).unwrap();
-
-    for (day, expected) in [(date(3, 2), 30), (date(4, 1), 0), (date(4, 3), -2)] {
-        assert_eq!(period.days_left_after(day), expected);
-    }
-}
-
-#[test]
 fn the_days_between_two_periods_are_a_period_of_their_own() {
     let period = |first, last| StatementPeriod::new(first, last).unwrap();
     let march = period(date(3, 1), date(3, 31));

@@ -4,23 +4,22 @@ use std::time::{Duration, Instant};
 
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
 use statementproof_application::{
-    ConfirmedStatement, DecisionProblem, ExportBlocker, Finding, ItemOutcome, ItemResult, JobId,
-    ReviewCause, StoreProblem, start_job,
+    ConfirmedStatement, DecisionProblem, Finding, ItemOutcome, ItemResult, JobId, ReviewCause,
+    StoreProblem, start_job,
 };
-use statementproof_domain::{
-    AmountOwed, Currency, Date, ExtractionPlan, MaskedAccount, StatementPeriod,
-};
+use statementproof_domain::{AmountOwed, MaskedAccount};
 use statementproof_local_processor::{
     Configuration, JobFailure, JobState, JobStatus, LocalProcessor, LocalWorkspace,
     ProcessingProblem,
 };
+use statementproof_pdf_drawing::draw_pages;
 use statementproof_workspace_store::{Retention, WorkspaceStore};
 
 use crate::bank_files::BankFiles;
 use crate::fake_ollama::{FakeOllama, Mood};
 use crate::file_names::file_names;
 use crate::full_disk::{accept_results, refuse_results};
-use crate::synthetic_statement::{csv_of, pdf_of};
+use crate::synthetic_statement::text_of;
 
 const LONGEST_JOB: Duration = Duration::from_secs(20);
 const SHORT_WHILE: Duration = Duration::from_millis(100);
@@ -28,20 +27,27 @@ const MORE_FILES_THAN_ALLOWED: usize = 10_001;
 
 struct Home {
     files: BankFiles,
+    ollama: FakeOllama,
     processor: LocalProcessor,
 }
 
 impl Home {
     fn new(files: BankFiles, settings: &str) -> Self {
-        let configuration = Configuration::parse(&files.settings("home", settings)).unwrap();
+        Self::open(files, FakeOllama::start(Mood::Right), settings)
+    }
+
+    fn open(files: BankFiles, ollama: FakeOllama, settings: &str) -> Self {
+        let settings = format!("{settings}\n{}", ollama.settings());
+        let configuration = Configuration::parse(&files.settings("home", &settings)).unwrap();
         Self {
             files,
+            ollama,
             processor: LocalProcessor::open(&configuration).unwrap(),
         }
     }
 
-    fn reopened(self, settings: &str) -> Self {
-        Self::new(self.files, settings)
+    fn reopened(self) -> Self {
+        Self::open(self.files, self.ollama, "")
     }
 
     fn workspace(&self) -> &LocalWorkspace {
@@ -79,52 +85,19 @@ fn with_months(months: usize) -> BankFiles {
     files
 }
 
-fn with_a_pdf_alone() -> BankFiles {
+fn with_january(text: &str) -> BankFiles {
     let files = BankFiles::new(&["home"]);
-    files.write("home", "january.pdf", pdf_of(0));
+    files.write("home", "january.pdf", draw_pages(&[text]));
     files
-}
-
-fn january(day: i8) -> Date {
-    Date::new(2020, 1, day).unwrap()
 }
 
 fn without_posting_dates() -> BankFiles {
-    let files = BankFiles::new(&["home"]);
-    let csv: String = csv_of(0)
-        .lines()
-        .map(|line| {
-            let columns: Vec<&str> = line.split(',').collect();
-            format!("{},{}\n", columns[0], columns[2..].join(","))
-        })
-        .collect();
-    files.write("home", "undated.csv", csv);
-    files.write("home", "undated.pdf", pdf_of(0));
-    files
-}
-
-fn with_the_same_ids_in_two_months() -> BankFiles {
-    let files = BankFiles::new(&["home"]);
-    for month in 0..2 {
-        let csv: String = csv_of(month)
-            .replace("Transaction Date", "Transaction ID,Transaction Date")
-            .replace("\n2020", "\nbank-7,2020")
-            .replacen("bank-7", "", 1);
-        files.write("home", &format!("{month}.csv"), csv);
-        files.write("home", &format!("{month}.pdf"), pdf_of(month));
-    }
-    files
-}
-
-#[test]
-fn a_bank_id_of_a_recorded_statement_blocks_the_next_one() {
-    let home = Home::new(with_the_same_ids_in_two_months(), "");
-
-    let outcomes = home.outcomes();
-
-    let repeated = ItemOutcome::NeedsReview(BTreeSet::from([ReviewCause::BankIdsRepeat]));
-    assert!(matches!(outcomes[0], ItemOutcome::Recorded(_)));
-    assert_eq!(outcomes[1..], [repeated]);
+    with_january(
+        &text_of(0)
+            .replace("Post date|", "")
+            .replace("Jan 4|", "")
+            .replace("Jan 16|", ""),
+    )
 }
 
 #[test]
@@ -170,9 +143,8 @@ fn the_same_files_again_change_nothing() {
 
 #[test]
 fn a_second_call_joins_the_running_job() {
-    let ollama = FakeOllama::start(Mood::Right);
-    let home = Home::new(with_a_pdf_alone(), &ollama.settings());
-    let unanswered = ollama.hold_answers();
+    let home = Home::new(with_months(1), "");
+    let unanswered = home.ollama.hold_answers();
 
     let first = home.workspace().process().unwrap();
     let running = home.workspace().job(Some(&first.id)).unwrap().unwrap();
@@ -194,9 +166,8 @@ fn a_second_call_joins_the_running_job() {
 
 #[test]
 fn a_running_job_says_that_it_leaves_out_new_files() {
-    let ollama = FakeOllama::start(Mood::Right);
-    let home = Home::new(with_a_pdf_alone(), &ollama.settings());
-    let unanswered = ollama.hold_answers();
+    let home = Home::new(with_months(1), "");
+    let unanswered = home.ollama.hold_answers();
     let first = home.workspace().process().unwrap();
     home.files.add_month("home", 1);
 
@@ -211,9 +182,8 @@ fn a_running_job_says_that_it_leaves_out_new_files() {
 
 #[test]
 fn a_wait_ends_at_its_limit_and_the_next_one_goes_on_with_the_same_job() {
-    let ollama = FakeOllama::start(Mood::Right);
-    let home = Home::new(with_a_pdf_alone(), &ollama.settings());
-    let unanswered = ollama.hold_answers();
+    let home = Home::new(with_months(1), "");
+    let unanswered = home.ollama.hold_answers();
 
     let first = home.workspace().resume_within(Duration::ZERO).unwrap();
     drop(unanswered);
@@ -229,9 +199,8 @@ fn a_wait_ends_at_its_limit_and_the_next_one_goes_on_with_the_same_job() {
 
 #[test]
 fn a_wait_that_joins_a_running_job_also_processes_what_came_later() {
-    let ollama = FakeOllama::start(Mood::Right);
-    let home = Home::new(with_a_pdf_alone(), &ollama.settings());
-    let unanswered = ollama.hold_answers();
+    let home = Home::new(with_months(1), "");
+    let unanswered = home.ollama.hold_answers();
     let first = home.workspace().process().unwrap();
     home.files.add_month("home", 1);
 
@@ -345,30 +314,28 @@ fn an_unknown_job_is_not_found() {
 }
 
 #[test]
-fn a_pdf_without_a_csv_waits_for_ai_and_stops_nothing_else() {
+fn a_pdf_that_cannot_be_read_stops_nothing_else() {
     let files = with_months(1);
-    files.write("home", "alone.pdf", pdf_of(1));
+    files.write("home", "damaged.pdf", "no PDF");
     let home = Home::new(files, "");
 
     let outcomes = home.outcomes();
 
-    let waiting = ItemOutcome::NeedsReview(BTreeSet::from([ReviewCause::AiNeeded]));
+    let unreadable = ItemOutcome::NeedsReview(BTreeSet::from([ReviewCause::PdfUnreadable]));
     assert_eq!(outcomes.len(), 2);
-    assert!(outcomes.contains(&waiting));
-    assert_eq!(
-        home.workspace()
-            .export(NewAndCorrected, &BTreeSet::new())
-            .unwrap()
-            .len(),
-        1
-    );
+    assert!(outcomes.contains(&unreadable));
+    let exports = home.workspace().export(NewAndCorrected, &BTreeSet::new());
+    assert_eq!(exports.unwrap().len(), 1);
 }
 
 #[test]
 fn a_decision_is_checked_remembered_and_used_by_the_next_job() {
-    let files = BankFiles::new(&["home"]);
-    files.write("home", "alone.csv", csv_of(0));
-    let home = Home::new(files, "");
+    let text = text_of(0)
+        .replace("Account number: **** **** **** 1234\n", "")
+        .replace("Previous balance|New balance|", "")
+        .replace("$80.00|$699.75|", "");
+    let home = Home::new(with_january(&text), "");
+    home.outcomes();
     let [item] = &home.workspace().review().unwrap().items[..] else {
         panic!("one statement waits");
     };
@@ -376,12 +343,9 @@ fn a_decision_is_checked_remembered_and_used_by_the_next_job() {
     let mut confirm = |closing_cents| {
         decision.statement = ConfirmedStatement {
             account: MaskedAccount::from_printed("1234"),
-            period: StatementPeriod::new(january(1), january(28)),
             opening_balance: Some(AmountOwed::from_cents(80_00)),
             closing_balance: Some(AmountOwed::from_cents(closing_cents)),
-            balance_date: Some(january(28)),
-            currency: None,
-            confirmations: BTreeSet::new(),
+            ..ConfirmedStatement::default()
         };
         home.workspace().decide(&decision)
     };
@@ -393,89 +357,16 @@ fn a_decision_is_checked_remembered_and_used_by_the_next_job() {
         blocked.assessment.result,
         ItemResult::NeedsReview(BTreeSet::from([ReviewCause::BalanceChangeDiffers]))
     );
-    assert_eq!(
-        blocked.assessment.blockers,
-        [ExportBlocker::Disagreement(Finding::BalanceChangeDiffers)]
-    );
+    assert_eq!(blocked.assessment.findings, [Finding::BalanceChangeDiffers]);
     assert_eq!(confirm(699_75), Ok(()));
+    assert_eq!(confirm(699_75), Err(DecisionProblem::Outdated));
 
-    let restarted = home.reopened("");
+    let restarted = home.reopened();
     assert!(matches!(
         restarted.outcomes()[..],
         [ItemOutcome::Recorded(_)]
     ));
-    assert_eq!(
-        restarted
-            .workspace()
-            .export(NewAndCorrected, &BTreeSet::new())
-            .unwrap()
-            .len(),
-        1
-    );
-}
-
-#[test]
-fn a_csv_recorded_for_a_mistyped_account_is_not_recorded_again_with_its_pdf() {
-    let files = BankFiles::new(&["home"]);
-    files.write("home", "january.csv", csv_of(0));
-    let home = Home::new(files, "");
-    let mut decision = home.workspace().review().unwrap().items[0]
-        .next_decision
-        .clone();
-    decision.statement = ConfirmedStatement {
-        account: MaskedAccount::from_printed("4321"),
-        period: StatementPeriod::new(january(1), january(28)),
-        opening_balance: Some(AmountOwed::from_cents(80_00)),
-        closing_balance: Some(AmountOwed::from_cents(699_75)),
-        balance_date: Some(january(28)),
-        ..ConfirmedStatement::default()
-    };
-    assert_eq!(home.workspace().decide(&decision), Ok(()));
-    assert!(matches!(home.outcomes()[..], [ItemOutcome::Recorded(_)]));
-
-    home.files.write("home", "january.pdf", pdf_of(0));
-
-    let another =
-        ItemOutcome::NeedsReview(BTreeSet::from([ReviewCause::RecordedForAnotherAccount]));
-    assert_eq!(home.outcomes(), [another]);
-    assert_eq!(home.workspace().statements().unwrap().len(), 1);
-}
-
-#[test]
-fn a_csv_row_without_a_pdf_is_reported_as_left_out() {
-    let files = with_months(1);
-    let two_months = csv_of(0) + csv_of(1).split_once('\n').unwrap().1;
-    files.write("home", "synthetic-card-1234-0.csv", two_months);
-    let home = Home::new(files, "");
-
-    let left_out = home.workspace().left_out().unwrap();
-
-    let counts: Vec<usize> = left_out.rows.iter().map(|rows| rows.count).collect();
-    assert_eq!((counts, left_out.refused.len()), (vec![2], 0));
-}
-
-#[test]
-fn an_answer_about_a_csv_is_used_when_the_files_are_read_again() {
-    let files = BankFiles::new(&["home"]);
-    files.write("home", "alone.csv", csv_of(0).replace(" (CAD)", ""));
-    let home = Home::new(files, "");
-    let mut decision = home.workspace().review().unwrap().items[0]
-        .next_decision
-        .clone();
-    decision.csv.currency = Some(Currency::Usd);
-
-    assert_eq!(home.workspace().decide(&decision), Ok(()));
-
-    assert_eq!(
-        home.workspace().take_in().unwrap().groups[0].plan,
-        ExtractionPlan::Csv {
-            has_pdf_evidence: false
-        }
-    );
-    assert_eq!(
-        home.workspace().decide(&decision),
-        Err(DecisionProblem::Outdated)
-    );
+    assert_eq!(restarted.ollama.questions_asked(), 1);
 }
 
 #[test]

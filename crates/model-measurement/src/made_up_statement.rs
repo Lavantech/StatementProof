@@ -1,4 +1,4 @@
-use statementproof_application::{Direction, StatementField};
+use statementproof_application::Direction;
 use statementproof_pdf_drawing::draw_pages;
 
 const BETWEEN_COLUMNS: &str = "|";
@@ -6,16 +6,7 @@ const BETWEEN_COLUMNS: &str = "|";
 #[derive(Debug, Clone, Copy)]
 pub struct MadeUpStatement {
     pub name: &'static str,
-    pub contents: Contents,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub enum Contents {
-    Pdf(&'static [&'static [Line]]),
-    Csv {
-        columns: &'static [(&'static str, Option<StatementField>)],
-        rows: &'static str,
-    },
+    pub pages: &'static [&'static [Line]],
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -59,17 +50,9 @@ pub(crate) const fn credit(
 }
 
 impl MadeUpStatement {
-    pub(crate) fn file(&self) -> Vec<u8> {
-        match self.contents {
-            Contents::Pdf(pages) => {
-                let pages: Vec<String> = pages.iter().map(|lines| printed(lines)).collect();
-                draw_pages(&pages)
-            }
-            Contents::Csv { columns, rows } => {
-                let names: Vec<&str> = columns.iter().map(|(name, _)| *name).collect();
-                format!("{}\n{rows}", names.join(",")).into_bytes()
-            }
-        }
+    pub(crate) fn pdf(&self) -> Vec<u8> {
+        let pages: Vec<String> = self.pages.iter().map(|lines| printed(lines)).collect();
+        draw_pages(&pages)
     }
 }
 
