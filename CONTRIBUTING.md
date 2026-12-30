@@ -19,6 +19,7 @@ Contributions are welcome under the terms below. There is no release yet, and [R
 - Before writing general-purpose code, look for a maintained library and test it against the project's rules. Consider its upkeep, license and extra dependencies. When none fits, say why in the pull request.
 - Name source files after what they contain and keep each `lib.rs` as a short index of modules and public exports.
 - Comments are banned, doc comments included. Say it with a name, a type or a test, or put it in `docs/`. When code is unsafe to change without a comment, write `// !!! COMMENT EXCEPTION: <reason>` on its own line, with `#`, `--` or `/*` where the language needs it. Every check run prints it. Use typed outcomes for uncertainty and typed errors for failures. Keep sensitive input out of diagnostics. Unsafe code is forbidden.
+- Add a line under **Unreleased** in the [changelog](CHANGELOG.md) when a user will notice the change. Say what they can do now, not how it is built.
 - Record changes to architecture or public contracts in the decision register. Version format readers when introduced. A database migration never changes once it is on `main`. Add the next numbered file in `crates/workspace-store/src/migrations/` instead.
 - Develop on macOS or Linux. Keep shared scripts portable across both platforms and run `sh scripts/check.sh` before review. Treat a failed check as a failed build.
 
