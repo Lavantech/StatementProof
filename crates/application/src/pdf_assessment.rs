@@ -55,11 +55,13 @@ fn find_recorded(
     evidence: &StatementEvidence,
     history: &impl StatementHistory,
 ) -> Result<Option<RecordedStatement>, StoreProblem> {
-    Ok(history.statements()?.into_iter().find(|recorded| {
+    let (Some(account), Some(period)) = (evidence.account.found(), evidence.period.found()) else {
+        return Ok(None);
+    };
+    let recorded = history.statements_sharing_days(account, *period)?;
+    Ok(recorded.into_iter().find(|recorded| {
         let key = &recorded.revision.key;
-        evidence.account.found() == Some(&key.account)
-            && evidence.period.found() == Some(&key.period)
-            && does_not_differ(&evidence.currency, key.currency)
+        key.period == *period && does_not_differ(&evidence.currency, key.currency)
     }))
 }
 

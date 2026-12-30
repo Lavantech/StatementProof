@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use statementproof_domain::{AmountOwed, Currency, MaskedAccount};
+use statementproof_domain::{AmountOwed, MaskedAccount, StatementPeriod};
 
 use crate::transaction_pairing::merge_into_recorded;
 use crate::{PublishedFile, SourceSet, StatementContents, StatementKey, VerifiedStatement};
@@ -8,11 +8,13 @@ use crate::{PublishedFile, SourceSet, StatementContents, StatementKey, VerifiedS
 pub trait StatementHistory {
     fn statements(&self) -> Result<Vec<RecordedStatement>, StoreProblem>;
 
-    fn statements_of(
+    fn statements_sharing_days(
         &self,
         account: &MaskedAccount,
-        currency: Currency,
+        period: StatementPeriod,
     ) -> Result<Vec<RecordedStatement>, StoreProblem>;
+
+    fn bank_ids_outside(&self, statement: &StatementKey) -> Result<BTreeSet<String>, StoreProblem>;
 
     fn recorded_from(&self, sources: &SourceSet) -> Result<Vec<StatementKey>, StoreProblem>;
 
@@ -98,22 +100,17 @@ pub fn compare_with_history(
 
 pub(crate) fn repeats_a_bank_id(
     incoming: &StatementContents,
-    recorded: &[RecordedStatement],
-) -> bool {
-    let mut seen: BTreeSet<&str> = recorded
-        .iter()
-        .filter(|statement| statement.revision.key != incoming.key)
-        .filter_map(|statement| statement.details.as_ref())
-        .flat_map(|details| bank_ids(details.statement.contents()))
-        .collect();
-    bank_ids(incoming).any(|id| !seen.insert(id))
-}
-
-fn bank_ids(contents: &StatementContents) -> impl Iterator<Item = &str> {
-    contents
-        .transactions
-        .iter()
-        .filter_map(|transaction| transaction.bank_id.as_deref())
+    history: &impl StatementHistory,
+) -> Result<bool, StoreProblem> {
+    let transactions = incoming.transactions.iter();
+    let mut ids = transactions
+        .filter_map(|transaction| transaction.bank_id.as_ref())
+        .peekable();
+    if ids.peek().is_none() {
+        return Ok(false);
+    }
+    let mut seen = history.bank_ids_outside(&incoming.key)?;
+    Ok(ids.any(|id| !seen.insert(id.clone())))
 }
 
 fn shares_unexplained_days(recorded: &RecordedStatement, incoming: &StatementContents) -> bool {

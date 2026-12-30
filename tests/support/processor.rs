@@ -4,9 +4,9 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use statementproof_application::{
-    AssessmentRules, ExportScope, ExportTools, ItemOutcome, Job, JobProgress, JobStore,
-    MissingPostingDates, StatementExport, StatementIntake, StatementReaders, export_statements,
-    run_job, start_job, take_in_statements,
+    AssessmentRules, EvidenceMemory, ExportScope, ExportTools, ItemOutcome, Job, JobProgress,
+    JobStore, MissingPostingDates, StatementExport, StatementIntake, StatementReaders,
+    export_statements, run_job, start_job, take_in_statements,
 };
 use statementproof_csv_statements::CsvStatementReader;
 use statementproof_ofx_export::{OfxReader, OfxWriter};
@@ -70,6 +70,7 @@ impl Processor {
             detectors: &[&CsvStatementReader, &PdfStatementReader],
             csv: &CsvStatementReader,
             pdf: &PdfStatementReader,
+            already_read: &EvidenceMemory::default(),
         };
         take_in_statements(self.workspace().statements(), &readers, &BTreeMap::new()).unwrap()
     }

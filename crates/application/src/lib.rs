@@ -6,6 +6,7 @@ mod confirmation;
 mod confirmed_statement;
 mod csv_assessment;
 mod entry_matching;
+mod evidence_memory;
 mod exported_statement;
 mod file_intake;
 mod format_detector;
@@ -43,6 +44,7 @@ pub use column_matching::{
 };
 pub use confirmation::Confirmation;
 pub use confirmed_statement::ConfirmedStatement;
+pub use evidence_memory::EvidenceMemory;
 pub use exported_statement::{ExportedStatement, ExportedTransaction};
 pub use file_intake::{DuplicateFile, StatementIntake, StatementReaders, take_in_statements};
 pub use format_detector::FormatDetector;

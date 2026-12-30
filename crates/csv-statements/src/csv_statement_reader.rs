@@ -10,7 +10,8 @@ use statementproof_statement_text::parse_cents;
 
 use crate::file_facts::establish_facts;
 use crate::layout::{Layout, find_layout, is_recognized};
-use crate::lines::{DELIMITERS, filled_lines, only_record, read_row};
+use crate::line_reader::LineReader;
+use crate::lines::filled_lines;
 use crate::rows::parse_row;
 
 const MAX_LINES: usize = 200_000;
@@ -43,9 +44,10 @@ impl StatementParser for CsvStatementReader {
             unused_columns,
         } = find_layout(document, confirmed)?;
 
+        let mut reader = LineReader::new(delimiter);
         let rows: Vec<(u64, Result<StringRecord, RowProblem>)> = filled_lines(document)
             .filter(|(line, _)| header_line.is_none_or(|header| *line > header))
-            .map(|(line, text)| (line, read_row(text, delimiter, columns.count)))
+            .map(|(line, text)| (line, reader.row(text, columns.count)))
             .collect();
         let readable: Vec<&StringRecord> = rows
             .iter()
@@ -67,19 +69,17 @@ impl StatementParser for CsvStatementReader {
     }
 
     fn amounts_in(&self, document: &[u8]) -> BTreeSet<u64> {
-        filled_lines(document)
-            .take(MAX_LINES)
-            .flat_map(|(_, line)| amounts_of(line))
-            .collect()
+        let mut readers = LineReader::for_every_delimiter();
+        let mut amounts = BTreeSet::new();
+        for (_, line) in filled_lines(document).take(MAX_LINES) {
+            for record in readers
+                .iter_mut()
+                .filter_map(|reader| reader.only_record(line))
+            {
+                let cents = record.iter().filter_map(|cell| parse_cents(cell.trim()));
+                amounts.extend(cents.map(i64::unsigned_abs));
+            }
+        }
+        amounts
     }
-}
-
-fn amounts_of(line: &[u8]) -> impl Iterator<Item = u64> {
-    DELIMITERS
-        .into_iter()
-        .filter_map(|delimiter| only_record(line, delimiter))
-        .flat_map(|record| {
-            let cents = record.iter().filter_map(|cell| parse_cents(cell.trim()));
-            cents.map(i64::unsigned_abs).collect::<Vec<u64>>()
-        })
 }

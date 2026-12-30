@@ -93,7 +93,11 @@ pub(crate) fn read_content(
                 .unwrap_or_default();
             read_csv(&document.bytes, readers.csv, &facts)
         }
-        SourceFormat::Pdf => SourceContent::Pdf(readers.pdf.read_evidence(&document.bytes)),
+        SourceFormat::Pdf => {
+            SourceContent::Pdf(readers.already_read.recall(document.fingerprint, || {
+                readers.pdf.read_evidence(&document.bytes)
+            }))
+        }
         SourceFormat::Xlsx | SourceFormat::Unknown => SourceContent::NoReader(format),
     }
 }

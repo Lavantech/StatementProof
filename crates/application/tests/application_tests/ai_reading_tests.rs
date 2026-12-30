@@ -8,7 +8,7 @@ use statementproof_application::{
     StatementEvidence, StatementGroup, assess_group, discard_wrong_reading, review_statements,
     run_job, start_job,
 };
-use statementproof_domain::{AmountOwed, Currency, ExtractionPlan};
+use statementproof_domain::{AmountOwed, Currency, Date, ExtractionPlan, StatementPeriod};
 
 use crate::agreeing_pair::march;
 use crate::groups::{answered_with, intake, key, of_account, pair};
@@ -472,11 +472,28 @@ fn a_statement_whose_details_were_forgotten_is_not_read_again() {
     assert_eq!(outcomes, [review([ReviewCause::DetailsForgotten])]);
     assert_eq!(ai.asked(), [1]);
 
-    let another_account = [pdf_alone(1, &[PAGE], of_account("9876"))];
-    assert_eq!(
-        process(&mut store, &WITHOUT_AI, &another_account),
-        [review([ReviewCause::AiNeeded])]
-    );
+    let in_dollars = |evidence: &mut StatementEvidence| {
+        evidence.currency = Evidence::Found {
+            value: Currency::Usd,
+            page: 1,
+        };
+    };
+    let next_month = |evidence: &mut StatementEvidence| {
+        evidence.period = Evidence::Found {
+            value: StatementPeriod::new(march(31), Date::new(2026, 4, 30).unwrap()).unwrap(),
+            page: 1,
+        };
+    };
+    for another_statement in [
+        pdf_alone(1, &[PAGE], of_account("9876")),
+        pdf_alone(1, &[PAGE], in_dollars),
+        pdf_alone(1, &[PAGE], next_month),
+    ] {
+        assert_eq!(
+            process(&mut store, &WITHOUT_AI, &[another_statement]),
+            [review([ReviewCause::AiNeeded])]
+        );
+    }
 }
 
 #[test]

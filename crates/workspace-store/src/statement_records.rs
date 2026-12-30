@@ -7,7 +7,7 @@ use statementproof_application::{
     StatementContents, StatementHistory, StatementKey, StatementRevision, StoreProblem,
     VerifiedStatement,
 };
-use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, Money, StatementPeriod};
+use statementproof_domain::{AmountOwed, Date, MaskedAccount, Money, StatementPeriod};
 
 use crate::WorkspaceStore;
 use crate::export_records::insert_export;
@@ -19,7 +19,9 @@ const STATEMENTS: &str = "
     SELECT id, account_digits, currency, first_day, last_day, details_forgotten,
         revision, opening_cents, closing_cents, balance_date
     FROM current_statements
-    WHERE (?1 IS NULL OR account_digits = ?1) AND (?2 IS NULL OR currency = ?2)
+    WHERE (?1 IS NULL OR account_digits = ?1)
+        AND (?2 IS NULL OR last_day >= ?2)
+        AND (?3 IS NULL OR first_day <= ?3)
     ORDER BY account_digits, currency, first_day, last_day";
 const RECORDED_FROM: &str = "
     SELECT DISTINCT account_digits, currency, first_day, last_day
@@ -27,6 +29,12 @@ const RECORDED_FROM: &str = "
     JOIN job_items USING (job, position)
     JOIN statements ON statements.id = job_items.statement
     WHERE sha256 = ?1";
+const BANK_IDS_OUTSIDE: &str = "
+    SELECT bank_id
+    FROM current_transactions
+    JOIN statements ON statements.id = current_transactions.statement
+    WHERE bank_id IS NOT NULL AND account_digits = ?1 AND currency = ?2
+        AND NOT (first_day = ?3 AND last_day = ?4)";
 const TRANSACTIONS: &str = "
     SELECT position, posted, transacted, cents, description, bank_id, is_exported
     FROM current_transactions
@@ -44,19 +52,39 @@ struct StatementRow {
 
 impl StatementHistory for WorkspaceStore {
     fn statements(&self) -> Result<Vec<RecordedStatement>, StoreProblem> {
-        read_statements(&self.connection, None, None)
+        read_statements(&self.connection, None, None, None)
     }
 
-    fn statements_of(
+    fn statements_sharing_days(
         &self,
         account: &MaskedAccount,
-        currency: Currency,
+        period: StatementPeriod,
     ) -> Result<Vec<RecordedStatement>, StoreProblem> {
         read_statements(
             &self.connection,
             Some(account.last_digits()),
-            Some(currency.code()),
+            Some(period.first()),
+            Some(period.last()),
         )
+    }
+
+    fn bank_ids_outside(&self, statement: &StatementKey) -> Result<BTreeSet<String>, StoreProblem> {
+        let mut query = self
+            .connection
+            .prepare_cached(BANK_IDS_OUTSIDE)
+            .map_err(store_problem)?;
+        query
+            .query_map(
+                params![
+                    statement.account.last_digits(),
+                    statement.currency.code(),
+                    statement.period.first().to_string(),
+                    statement.period.last().to_string(),
+                ],
+                |row| row.get("bank_id"),
+            )
+            .and_then(Iterator::collect)
+            .map_err(store_problem)
     }
 
     fn recorded_from(&self, sources: &SourceSet) -> Result<Vec<StatementKey>, StoreProblem> {
@@ -91,13 +119,21 @@ impl StatementHistory for WorkspaceStore {
 fn read_statements(
     connection: &Connection,
     account_digits: Option<&str>,
-    currency: Option<&str>,
+    from: Option<Date>,
+    until: Option<Date>,
 ) -> Result<Vec<RecordedStatement>, StoreProblem> {
     let mut query = connection
         .prepare_cached(STATEMENTS)
         .map_err(store_problem)?;
     let rows: Vec<StatementRow> = query
-        .query_map(params![account_digits, currency], statement_row)
+        .query_map(
+            params![
+                account_digits,
+                from.map(|day| day.to_string()),
+                until.map(|day| day.to_string()),
+            ],
+            statement_row,
+        )
         .and_then(Iterator::collect)
         .map_err(store_problem)?;
     rows.into_iter()

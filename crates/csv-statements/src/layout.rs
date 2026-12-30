@@ -7,7 +7,8 @@ use statementproof_statement_text::{parse_cents, parse_date};
 
 use crate::column_names::ColumnNames;
 use crate::columns::{Columns, known_fields};
-use crate::lines::{DELIMITERS, numbered_lines, only_record};
+use crate::line_reader::LineReader;
+use crate::lines::numbered_lines;
 
 const LINES_SEARCHED_FOR_A_HEADER: usize = 50;
 const FEWEST_COLUMNS: usize = 3;
@@ -99,15 +100,16 @@ impl UnknownHeader {
 }
 
 fn find_known_header(document: &[u8]) -> Option<Layout> {
+    let mut readers = LineReader::for_every_delimiter();
     let mut lines = numbered_lines(document).take(LINES_SEARCHED_FOR_A_HEADER);
     lines.find_map(|(line, text)| {
-        DELIMITERS.into_iter().find_map(|delimiter| {
-            let header = only_record(text, delimiter)?;
+        readers.iter_mut().find_map(|reader| {
+            let header = reader.only_record(text)?;
             let names: Vec<&str> = header.iter().collect();
             let columns = Columns::find(&ColumnNames::printed(&names)).ok()?;
             Some(Layout {
                 header_line: Some(line),
-                delimiter,
+                delimiter: reader.delimiter,
                 unused_columns: columns.unused(&names),
                 columns,
             })
@@ -116,10 +118,11 @@ fn find_known_header(document: &[u8]) -> Option<Layout> {
 }
 
 fn find_unknown_header(document: &[u8]) -> Option<UnknownHeader> {
-    DELIMITERS.into_iter().find_map(|delimiter| {
+    let mut readers = LineReader::for_every_delimiter();
+    readers.iter_mut().find_map(|reader| {
         let records: Vec<(u64, StringRecord)> = numbered_lines(document)
             .take(LINES_SEARCHED_FOR_A_HEADER.saturating_add(1))
-            .filter_map(|(line, text)| Some((line, only_record(text, delimiter)?)))
+            .filter_map(|(line, text)| Some((line, reader.only_record(text)?)))
             .collect();
         let mut transactions = records
             .iter()
@@ -129,7 +132,7 @@ fn find_unknown_header(document: &[u8]) -> Option<UnknownHeader> {
             let (line, names) = only_header_of(first_row, records.get(..position)?)?;
             Some(UnknownHeader {
                 line: *line,
-                delimiter,
+                delimiter: reader.delimiter,
                 names: names.iter().map(|name| name.trim().to_owned()).collect(),
                 first_row: first_row.clone(),
             })
@@ -172,23 +175,27 @@ fn only_header_of<'a>(
 fn named_layout(document: &[u8], names: &[String]) -> Option<Layout> {
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let (_, first_line) = numbered_lines(document).next()?;
-    let delimiter = DELIMITERS.into_iter().find(|delimiter| {
-        only_record(first_line, *delimiter).is_some_and(|row| row.len() == names.len())
+    let mut readers = LineReader::for_every_delimiter();
+    let reader = readers.iter_mut().find_map(|reader| {
+        let row = reader.only_record(first_line)?;
+        (row.len() == names.len()).then_some(reader)
     })?;
     let columns = Columns::find(&ColumnNames::printed(&names)).ok()?;
     Some(Layout {
         header_line: None,
-        delimiter,
+        delimiter: reader.delimiter,
         unused_columns: columns.unused(&names),
         columns,
     })
 }
 
 fn first_line_is_a_row(document: &[u8]) -> bool {
+    let mut readers = LineReader::for_every_delimiter();
     numbered_lines(document).next().is_some_and(|(_, text)| {
-        DELIMITERS
-            .into_iter()
-            .any(|delimiter| only_record(text, delimiter).is_some_and(|row| is_a_transaction(&row)))
+        let mut rows = readers
+            .iter_mut()
+            .filter_map(|reader| reader.only_record(text));
+        rows.any(|row| is_a_transaction(&row))
     })
 }
 

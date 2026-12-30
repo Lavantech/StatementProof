@@ -1,11 +1,13 @@
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use statementproof_application::{
-    ConfirmedFacts, Document, DuplicateFile, EvidenceProblem, EvidenceReader, FileListing,
-    FileProblem, FormatDetector, MissingFact, ParsedStatement, RefusedFile, RowProblem,
-    SourceContent, StatementEvidence, StatementFile, StatementIntake, StatementParser,
-    StatementProblem, StatementReaders, StatementSource, TooManyFiles, take_in_statements,
+    ConfirmedFacts, Document, DuplicateFile, EvidenceMemory, EvidenceProblem, EvidenceReader,
+    FileListing, FileProblem, FormatDetector, MissingFact, ParsedStatement, RefusedFile,
+    RowProblem, SourceContent, StatementEvidence, StatementFile, StatementGroup, StatementIntake,
+    StatementParser, StatementProblem, StatementReaders, StatementSource, TooManyFiles,
+    take_in_statements,
 };
 use statementproof_domain::ExtractionPlan::{self, PdfOnly, Review};
 use statementproof_domain::ReviewReason::{
@@ -25,6 +27,11 @@ const CSV_WITH_PDF: ExtractionPlan = ExtractionPlan::Csv {
 struct InMemoryFiles<'a>(&'a [(&'a str, &'a str)]);
 
 struct SyntheticReader;
+
+#[derive(Default)]
+struct CountingReader {
+    readings: Cell<usize>,
+}
 
 fn file(name: &str) -> StatementFile {
     StatementFile::new(PathBuf::from("inbox"), PathBuf::from(name))
@@ -149,6 +156,16 @@ impl EvidenceReader for SyntheticReader {
     }
 }
 
+impl EvidenceReader for CountingReader {
+    fn read_evidence(&self, document: &[u8]) -> Result<StatementEvidence, EvidenceProblem> {
+        self.readings.update(|readings| readings + 1);
+        if document.starts_with(b"pdf slow") {
+            return Err(EvidenceProblem::TookTooLong);
+        }
+        SyntheticReader.read_evidence(document)
+    }
+}
+
 fn take_in_confirmed(
     files: &[(&str, &str)],
     confirmed: &BTreeMap<Fingerprint, ConfirmedFacts>,
@@ -157,6 +174,7 @@ fn take_in_confirmed(
         detectors: &[&SyntheticReader],
         csv: &SyntheticReader,
         pdf: &SyntheticReader,
+        already_read: &EvidenceMemory::default(),
     };
     take_in_statements(&InMemoryFiles(files), &readers, confirmed).unwrap()
 }
@@ -166,7 +184,7 @@ fn take_in(files: &[(&str, &str)]) -> StatementIntake {
 }
 
 fn plans(intake: &StatementIntake) -> Vec<(Vec<String>, ExtractionPlan)> {
-    let names = |group: &statementproof_application::StatementGroup| {
+    let names = |group: &StatementGroup| {
         group
             .sources
             .iter()
@@ -501,4 +519,47 @@ fn a_csv_that_can_be_read_in_neither_direction_is_unreadable() {
         intake.groups[0].sources[0].content,
         SourceContent::Csv(Err(StatementProblem::UnrecognizedLayout))
     );
+}
+
+fn read_in_turn(visits: &[&[(&str, &str)]]) -> Vec<(usize, Vec<StatementGroup>)> {
+    let reader = CountingReader::default();
+    let readers = StatementReaders {
+        detectors: &[&SyntheticReader],
+        csv: &SyntheticReader,
+        pdf: &reader,
+        already_read: &EvidenceMemory::default(),
+    };
+    let visit = |files: &&[(&str, &str)]| {
+        let intake = take_in_statements(&InMemoryFiles(files), &readers, &BTreeMap::new());
+        (reader.readings.take(), intake.unwrap().groups)
+    };
+    visits.iter().map(visit).collect()
+}
+
+#[test]
+fn a_pdf_is_read_once_while_it_stays_in_the_folder() {
+    let march = ("march.pdf", "pdf1 3=1250");
+    let damaged = ("damaged.pdf", "pdf damaged");
+    let changed_march = ("march.pdf", "pdf1 3=1300");
+
+    let visits = read_in_turn(&[
+        &[march, damaged],
+        &[damaged, march],
+        &[changed_march, damaged],
+        &[march],
+    ]);
+
+    let readings: Vec<usize> = visits.iter().map(|(readings, _)| *readings).collect();
+    assert_eq!(readings, [2, 0, 1, 1]);
+    assert_eq!(visits[1].1, visits[0].1);
+    assert_ne!(visits[2].1, visits[0].1);
+}
+
+#[test]
+fn a_pdf_that_took_too_long_is_tried_again() {
+    let slow = [("slow.pdf", "pdf slow")];
+
+    let visits = read_in_turn(&[&slow, &slow]);
+
+    assert!(visits.iter().all(|(readings, _)| *readings == 1));
 }
