@@ -1,5 +1,5 @@
 use statementproof_application::{
-    EvidenceReader, Finding, ProposalReader, ProposedTransaction, StatementFact,
+    EvidenceReader, Finding, ProposalReader, ProposedPages, ProposedTransaction, StatementFact,
     TransactionProposer, reconcile,
 };
 use statementproof_domain::Currency;
@@ -25,6 +25,7 @@ fn findings(pdf: &str, change: impl FnOnce(&mut Vec<ProposedTransaction>)) -> Ve
         .unwrap();
     let mut answer = CarefulReader.propose(&evidence.text.pages[0]).unwrap();
     change(&mut answer);
+    let answer = ProposedPages::from([(1, answer)]);
     let rows = PdfStatementReader.read_proposals(&evidence, Currency::Cad, &answer);
     reconcile(&rows, &evidence).findings
 }

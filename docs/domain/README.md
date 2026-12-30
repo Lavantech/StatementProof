@@ -55,6 +55,7 @@ The application port `EvidenceReader::read_evidence` takes the bytes of a PDF an
 - **The account** follows an account label. Without one, a card label or a masked number is used. A long number without a label or a mask is ignored.
 - **The currency** comes from a balance or the heading of the amount column. A PDF often leaves it out, and the owner then names it.
 - **Entries** are lines that start with one or two dates and end with an amount. A date without a year takes it from the period.
+- **Transaction IDs** stand in a table under a heading such as `Reference number`, `Ref. no.` or `Transaction ID`. Only text under that heading counts, and only when it is a code with a digit or a number in groups. An amount, or text that reaches into the next column, does not count. An ID with fewer than six letters and digits is left out, because it is the number of a line or the end of a longer number and would come back in a later statement.
 - **Only credit card statements are read.** The PDF must mention a minimum payment, a credit limit or available credit.
 
 [Security](../../SECURITY.md#reading-a-pdf) lists the limits on size and work.
@@ -74,7 +75,7 @@ A `ProposedTransaction` holds text as printed, the lines it is printed on, and w
 - **A page is accepted** when every text is printed on the named lines. No line belongs to two transactions. The description stands on or beside a line with the date or the amount. Two dates need two places on the page, and a separate sign such as `CR` may not be left out. After two unusable answers the statement goes to review.
 - **Amounts** take their value from the print and their meaning from the direction. A printed minus or `CR` on something that increases the debt makes the row unreadable.
 - **Dates** without a year take it from the period. When the order of day and month is not certain, the order that makes more rows readable is used. If both read the same number of rows, the rows whose dates differ are unreadable. A posting date outside the period is unreadable too.
-- **The bank's transaction IDs** are not taken from a PDF yet, so these transactions have none.
+- **The bank's transaction ID** never comes from the model. A transaction gets the ID that code found on its lines, exactly as it is printed. With no ID there, or with two, it has none.
 
 `run_job` asks the proposer only about pages without kept proposals. When two programs read the same page at once, the first kept answer counts. After an outage or a refused key or model it asks no more in that job, and every other PDF that still needs AI gets the same cause. A model that declines one page does not stop the next PDF. `discard_wrong_reading` forgets the kept proposals of a statement that needs review, so that the next job reads it again.
 

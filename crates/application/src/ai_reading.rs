@@ -3,8 +3,8 @@ use statementproof_domain::Fingerprint;
 use crate::printed_text::Place;
 use crate::{
     AiProblem, AssessmentRules, Confirmation, ItemResult, PrintedPage, ProposalStore,
-    ProposedTransaction, StatementIntake, StatementRecords, StoreProblem, TransactionProposer,
-    assess_pdf,
+    ProposedPages, ProposedTransaction, StatementIntake, StatementRecords, StoreProblem,
+    TransactionProposer, assess_pdf,
 };
 
 const TRIES_FOR_A_USABLE_ANSWER: usize = 2;
@@ -64,13 +64,12 @@ pub(crate) fn proposals_of_every_page(
     pdf: &Fingerprint,
     pages: &[PrintedPage],
     store: &impl ProposalStore,
-) -> Result<Option<Vec<ProposedTransaction>>, StoreProblem> {
+) -> Result<Option<ProposedPages>, StoreProblem> {
     let mut known = store.proposals(pdf)?;
-    let proposals: Option<Vec<_>> = pages
-        .iter()
-        .map(|page| known.remove(&page.number))
-        .collect();
-    Ok(proposals.map(|pages| pages.concat()))
+    let numbers = pages.iter().map(|page| page.number);
+    Ok(numbers
+        .map(|number| Some((number, known.remove(&number)?)))
+        .collect())
 }
 
 fn ask_until_usable(
