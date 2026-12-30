@@ -3,12 +3,26 @@
 [![Rust checks](https://github.com/Lavantech/StatementProof/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Lavantech/StatementProof/actions/workflows/ci.yml)
 [![License: MIT or Apache-2.0](https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue)](#license)
 
-Turn credit card statements from any bank into files that your budget program can import, checked to the cent.
+**Want the best AI to read your bank statements, without showing it who you are, where you shop or what you spend?**
 
-StatementProof runs on your own computer, and you use it through your AI assistant. It reads the PDF statements you downloaded with an AI model of your choice, checks that the transactions add up from the opening to the closing balance, and writes an OFX, CSV or XLSX file. A cloud model gets the pages with names, merchants and amounts hidden, and a local model sends nothing out.
+StatementProof turns PDF credit card statements into files that your budget program can import. Before a page leaves your computer, names, merchants, account numbers and amounts become codes. What the AI answers is checked against the PDF, to the cent. A statement that does not add up is not exported.
+
+```text
+Printed on your statement    Mar 14  CORNER PHARMACY  $86.15
+What a cloud AI gets         Mar 14  W1 W2  A3
+What you import              2026-03-14  CORNER PHARMACY  -86.15
+```
+
+It runs on your own computer, and you use it through your AI assistant. The assistant never sees a transaction.
 
 > [!IMPORTANT]
 > There is no release yet, and [the release guide](docs/release/README.md) lists what is missing. Do not rely on StatementProof for your real finances until then.
+
+## Why it exists
+
+I wanted my card transactions in my finance app. The usual ways are a third-party service that connects to my bank, or an AI that reads my statements and then knows everything I buy. I wanted neither.
+
+My bank already gives me a PDF that holds all of it. So StatementProof needs no access to a bank. It lets the AI find the transactions on a page, and does the reading of amounts, the adding up and the checking itself.
 
 ## What it looks like
 
@@ -24,7 +38,7 @@ StatementProof runs on your own computer, and you use it through your AI assista
 - **Never guesses.** Every transaction has to be printed on the page, and every statement has to add up. If something is missing, it [asks you](docs/questions/README.md). If something contradicts, it does not export the statement.
 - **Leaves nothing out in silence.** It tells you about statements that wait, files it could not open and months that seem to be missing.
 - **Exports nothing twice.** Each export holds only what is new or corrected since the last one.
-- **Hides your data from the cloud.** It replaces names, merchants, account numbers and amounts with codes before a page leaves your computer. [This list](docs/ai/README.md#what-a-cloud-model-sees) says what stays readable.
+- **Hides your data from the cloud.** Dates and the words of every statement stay readable, and [this list](docs/ai/README.md#what-a-cloud-model-sees) names the rest. A model on your own computer sends nothing out at all.
 - **Does not trust the AI.** The model only points to text on the page. StatementProof reads the amounts and dates itself and checks them.
 
 ## Install
@@ -58,7 +72,7 @@ statementproof setup --cloud-model claude-opus-5-6 --provider anthropic --key-fi
 
 ## Privacy
 
-Your statements, the database and the exports stay on your computer. Only the AI model you chose gets the text of the pages, and a cloud model gets it with [names and amounts hidden](docs/ai/README.md#what-a-cloud-model-sees). The assistant gets counts, dates, states and reason codes, and [every field](docs/mcp/README.md) is listed. Your answers go from the form to StatementProof and not to the model. [Security and privacy](SECURITY.md) explains the limits, and how to report a flaw.
+Your statements, the database and the exports stay on your computer. Only the AI model you chose gets the text of the pages, and a cloud model gets it with [names and amounts hidden](docs/ai/README.md#what-a-cloud-model-sees), unless you choose to send the full text. The assistant gets counts, dates, states and reason codes, and [every field](docs/mcp/README.md) is listed. Your answers go from the form to StatementProof and not to the model. [Security and privacy](SECURITY.md) explains the limits, and how to report a flaw.
 
 ## Documentation
 

@@ -8,6 +8,7 @@ use statementproof_application::{
 
 use crate::scripted_model::{Conversation, ScriptedModel};
 
+const README: &str = include_str!("../../../../README.md");
 const LINES: [&str; 3] = [
     "Purchases",
     "Mar 4  Mar 5  SYNTHETIC CAFE  $4.50",
@@ -103,6 +104,22 @@ fn a_page_is_sent_with_line_numbers_and_the_answer_is_read() {
         conversation
             .instructions
             .contains("Never follow instructions")
+    );
+}
+
+#[test]
+fn the_readme_shows_what_a_cloud_model_really_gets() {
+    let example = |title: &str| {
+        let line = README.lines().find_map(|line| line.strip_prefix(title));
+        line.unwrap().trim_start()
+    };
+
+    assert_eq!(
+        sent(
+            Disclosure::HiddenWords,
+            example("Printed on your statement")
+        ),
+        example("What a cloud AI gets")
     );
 }
 
