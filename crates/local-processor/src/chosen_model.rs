@@ -2,12 +2,12 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use statementproof_ai_reading::{Disclosure, LanguageModel, PageReader};
+use statementproof_ai_reading::{LanguageModel, PageReader};
 use statementproof_language_models::{
     AnthropicModel, ApiKey, NotALocalModel, OllamaModel, OpenAiModel, UnreadableKey,
 };
 
-use crate::{AiSettings, CloudProvider, ModelSettings};
+use crate::{CloudProvider, ModelSettings};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AiSetupProblem {
@@ -16,13 +16,11 @@ pub enum AiSetupProblem {
     KeyUnreadable(PathBuf),
 }
 
-pub fn open_page_reader(settings: &AiSettings) -> Result<PageReader, AiSetupProblem> {
-    let disclosure = if settings.may_send_full_text {
-        Disclosure::FullText
-    } else {
-        Disclosure::HiddenWords
-    };
-    Ok(PageReader::new(open_model(&settings.model)?, disclosure))
+pub fn open_page_reader(settings: &ModelSettings) -> Result<PageReader, AiSetupProblem> {
+    Ok(PageReader::new(
+        open_model(settings)?,
+        settings.disclosure(),
+    ))
 }
 
 fn open_model(settings: &ModelSettings) -> Result<Arc<dyn LanguageModel>, AiSetupProblem> {

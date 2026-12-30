@@ -5,7 +5,7 @@ use statementproof_ai_reading::PageReader;
 use statementproof_application::{AssessmentRules, MissingPostingDates, TransactionProposer};
 use statementproof_pdf_statements::PdfStatementReader;
 
-use crate::{AiSettings, AiSetupProblem, open_page_reader};
+use crate::{AiSetupProblem, ModelSettings, open_page_reader};
 
 #[derive(Clone, Default)]
 pub(crate) struct WorkspaceAi {
@@ -13,7 +13,7 @@ pub(crate) struct WorkspaceAi {
 }
 
 impl WorkspaceAi {
-    pub(crate) fn open(settings: &AiSettings) -> Result<Self, AiSetupProblem> {
+    pub(crate) fn open(settings: &ModelSettings) -> Result<Self, AiSetupProblem> {
         Ok(Self {
             pages: Some(Arc::new(open_page_reader(settings)?)),
         })
