@@ -11,6 +11,7 @@ mod job_tests;
 mod owner_confirmation_tests;
 mod owner_decision_tests;
 mod pdfs;
+mod printed_text_tests;
 mod reconciliation_tests;
 #[path = "../support/recorded.rs"]
 mod recorded;

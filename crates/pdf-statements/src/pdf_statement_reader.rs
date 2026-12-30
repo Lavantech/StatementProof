@@ -14,6 +14,7 @@ use crate::layout::Page;
 use crate::page_text::read_pages;
 use crate::period::find_period;
 use crate::proposals::pages_with_amounts;
+use crate::transaction_ids::find_transaction_ids;
 
 const MAX_TIME: Duration = Duration::from_secs(10);
 const ONLY_ON_CREDIT_CARD_STATEMENTS: &[&str] = &[
@@ -57,6 +58,7 @@ impl PdfStatementReader {
             text: PrintedText {
                 pages: pages_with_amounts(&pages),
                 date_orders: period.orders,
+                transaction_ids: find_transaction_ids(&pages),
             },
             period: period.evidence,
         })

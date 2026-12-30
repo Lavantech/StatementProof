@@ -12,5 +12,6 @@ mod printed_amount;
 mod printed_date;
 mod proposals;
 mod text_budget;
+mod transaction_ids;
 
 pub use pdf_statement_reader::PdfStatementReader;

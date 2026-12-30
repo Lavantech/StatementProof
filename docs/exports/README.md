@@ -12,7 +12,7 @@ Ask your assistant to export your statements, and name a format if you want, suc
 
 An export holds every transaction that is new or corrected since the last one. Each format remembers its own exports, so the first CSV after months of OFX holds everything. If you lost your files, ask the assistant to export everything again.
 
-StatementProof never overwrites a file and never invents a transaction ID. The ID is the one from the bank, or it is missing. Every file is read back and compared with the statement before it appears.
+StatementProof never overwrites a file and never invents a transaction ID. The ID is the one that your bank prints in a column such as "Reference number", or it is missing. Every file is read back and compared with the statement before it appears.
 
 CSV and XLSX have the columns `Posting date`, `Transaction date`, `Description`, `Amount`, `Currency`, `Account ending` and `Transaction ID`. Purchases are negative.
 

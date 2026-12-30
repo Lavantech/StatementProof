@@ -1,6 +1,6 @@
 use statementproof_application::{
-    DateOrder, Direction, EvidenceReader, PrintedPage, ProposalReader, ProposedTransaction,
-    RowProblem, StatementEvidence,
+    DateOrder, Direction, EvidenceReader, PrintedPage, ProposalReader, ProposedPages,
+    ProposedTransaction, RowProblem, StatementEvidence,
 };
 use statementproof_domain::{Currency, Date, Transaction};
 use statementproof_pdf_statements::PdfStatementReader;
@@ -42,7 +42,8 @@ fn posted_on(date: &str) -> ProposedTransaction {
 }
 
 fn read(evidence: &StatementEvidence, proposals: &[ProposedTransaction]) -> Vec<Row> {
-    let rows = PdfStatementReader.read_proposals(evidence, Currency::Cad, proposals);
+    let pages = ProposedPages::from([(2, proposals.to_vec())]);
+    let rows = PdfStatementReader.read_proposals(evidence, Currency::Cad, &pages);
     let numbers: Vec<usize> = rows.iter().map(|row| row.number).collect();
     assert_eq!(numbers, (1..=proposals.len()).collect::<Vec<usize>>());
     rows.into_iter().map(|row| row.outcome).collect()

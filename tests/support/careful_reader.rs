@@ -17,7 +17,7 @@ impl TransactionProposer for CarefulReader {
 
 fn read_line(line: usize, text: &str) -> Option<ProposedTransaction> {
     let columns: Vec<&str> = text.split(BETWEEN_COLUMNS).collect();
-    let [made, posted, description, amount] = columns[..] else {
+    let [made, posted, .., description, amount] = columns[..] else {
         return None;
     };
     let is_payment = amount.starts_with(['-', '–']);

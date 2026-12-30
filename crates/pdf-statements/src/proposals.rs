@@ -1,6 +1,6 @@
 use statementproof_application::{
-    DateOrder, Direction, PrintedPage, ProposalReader, ProposedRow, ProposedTransaction,
-    RowProblem, StatementEvidence,
+    DateOrder, Direction, PrintedPage, ProposalReader, ProposedPages, ProposedRow,
+    ProposedTransaction, RowProblem, StatementEvidence,
 };
 use statementproof_domain::{Currency, Date, EntryDates, Money, StatementPeriod, Transaction};
 
@@ -45,14 +45,19 @@ impl ProposalReader for PdfStatementReader {
         &self,
         evidence: &StatementEvidence,
         currency: Currency,
-        proposals: &[ProposedTransaction],
+        proposals: &ProposedPages,
     ) -> Vec<ProposedRow> {
         let period = evidence.period.found().copied();
         let read_all = |order: &DateOrder| -> Vec<Outcome> {
-            proposals
-                .iter()
-                .map(|proposal| read_proposal(proposal, currency, period, *order))
-                .collect()
+            let mut outcomes = Vec::new();
+            for (page, proposals) in proposals {
+                outcomes.extend(proposals.iter().map(|proposal| {
+                    let lines = proposal.first_line..=proposal.last_line;
+                    let bank_id = evidence.text.transaction_id(*page, &lines);
+                    read_proposal(proposal, bank_id, currency, period, *order)
+                }));
+            }
+            outcomes
         };
         let outcomes = evidence
             .text
@@ -89,6 +94,7 @@ fn prefer_readable(first: Vec<Outcome>, second: Vec<Outcome>) -> Vec<Outcome> {
 
 fn read_proposal(
     proposal: &ProposedTransaction,
+    bank_id: Option<&str>,
     currency: Currency,
     period: Option<StatementPeriod>,
     order: DateOrder,
@@ -120,7 +126,7 @@ fn read_proposal(
     };
     let cents = customer_cents(&proposal.amount, proposal.direction)?;
     Ok(Transaction {
-        bank_id: None,
+        bank_id: bank_id.map(str::to_owned),
         dates,
         description: proposal.description.clone(),
         amount: Money::from_cents(cents, currency),

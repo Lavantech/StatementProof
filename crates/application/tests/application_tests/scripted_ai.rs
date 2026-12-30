@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 
 use statementproof_application::{
     AiProblem, AssessmentRules, Direction, MissingPostingDates, PrintedPage, PrintedText,
-    ProposalReader, ProposedRow, ProposedTransaction, RowProblem, StatementEvidence,
+    ProposalReader, ProposedPages, ProposedRow, ProposedTransaction, RowProblem, StatementEvidence,
     TransactionProposer,
 };
 use statementproof_domain::{Currency, EntryDates, Money, Transaction};
@@ -84,8 +84,9 @@ impl ProposalReader for CentsReader {
         &self,
         _: &StatementEvidence,
         currency: Currency,
-        proposals: &[ProposedTransaction],
+        proposals: &ProposedPages,
     ) -> Vec<ProposedRow> {
+        let proposals = proposals.values().flatten();
         let rows = (1..).zip(proposals).map(|(number, proposal)| ProposedRow {
             number,
             outcome: read_cents(proposal, currency),
@@ -101,7 +102,7 @@ pub(crate) fn printed_pages(pages: &[&str]) -> PrintedText {
     });
     PrintedText {
         pages: pages.collect(),
-        date_orders: Vec::new(),
+        ..PrintedText::default()
     }
 }
 

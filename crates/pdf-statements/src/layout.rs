@@ -49,7 +49,7 @@ impl Page {
             .skip(line.number)
             .take_while(|lower| is_just_below(lower, line))
             .flat_map(|lower| &lower.segments)
-            .find(|segment| segment.left < label.right && label.left < segment.right)
+            .find(|segment| segment.overlaps(label))
     }
 }
 
@@ -85,6 +85,12 @@ impl Segment {
             left: words.first().map_or(0.0, |word| word.left),
             right: words.last().map_or(0.0, |word| word.right),
         }
+    }
+
+    pub(crate) fn overlaps(&self, other: &Self) -> bool {
+        let starts_before_the_end =
+            |one: &Self, other: &Self| one.left.total_cmp(&other.right).is_lt();
+        starts_before_the_end(self, other) && starts_before_the_end(other, self)
     }
 }
 

@@ -1,7 +1,8 @@
 use std::fmt::Write;
 
 use proptest::collection::vec;
-use proptest::prelude::{Just, ProptestConfig, Strategy, prop_oneof};
+use proptest::option::of;
+use proptest::prelude::{Just, ProptestConfig, Strategy, any, prop_oneof};
 use proptest::sample::select;
 use proptest::test_runner::RngSeed;
 
@@ -30,6 +31,7 @@ pub(crate) struct Row {
     pub(crate) posted: u32,
     pub(crate) name: &'static str,
     pub(crate) spent: i64,
+    pub(crate) id: Option<u64>,
 }
 
 pub(crate) fn same_statements_every_time() -> ProptestConfig {
@@ -41,8 +43,12 @@ pub(crate) fn same_statements_every_time() -> ProptestConfig {
 }
 
 pub(crate) fn statement(month: usize) -> impl Strategy<Value = MadeUpStatement> {
-    (0..500_000_i64, vec(row(), 1..12)).prop_map(move |(opening, mut rows)| {
+    let has_ids = any::<bool>();
+    (0..500_000_i64, vec(row(), 1..12), has_ids).prop_map(move |(opening, mut rows, has_ids)| {
         rows.sort_by_key(|row| row.posted);
+        for row in &mut rows {
+            row.id = row.id.filter(|_| has_ids);
+        }
         MadeUpStatement {
             month,
             opening,
@@ -57,12 +63,22 @@ fn row() -> impl Strategy<Value = Row> {
         2 => Just(425),
         1 => -300_000..0_i64,
     ];
-    (1..=LAST_DAY, 0..4_u32, select(&NAMES[..]), spent).prop_map(|(made, wait, name, spent)| Row {
-        made,
-        posted: (made + wait).min(LAST_DAY),
-        name,
-        spent,
-    })
+    let id = of(100_000..100_000_000_000_u64);
+    (1..=LAST_DAY, 0..4_u32, select(&NAMES[..]), spent, id).prop_map(
+        |(made, wait, name, spent, id)| Row {
+            made,
+            posted: (made + wait).min(LAST_DAY),
+            name,
+            spent,
+            id,
+        },
+    )
+}
+
+impl Row {
+    fn printed_id(&self) -> String {
+        self.id.map_or_else(String::new, |id| id.to_string())
+    }
 }
 
 impl MadeUpStatement {
@@ -72,19 +88,29 @@ impl MadeUpStatement {
 
     pub(crate) fn pdf(&self) -> String {
         let month = MONTHS[self.month % 12];
+        let has_ids = self.rows.iter().any(|row| row.id.is_some());
+        let in_id_column = |text: &str| {
+            if has_ids {
+                format!("{text}|")
+            } else {
+                String::new()
+            }
+        };
         let mut pdf = format!(
             "Statement period: {month} 1, 2026 – {month} {LAST_DAY}, 2026\n\
             Account number: **** **** **** 1234\n\
             Previous balance|New balance|Minimum payment\n\
             {}|{}|$10.00\n\
-            Trans date|Post date|Description|Amount (CAD)\n",
+            Trans date|Post date|{}Description|Amount (CAD)\n",
             printed(self.opening),
-            printed(self.closing())
+            printed(self.closing()),
+            in_id_column("Reference no."),
         );
         for row in &self.rows {
             let (made, posted, name) = (row.made, row.posted, row.name);
             let amount = printed(row.spent);
-            writeln!(pdf, "{month} {made}|{month} {posted}|{name}|{amount}").unwrap();
+            let id = in_id_column(&row.printed_id());
+            writeln!(pdf, "{month} {made}|{month} {posted}|{id}{name}|{amount}").unwrap();
         }
         pdf
     }
@@ -100,7 +126,7 @@ impl MadeUpStatement {
             .rows
             .iter()
             .map(|row| Exported {
-                id: String::new(),
+                id: row.printed_id(),
                 posted: format!("2026{:02}{:02}", self.month + 1, row.posted),
                 amount: units(-row.spent),
                 name: row.name.to_owned(),
