@@ -6,5 +6,6 @@ mod exports;
 mod job_records_tests;
 mod opening_tests;
 mod retention_tests;
+mod several_programs_tests;
 mod state;
 mod statement_records_tests;

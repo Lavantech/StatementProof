@@ -10,15 +10,19 @@ use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
 
 pub(crate) const JOB: &str = "0123456789abcdef0123456789abcdef";
 
+type OtherProgram = Box<dyn FnOnce(&mut InMemoryStore, usize)>;
+
 #[derive(Default)]
 pub(crate) struct InMemoryStore {
     pub(crate) recorded: Vec<RecordedStatement>,
     pub(crate) exports: Vec<(StatementRevision, ExportFormat, BTreeSet<usize>)>,
     pub(crate) job: Option<Job>,
     pub(crate) fails_at: Option<usize>,
+    pub(crate) other_program: Option<OtherProgram>,
     pub(crate) decisions: Vec<OwnerDecision>,
     pub(crate) decision_problem: Option<StoreProblem>,
     pub(crate) history_problem: Option<StoreProblem>,
+    pub(crate) next_export_problem: Option<StoreProblem>,
     pub(crate) proposed: BTreeMap<Fingerprint, ProposedPages>,
     pub(crate) matches: BTreeMap<Vec<String>, ColumnMatch>,
 }
@@ -101,6 +105,9 @@ impl StatementHistory for InMemoryStore {
         positions: &BTreeSet<usize>,
         _: &PublishedFile,
     ) -> Result<(), StoreProblem> {
+        if let Some(problem) = self.next_export_problem.take() {
+            return Err(problem);
+        }
         self.exports
             .push((exported.clone(), format, positions.clone()));
         for recorded in &mut self.recorded {
@@ -194,6 +201,10 @@ impl JobStore for InMemoryStore {
     ) -> Result<(), StoreProblem> {
         if self.fails_at == Some(position) {
             return Err(StoreProblem::Unavailable);
+        }
+        if let Some(other_program) = self.other_program.take() {
+            other_program(self, position);
+            return Err(StoreProblem::ChangedMeanwhile);
         }
         let outcome = match result {
             ItemResult::New(statement) => {

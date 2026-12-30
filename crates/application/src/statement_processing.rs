@@ -55,13 +55,11 @@ pub fn run_job<S: JobStore + StatementRecords>(
             .groups
             .iter()
             .find(|group| group.source_set() == item.sources);
-        let result = match group {
+        let mut process = |store: &mut S| match group {
             Some(group) => process_group(group, &decisions, rules, store, &mut outage),
             None => Ok(needs_review([ReviewCause::SourcesChanged])),
         };
-        result
-            .and_then(|result| store.finish_item(id, position, &result))
-            .map_err(JobProblem::Store)?;
+        finish_item(id, position, &mut process, store).map_err(JobProblem::Store)?;
         let progress = JobProgress {
             finished: position.saturating_add(1),
             total,
@@ -82,6 +80,29 @@ impl Job {
             .iter()
             .all(|group| sources.contains(&group.source_set()))
     }
+}
+
+fn finish_item<S: JobStore>(
+    id: &JobId,
+    position: usize,
+    process: &mut dyn FnMut(&mut S) -> Result<ItemResult, StoreProblem>,
+    store: &mut S,
+) -> Result<(), StoreProblem> {
+    let result = process(store)?;
+    match store.finish_item(id, position, &result) {
+        Err(StoreProblem::ChangedMeanwhile) if is_finished(id, position, store)? => Ok(()),
+        Err(StoreProblem::ChangedMeanwhile) => {
+            let result = process(store)?;
+            store.finish_item(id, position, &result)
+        }
+        finished => finished,
+    }
+}
+
+fn is_finished(id: &JobId, position: usize, jobs: &impl JobStore) -> Result<bool, StoreProblem> {
+    let job = jobs.job(id)?;
+    let item = job.as_ref().and_then(|job| job.items.get(position));
+    Ok(item.is_some_and(|item| item.outcome.is_some()))
 }
 
 fn process_group(

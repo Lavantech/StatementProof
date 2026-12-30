@@ -25,6 +25,7 @@ pub enum ExportProblem {
     FileUnreadable,
     FileDiffers,
     NotPublished(OutboxProblem),
+    NotRecorded,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,11 +86,14 @@ pub fn export_statements(
             if scope == ExportScope::NewAndCorrected && positions.is_empty() {
                 continue;
             }
-            let result = export_recorded(&recorded, &positions, tools, outbox);
-            if let Ok(exported) = &result {
-                let revision = &recorded.revision;
-                history.record_export(revision, tools.format, &positions, &exported.file)?;
-            }
+            let revision = &recorded.revision;
+            let result =
+                export_recorded(&recorded, &positions, tools, outbox).and_then(|exported| {
+                    history
+                        .record_export(revision, tools.format, &positions, &exported.file)
+                        .map(|()| exported)
+                        .map_err(|_| ExportProblem::NotRecorded)
+                });
             exports.push(StatementExport {
                 key: recorded.revision.key.clone(),
                 format: tools.format,

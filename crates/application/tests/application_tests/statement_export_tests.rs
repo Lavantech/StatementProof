@@ -6,7 +6,7 @@ use statementproof_application::ExportScope::{Everything, NewAndCorrected};
 use statementproof_application::{
     ExportFormat, ExportProblem, ExportReader, ExportScope, ExportWriter, ExportedContents,
     ExportedFile, ExportedRow, ExportedStatement, ExportedTransaction, FormatTools, Outbox,
-    OutboxProblem, PostedTransaction, PublishedFile, StatementExport, StatementKey,
+    OutboxProblem, PostedTransaction, PublishedFile, StatementExport, StatementKey, StoreProblem,
     UnreadableExport, UnwritableExport, VerifiedExport, export_statements,
 };
 use statementproof_domain::Fingerprint;
@@ -293,6 +293,22 @@ fn a_file_that_was_not_published_is_exported_again_next_time() {
         result(Err(ExportProblem::NotPublished(OutboxProblem::NameTaken)))
     );
     assert_eq!(again, result(exported(1)));
+}
+
+#[test]
+fn a_published_file_that_cannot_be_recorded_is_named_and_exported_again() {
+    let mut store = store(vec![cafe()]);
+    let april = key(day(4, 1), day(4, 30));
+    store
+        .recorded
+        .push(recorded(&statement(april, vec![cafe()])));
+    store.next_export_problem = Some(StoreProblem::Unavailable);
+    let outbox = outbox(None);
+    let mut export = || export_rows(Csv, &mut store, faithful_rows(&[cafe()]), &outbox);
+
+    assert_eq!(export(), [Err(ExportProblem::NotRecorded), exported(1)]);
+    assert_eq!(export(), [exported(1)]);
+    assert_eq!(outbox.published.into_inner().len(), 3);
 }
 
 #[test]

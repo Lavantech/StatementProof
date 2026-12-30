@@ -70,6 +70,7 @@ enum Problem {
     FileFailedItsCheck,
     FileNameTaken,
     OutboxUnavailable,
+    NotRecorded,
 }
 
 impl ExportList {
@@ -144,6 +145,7 @@ impl From<ExportProblem> for Problem {
             ExportProblem::FileUnreadable | ExportProblem::FileDiffers => Self::FileFailedItsCheck,
             ExportProblem::NotPublished(OutboxProblem::NameTaken) => Self::FileNameTaken,
             ExportProblem::NotPublished(OutboxProblem::Unwritable) => Self::OutboxUnavailable,
+            ExportProblem::NotRecorded => Self::NotRecorded,
         }
     }
 }

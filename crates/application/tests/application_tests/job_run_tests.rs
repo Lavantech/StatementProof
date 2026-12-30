@@ -3,9 +3,9 @@ use std::ops::ControlFlow;
 
 use statementproof_application::ItemOutcome::{Corrected, NeedsReview, Recorded, Unchanged};
 use statementproof_application::{
-    ConfirmedFacts, Evidence, ItemOutcome, JobId, JobProblem, JobProgress, OwnerDecision,
-    ReviewCause, StatementEvidence, StatementGroup, StatementIntake, StoreProblem, run_job,
-    start_job,
+    ConfirmedFacts, Evidence, ItemOutcome, ItemResult, JobId, JobProblem, JobProgress, JobStore,
+    OwnerDecision, ReviewCause, StatementEvidence, StatementGroup, StatementIntake, StoreProblem,
+    run_job, start_job,
 };
 use statementproof_domain::{ExtractionPlan, ReviewReason};
 
@@ -167,6 +167,47 @@ fn a_job_that_stopped_continues_with_the_first_unfinished_statement() {
         outcomes(&store),
         accounts.map(|digits| Some(Recorded(key(digits))))
     );
+}
+
+#[test]
+fn a_job_goes_on_when_another_program_finished_one_of_its_statements() {
+    let intake = intake(vec![
+        pair([1, 2], "CAFE", of_account("1111")),
+        pair([3, 4], "CAFE", of_account("2222")),
+    ]);
+    let theirs = ItemResult::NeedsReview(BTreeSet::from([ReviewCause::PdfMissing]));
+    let mut store = InMemoryStore {
+        other_program: Some(Box::new(move |store, position| {
+            let id = store.job.as_ref().unwrap().id.clone();
+            store.finish_item(&id, position, &theirs).unwrap();
+        })),
+        ..InMemoryStore::default()
+    };
+    let id = start_job(&intake, &mut store).unwrap();
+
+    assert_eq!(run(&mut store, &id, &intake), Ok(ControlFlow::Continue(())));
+
+    assert_eq!(
+        outcomes(&store),
+        [
+            Some(review(ReviewCause::PdfMissing)),
+            Some(Recorded(key("2222")))
+        ]
+    );
+}
+
+#[test]
+fn a_statement_that_another_job_recorded_meanwhile_is_looked_at_again() {
+    let cafe = || vec![pair([1, 2], "CAFE", |_| {})];
+    let mut theirs = InMemoryStore::default();
+    process(&mut theirs, cafe());
+    let mut store = InMemoryStore {
+        other_program: Some(Box::new(|store, _| store.recorded = theirs.recorded)),
+        ..InMemoryStore::default()
+    };
+
+    assert_eq!(process(&mut store, cafe()), [Unchanged(key("1234"))]);
+    assert_eq!(store.recorded[0].revision.revision, 1);
 }
 
 #[test]
