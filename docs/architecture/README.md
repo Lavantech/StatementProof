@@ -1,63 +1,27 @@
 # Architecture
 
-StatementProof is a Rust Cargo workspace. The first supported workflow will convert local credit card statements from any bank to verified OFX through MCP. Getting statements from the website of a bank will be another project with its own repository. It only has to put files into a folder that StatementProof reads, and StatementProof works without it.
+StatementProof is a Rust Cargo workspace that turns local credit card statements from any bank into verified files. Getting statements from the website of a bank will be another project with its own repository. It only has to put files into a folder that StatementProof reads, and StatementProof works without it.
 
-## What runs today
+## From a file to an export
 
-```text
-statementproof-program (the command statementproof)
-    ├── statementproof-mcp-server (serve_assistant, assistant_router, AssistantKey)
-    │     └── depends on local-processor
-    └── statementproof-model-measurement (MADE_UP_STATEMENTS, measure, Score, Verdict)
-          └── depends on the two readers, workspace-store and pdf-drawing
+1. **Take in files.** List the authorized folders of a workspace, fingerprint every file and set exact copies aside. Pair a CSV with its PDF only when the content of both agrees.
+2. **Choose the source of the transactions.** CSV rows come first, and the paired PDF adds the period, the balances and the account. A PDF without a CSV is read by an AI model if the owner chose one. XLSX statements go to review, because there is no reader for them yet.
+3. **Verify.** Compare both sources row by row with exact arithmetic, then the balances with the sum of the transactions. A correct total alone is not enough.
+4. **Compare with the history.** A clear correction becomes a new revision. An unclear one waits for the owner, and other statements go on.
+5. **Export.** Write what is new or corrected, read the file back with other code, compare it, publish it in one step and remember what it held.
 
-statementproof-local-processor (Configuration, LocalProcessor, LocalWorkspace, ModelReaders)
-    └── puts together every crate below
+The [contract](../domain/README.md) defines each step exactly.
 
-tests/ (contract tests across crates)
-    ├── statementproof-csv-statements (CsvStatementReader)
-    │     └── depends on statement-text, application and domain
-    ├── statementproof-pdf-statements (PdfStatementReader)
-    │     └── depends on statement-text, application and domain
-    ├── statementproof-statement-files (Workspaces, WorkspaceFolders, OutboxFolder)
-    │     └── depends on application and domain
-    ├── statementproof-ofx-export (OfxWriter, OfxReader)
-    │     └── depends on application and domain
-    ├── statementproof-csv-xlsx-export (CsvWriter, CsvReader, XlsxWriter, XlsxReader)
-    │     └── depends on application and domain
-    ├── statementproof-workspace-store (WorkspaceStore, Retention)
-    │     └── depends on application and domain
-    ├── statementproof-language-models (OllamaModel, OpenAiModel, AnthropicModel, ApiKey)
-    │     └── depends on ai-reading and application
-    ├── statementproof-ai-reading (LanguageModel, Question, PageReader, ColumnNameReader, Disclosure)
-    │     └── depends on application and domain
-    ├── statementproof-statement-text (parse_cents, parse_date, establish_date_order)
-    │     └── depends on application and domain
-    ├── statementproof-application (StatementSource, FormatDetector, StatementParser,
-    │   EvidenceReader, ExportWriter, ExportReader, Outbox, StatementHistory,
-    │   JobStore, DecisionStore, TransactionProposer, ProposalReader,
-    │   ProposalStore, ColumnMatcher, ColumnMatchStore, take_in_statements, match_statements, plan_extraction, reconcile,
-    │   VerifiedStatement, compare_with_history, assess_group, start_job, run_job,
-    │   review_statements, discard_wrong_reading, decide, take_back_csv_answers,
-    │   export_statements)
-    │     └── depends on domain
-    └── statementproof-domain (SourceFormat, ExtractionPlan, ReviewReason, Money,
-        Currency, Date, EntryDates, Transaction, StatementPeriod, MaskedAccount,
-        AmountOwed, Fingerprint)
-```
+## Boundaries
 
-Production behavior today is an MCP server over standard input and output, or over HTTP on a home server in Docker, forms that ask the owner through the assistant, file intake from authorized folders, the matching of each CSV to its PDF, deterministic source selection, the financial types, a reader for CSV statements from any bank, a reader for evidence in their paired PDFs, the comparison of the two, a history of verified statements, jobs that continue after an interruption, checked decisions of the owner, unknown CSV columns matched by the owner, PDFs read by an AI model the owner chose, and the export of recorded statements as OFX, CSV or XLSX. `statementproof-language-models` is the only crate that opens a connection to another service. The readers and the export writers work on bytes. `statementproof-statement-files` opens and writes files, and `statementproof-workspace-store` keeps the database. File intake hands source selection one associated and deduplicated group at a time. It cannot authorize any financial action. See the [contract](../domain/README.md).
-
-## Intended boundaries
-
-Use a modular monolith with application-owned ports. Dependencies point inward. The domain has no dependencies on adapters, I/O, databases or AI. The application coordinates work and owns narrow interfaces. Infrastructure implements those interfaces. `statementproof-local-processor` is the composition root. It constructs the adapters and takes the policy from the configuration file.
+A modular monolith. Dependencies point inward, and the domain knows nothing about files, databases, formats or AI. The application coordinates the work and owns narrow interfaces, and the other crates implement them. `statementproof-local-processor` puts everything together and takes the policy from the configuration file.
 
 ```mermaid
 flowchart TD
   MCP[MCP server] --> App[Application use cases]
   Forms[Forms for the owner] --> MCP
   App --> Domain[Domain rules and evidence]
-  Readers[Bank readers] --> Ports[Application ports]
+  Readers[Statement readers] --> Ports[Application ports]
   Providers[AI models] --> Reading[Page reading and hidden words]
   Reading --> Ports
   Storage[SQLite and local files] --> Ports
@@ -66,13 +30,60 @@ flowchart TD
   Ports --> Domain
 ```
 
-Once implemented, each job follows this sequence.
+- The readers and the export writers work on bytes. Only `statementproof-statement-files` opens and writes statement files, and only `statementproof-workspace-store` opens the database.
+- `statementproof-language-models` is the only crate that connects to another service.
+- Nothing can authorize a financial action.
 
-1. Authorize a workspace and discover local inputs. Fingerprint files, filter exact duplicates and associate complementary sources only when identity and evidence agree.
-2. Select a primary transaction source. Parse trusted CSV rows first. Send XLSX to review until a reader exists. Use a paired PDF for missing evidence. Optional AI may propose values within the privacy policy.
-3. Normalize with exact arithmetic. Reconcile row evidence, period boundaries, amounts, counts and signed balance changes. A balanced total alone is insufficient.
-4. Resolve identity across statements. Apply only unambiguous corrections as new revisions. Queue ambiguous cases for the owner and revalidate their resolutions. Unaffected accounts can proceed.
-5. Export eligible revisions, independently validate the result, then publish atomically. Record successful export membership for future incremental requests.
+## Crates
+
+Every crate is in `crates/` and is named `statementproof-` and its folder.
+
+| Crate | Responsibility | Built on |
+| --- | --- | --- |
+| [domain](../../crates/domain/src/lib.rs) | Money, currencies, dates, transactions, statement periods, masked accounts, fingerprints, source formats and review reasons | |
+| [application](../../crates/application/src/lib.rs) | The interfaces for everything outside. File intake, matching, source selection, reconciliation, verified statements, their history, owner decisions, jobs and exports | domain |
+| [statement-text](../../crates/statement-text/src/lib.rs) | Amounts and dates as statements write them, shared by the readers | application |
+| [csv-statements](../../crates/csv-statements/src/lib.rs) | Detecting and reading CSV statements from any bank | statement-text |
+| [pdf-statements](../../crates/pdf-statements/src/lib.rs) | Reading evidence from the PDF statement of any bank | statement-text |
+| [ai-reading](../../crates/ai-reading/src/lib.rs) | Asking a model about a page or about column names, hiding words, and checking the answer | application |
+| [language-models](../../crates/language-models/src/lib.rs) | The connections to Ollama, OpenAI and Anthropic | ai-reading |
+| [statement-files](../../crates/statement-files/src/lib.rs) | Listing and reading files in the authorized folders, and publishing files in the outbox | application |
+| [ofx-export](../../crates/ofx-export/src/lib.rs) | Writing a verified statement as OFX and reading it back | application |
+| [csv-xlsx-export](../../crates/csv-xlsx-export/src/lib.rs) | Writing the transactions of a verified statement as a table and reading them back | application |
+| [workspace-store](../../crates/workspace-store/src/lib.rs) | Statements, revisions, jobs, export history and owner decisions of one workspace in SQLite | application |
+| [local-processor](../../crates/local-processor/src/lib.rs) | The configuration file, and all of the above put together for each workspace | all above |
+| [mcp-server](../../crates/mcp-server/src/lib.rs) | The tools for an assistant and their answers, the forms for the owner, and the key for calls over HTTP | local-processor, statement-text |
+| [pdf-drawing](../../crates/pdf-drawing/src/lib.rs) | Drawing a made-up statement as PDF, for the measurement and the tests | |
+| [model-measurement](../../crates/model-measurement/src/lib.rs) | Made-up statements with known answers, and how well an AI model reads them | the readers, workspace-store, pdf-drawing |
+| [program](../../crates/program/src/main.rs) | The command `statementproof` | mcp-server, model-measurement |
+
+Each crate has its own tests in `tests/`. These cover more than one crate.
+
+| Tests | What they cover |
+| --- | --- |
+| [Across crates](../../tests/main.rs) | From files in a folder to a file in the outbox, a crash in the middle of a job, made-up statements with one mistake each, and the links in these documents |
+| [Program](../../crates/program/tests/program_tests/main.rs) | The built program driven by an MCP client, directly and over HTTP |
+| [Container](../../crates/program/tests/container_tests/main.rs) | The Docker setup, a backup and its recovery, and the performance targets |
+| [Acceptance](../../crates/program/tests/acceptance_tests/main.rs) | A run with real statements outside the repository |
+
+## Libraries
+
+| For | Library |
+| --- | --- |
+| Dates and exact amounts | [jiff](https://crates.io/crates/jiff), [rust_decimal](https://crates.io/crates/rust_decimal) |
+| Reading CSV and PDF | [csv](https://crates.io/crates/csv), [pdf_oxide](https://crates.io/crates/pdf_oxide), [unicode-normalization](https://crates.io/crates/unicode-normalization) for names with accents |
+| Staying inside authorized folders and publishing a file in one step | [cap-std](https://crates.io/crates/cap-std), [cap-tempfile](https://crates.io/crates/cap-tempfile) |
+| Writing OFX and reading it back | [quick-xml](https://crates.io/crates/quick-xml), [roxmltree](https://crates.io/crates/roxmltree) |
+| Writing XLSX and reading it back | [rust_xlsxwriter](https://crates.io/crates/rust_xlsxwriter), [calamine](https://crates.io/crates/calamine) |
+| Storage and database versions | [rusqlite](https://crates.io/crates/rusqlite) with its bundled SQLite, [rusqlite_migration](https://crates.io/crates/rusqlite_migration) |
+| The Model Context Protocol and its answers | [rmcp](https://crates.io/crates/rmcp), [tokio](https://crates.io/crates/tokio), [serde](https://crates.io/crates/serde), [serde_json](https://crates.io/crates/serde_json), [schemars](https://crates.io/crates/schemars) |
+| Assistants on other devices | [axum](https://crates.io/crates/axum), [http](https://crates.io/crates/http), [getrandom](https://crates.io/crates/getrandom) for the key |
+| AI models | [ureq](https://crates.io/crates/ureq) |
+| Fingerprints and hashes | [sha2](https://crates.io/crates/sha2), [base16ct](https://crates.io/crates/base16ct) |
+| Command line, configuration and setup | [clap](https://crates.io/crates/clap), [toml](https://crates.io/crates/toml), [etcetera](https://crates.io/crates/etcetera) for the usual folders, [which](https://crates.io/crates/which) to find programs |
+| Names of review causes | [strum](https://crates.io/crates/strum) |
+| Drawing made-up statements | [pdf-writer](https://crates.io/crates/pdf-writer) |
+| Tests only | [proptest](https://crates.io/crates/proptest), [tempfile](https://crates.io/crates/tempfile), [ofx-kit](https://crates.io/crates/ofx-kit) as an OFX reader by someone else, [comrak](https://crates.io/crates/comrak) for the links in these documents |
 
 ## Storage and trust
 
@@ -94,7 +105,7 @@ The [MCP server](../mcp/README.md) returns opaque job references, progress and m
 
 ## Roadmap
 
-Stages are listed in planned order.
+Stages are listed in planned order. All of them are done except the last one, which [waits for the owner](../release/README.md).
 
 | Stage | Completion evidence |
 | --- | --- |

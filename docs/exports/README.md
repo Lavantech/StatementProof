@@ -1,0 +1,27 @@
+# Exports
+
+Ask your assistant to export your statements, and name a format if you want, such as "export my statements as XLSX". Without a name, StatementProof writes the formats in the setting [`export_formats`](../settings/README.md#workspaces). The files appear in your export folder.
+
+| Format | Use it for |
+| --- | --- |
+| OFX | Budget and finance programs. It also holds the period and the closing balance. |
+| XLSX | Excel, LibreOffice and other spreadsheet programs. Dates and amounts are real dates and numbers. |
+| CSV | Programs that import CSV |
+
+## What an export holds
+
+An export holds every transaction that is new or corrected since the last one. Each format remembers its own exports, so the first CSV after months of OFX holds everything. If you lost your files, ask the assistant to export everything again.
+
+StatementProof never overwrites a file and never invents a transaction ID. The ID is the one from the bank, or it is missing. Every file is read back and compared with the statement before it appears.
+
+CSV and XLSX have the columns `Posting date`, `Transaction date`, `Description`, `Amount`, `Currency`, `Account ending` and `Transaction ID`. Purchases are negative.
+
+## Look at the transactions yourself
+
+The assistant only ever gives you counts and dates. To see the transactions, open an XLSX or CSV export, or import the OFX file into your finance app.
+
+## Open a CSV in a spreadsheet program
+
+Prefer XLSX. A spreadsheet program may change long numbers and leading zeros of a CSV when it opens one.
+
+A CSV has no way to say that a text is not a formula. So when a description or an ID starts like one, with `=`, `+`, `-` or `@`, the CSV has a `'` in front of it. XLSX does not need that.

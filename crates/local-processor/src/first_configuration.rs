@@ -5,8 +5,7 @@ use serde::Serialize;
 
 use crate::ConfigurationProblem;
 
-const GUIDE: &str =
-    "https://github.com/Lavantech/StatementProof/blob/main/docs/mcp/README.md#settings";
+const GUIDE: &str = "https://github.com/Lavantech/StatementProof/blob/main/docs/settings/README.md";
 
 #[derive(Debug, Clone, Copy)]
 pub struct FirstWorkspace<'a> {

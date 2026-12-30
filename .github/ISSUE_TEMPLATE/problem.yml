@@ -1,0 +1,43 @@
+name: Something is wrong
+description: A statement is read wrong, an answer makes no sense, or the program fails.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. **Never post anything from a real statement**, not even a screenshot or a file name. Describe the problem with made-up merchants, amounts and account numbers. Leave out the name of the bank.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Made-up lines that show it
+      description: For a CSV, keep the column names, the separator and the way dates and amounts are written, and change everything else.
+      placeholder: |
+        Posting date;Description;Amount
+        2026-05-04;Corner bakery;12,40
+      render: text
+  - type: input
+    id: codes
+    attributes:
+      label: Reason codes
+      description: The codes that your assistant or the form named, if there were any.
+      placeholder: balance_change_differs
+  - type: input
+    id: version
+    attributes:
+      label: Version and system
+      description: What "statementproof --version" prints, or the commit. Say whether you use macOS, Linux or Docker, and which assistant.
+    validations:
+      required: true
+  - type: checkboxes
+    id: made_up
+    attributes:
+      label: Data
+      options:
+        - label: Everything in this report is made up.
+          required: true

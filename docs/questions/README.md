@@ -71,7 +71,7 @@ When the transactions that AI read do not agree with the PDF, the form says what
 
 Forms are a part of the Model Context Protocol called elicitation. Not every assistant shows them. When yours does not, the export reports the question as `not_possible`, and the statement waits.
 
-You can let the assistant ask you in the conversation instead. Add this table to the [configuration file](../mcp/README.md#set-it-up) and restart.
+You can let the assistant ask you in the conversation instead. Add this table to the [configuration file](../settings/README.md) and restart.
 
 ```toml
 [assistant]

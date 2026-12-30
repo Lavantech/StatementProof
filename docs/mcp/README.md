@@ -1,68 +1,17 @@
-# MCP server
+# Tools for the assistant
 
-StatementProof runs on your computer and answers an AI assistant through the [Model Context Protocol](https://modelcontextprotocol.io/). The assistant starts it and talks to it over standard input and output. It opens no network port. To reach it from other devices, set up a [home server](../homelab/README.md) instead. It calls no other service unless you choose an [AI model](../ai/README.md) for PDFs without a CSV.
+StatementProof answers an AI assistant through the [Model Context Protocol](https://modelcontextprotocol.io/). This page lists every tool, every field of an answer and every error. The [setup](../setup/README.md) explains how to connect an assistant.
 
-You can ask your assistant, for example, "export my new statements". StatementProof then checks them, [asks you](../questions/README.md) for what is missing in a form that the assistant shows, and writes the files for your budget program or spreadsheet into your outbox. The assistant's model cannot see a transaction or your answers, and it cannot approve or change anything.
-
-## Set it up
-
-1. Install the program. With [Homebrew](https://brew.sh/), on macOS or Linux:
-
-   ```sh
-   brew tap lavantech/statementproof https://github.com/Lavantech/StatementProof
-   brew install --HEAD lavantech/statementproof/statementproof
-   ```
-
-   `--HEAD` builds the newest version from its source, because there is no release yet. The full name tells Homebrew that you trust this formula. Without Homebrew, install [Rust](https://rustup.rs/) and run `cargo install --locked --git https://github.com/Lavantech/StatementProof statementproof-program`.
-
-2. Create the folders and the configuration file, and connect Claude Code if it is installed.
-
-   ```sh
-   statementproof setup
-   ```
-
-3. For another assistant, copy the settings that `setup` prints into its MCP settings.
-4. Put your statements into the folder that `setup` names, and ask your assistant to export them.
-
-| What `setup` creates | Where | Option to choose another place |
-| --- | --- | --- |
-| Folder for your statements | `~/StatementProof/statements` | `--statements` |
-| Folder for exported files | `~/StatementProof/exports` | `--exports` |
-| Folder for the database | `~/.local/share/statementproof/personal` | `--state` |
-| Configuration file | `~/.config/statementproof/config.toml` | `--config` |
-
-Only you can read them. None of the folders may contain another, and your assistant should not be able to read any of them. Running `setup` again never changes a configuration, a statement or a database. `--skip-claude-code` leaves Claude Code alone. The variables `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the last two places.
-
-You can also write the configuration file yourself. Use full paths.
-
-```toml
-[workspaces.personal]
-statements = ["/Users/you/StatementProof/statements"]
-outbox = "/Users/you/StatementProof/exports"
-state = "/Users/you/.local/share/statementproof/personal"
-```
-
-Every command reads the file in the usual place. For another file, add `--config` and its path, or set the variable `STATEMENTPROOF_CONFIG`.
-
-The assistant has to show forms for the questions, which the protocol calls elicitation. [Not every assistant does](../questions/README.md#an-assistant-without-forms). An export takes as long as you need for the form. If your assistant ends the call too early, raise its time limit for this server.
-
-If the program does not start, run the same command in a terminal. It names the folder, workspace or setting that is wrong.
-
-### Settings
-
-Each workspace has its own table. A name uses `a` to `z`, `0` to `9`, `-` and `_`, and the assistant sees it. Do not put an account number in it. An unknown setting is refused, so a spelling mistake cannot pass unnoticed.
-
-| Setting | Meaning |
+| Tool | What it does |
 | --- | --- |
-| `statements` | Folders with your CSV and PDF files. StatementProof only reads them. |
-| `outbox` | Folder for exported files |
-| `state` | Folder for the database |
-| `retention` | `"persistent"`, the default, `"stateless"`, or `{ hybrid = { days_after_export = 30 } }`. See [storage and trust](../architecture/README.md#storage-and-trust). |
-| `export_formats` | Which files an export writes when you name no format: any of `"ofx"`, `"csv"` and `"xlsx"`. `["ofx"]` by default. See [export formats](#export-formats). |
-| `missing_posting_dates` | `"block_export"`, the default, sends a statement without posting dates to review. `"use_transaction_dates"` uses the transaction dates instead. Only this file can change it, never the assistant. |
-| `ai` | Which model reads a PDF without a CSV and suggests what unknown CSV columns mean: `"local"`, `"cloud"` or `"cloud_with_full_text"`. Nobody by default. See [using AI](../ai/README.md). |
+| [`export_statements`](#export_statements) | Processes every statement, asks you for what is missing and writes the files. Most requests need only this one. |
+| [`list_statements`](#list_statements) | Counts the files and lists the recorded statements |
+| [`process_statements`](#process_statements) | Processes the statements in the background without exporting them |
+| [`get_status`](#get_status) | Reports the progress of that |
+| [`list_review_items`](#list_review_items) | Lists the statements that wait for you |
+| [`answer_questions`](#answer_questions) | Passes on your answers. It exists only when you [allow it](../questions/README.md#an-assistant-without-forms). |
 
-The models have the tables `ai.local` and `ai.cloud`, and a [home server](../homelab/README.md#settings-under-server) has the table `server`. The table `assistant` has one setting, `may_pass_answers`. It lets an [assistant without forms](../questions/README.md#an-assistant-without-forms) ask you in the conversation and is `false` by default.
+No tool can approve a statement, change a transaction, choose a folder or change a setting.
 
 ## What the assistant sees
 
@@ -208,21 +157,3 @@ A call that cannot be answered returns one field, `error`.
 | `internal` | A fault in StatementProof |
 
 A call with an unknown input or value is refused with a short text instead.
-
-## Export formats
-
-| Format | Use it for |
-| --- | --- |
-| OFX | Budget and finance programs. It also holds the period and the closing balance. |
-| XLSX | Excel, LibreOffice and other spreadsheet programs. Dates and amounts are real dates and numbers. |
-| CSV | Programs that import CSV |
-
-Ask for one by name, such as "export my statements as XLSX", or set `export_formats`. Each format remembers its own exports, so the first CSV after months of OFX holds everything.
-
-CSV and XLSX have the columns `Posting date`, `Transaction date`, `Description`, `Amount`, `Currency`, `Account ending` and `Transaction ID`. Purchases are negative. The transaction ID is empty when the bank gave none.
-
-A CSV has no way to say that a text is not a formula. So when a description or an ID starts like one, with `=`, `+`, `-` or `@`, the CSV has a `'` in front of it. XLSX does not need that. A spreadsheet program may also change long numbers and leading zeros of a CSV when it opens one, so prefer XLSX there.
-
-## Look at the transactions yourself
-
-The assistant only ever gives you counts and dates. To see the transactions, open an XLSX or CSV export from your outbox, or import the OFX file into your finance app.

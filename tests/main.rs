@@ -1,4 +1,5 @@
 mod csv_statement_contract;
+mod document_links_contract;
 mod file_intake_contract;
 #[path = "support/made_up_statement.rs"]
 mod made_up_statement;
