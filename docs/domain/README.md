@@ -305,7 +305,7 @@ A gap never blocks an export. It is computed from what is recorded each time, so
 
 For each statement and format it writes the file, reads it back through `ExportReader`, compares every field with the verified statement, hands the file to the `Outbox` and records the export with its format. The first problem stops that file, and the next one continues. An interruption between publishing and recording is harmless, because the same export gives the same file.
 
-An incremental OFX file still states the full statement's period and closing balance. A corrected transaction with a bank ID keeps the same FITID. Actual Budget then updates its text and keeps the old amount, so the owner has to change a corrected amount there.
+An incremental OFX file still states the full statement's period and closing balance. A corrected transaction with a bank ID keeps the same FITID. A budget program may then update the text and keep the old amount, so the owner has to check a corrected amount there.
 
 `OfxWriter` writes OFX 2.1.1 for one credit card statement.
 

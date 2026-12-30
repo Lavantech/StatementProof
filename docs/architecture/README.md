@@ -115,7 +115,7 @@ Stages are listed in planned order. All of them are done except the last one, wh
 | CSV statements | One deterministic reader for any bank's column layout, checked against independently calculated transactions. Anything a file leaves unclear is confirmed by the owner, never guessed |
 | PDF evidence | Read balances, period and masked account identity from a paired PDF without AI. Reconcile them with the CSV and flag contradictions without silent changes |
 | File intake | Workspaces, authorized folders, exact duplicate filtering and matching each CSV to its PDF by content |
-| OFX | Validated credit card exports that keep the bank's own transaction IDs and never invent one, tested against independent readers and a manual Actual Budget import of synthetic data |
+| OFX | Validated credit card exports that keep the bank's own transaction IDs and never invent one, tested against independent readers and a manual import of synthetic data into a budget program |
 | Persistence | SQLite migrations, revisions, duplicate handling, incremental exports, checkpoints and recovery tests |
 | MCP | Bulk jobs, progress, counts for each statement, review status and exports through a local server |
 | Review | The owner answers open questions through the assistant, and each answer is checked before it counts |
