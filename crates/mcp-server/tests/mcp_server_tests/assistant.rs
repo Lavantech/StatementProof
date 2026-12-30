@@ -25,6 +25,7 @@ type Answering = Arc<dyn Fn(usize, &Value) -> ElicitResult + Send + Sync>;
 #[derive(Clone)]
 pub(crate) struct Owner {
     answering: Option<Answering>,
+    patience: usize,
     shown: Arc<Mutex<Vec<Value>>>,
 }
 
@@ -59,13 +60,10 @@ impl Owner {
     pub(crate) fn answering(
         answer: impl Fn(usize, &Value) -> ElicitResult + Send + Sync + 'static,
     ) -> Self {
-        Self::answering_everything(move |shown, form| {
-            if shown < PATIENCE {
-                answer(shown, form)
-            } else {
-                cancel()
-            }
-        })
+        Self {
+            patience: PATIENCE,
+            ..Self::answering_everything(answer)
+        }
     }
 
     pub(crate) fn answering_everything(
@@ -73,6 +71,7 @@ impl Owner {
     ) -> Self {
         Self {
             answering: Some(Arc::new(answer)),
+            patience: usize::MAX,
             shown: Arc::default(),
         }
     }
@@ -80,6 +79,7 @@ impl Owner {
     pub(crate) fn without_forms() -> Self {
         Self {
             answering: None,
+            patience: 0,
             shown: Arc::default(),
         }
     }
@@ -110,6 +110,9 @@ impl ClientHandler for Owner {
             form["order"] = json!(requested_schema.property_order);
         }
         let mut shown = self.shown.lock().unwrap();
+        if shown.len() == self.patience {
+            return Err(ErrorData::internal_error("asked too often", None));
+        }
         let answer = self.answering.as_ref().unwrap()(shown.len(), &form);
         shown.push(form);
         Ok(answer)
