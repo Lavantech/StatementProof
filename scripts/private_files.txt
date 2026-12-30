@@ -1,0 +1,1 @@
+\.(csv|ofx|qfx|qif|pdf|xlsx?|zip|tar|t?gz|jsonl|png|jpe?g|sqlite[^/]*|db|log|key|pem|env)$

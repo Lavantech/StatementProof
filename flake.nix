@@ -36,18 +36,19 @@
           )
         );
 
-      versionNeededBy =
+      versionInScript =
         script: lib.head (builtins.match ".*\nversion=([0-9.]+)\n.*" (builtins.readFile script));
 
-      neededBy =
-        script: tool:
-        let
-          needed = versionNeededBy script;
-        in
+      exactly =
+        needed: source: tool:
         lib.throwIf (tool.version != needed) ''
-          nixpkgs has ${tool.pname} ${tool.version}, but ${baseNameOf script} needs ${needed}.
-          Run "nix flake update nixpkgs", or change the version in the script, ci.yml and CONTRIBUTING.md.
+          nixpkgs has ${tool.pname} ${tool.version}, but ${baseNameOf source} needs ${needed}.
+          Run "nix flake update nixpkgs", or change the version there, in ci.yml, in CONTRIBUTING.md and in the dev container.
         '' tool;
+
+      neededBy = script: exactly (versionInScript script) script;
+
+      prekSettings = ./prek.toml;
     in
     {
       devShells = forEachSystem (pkgs: {
@@ -61,6 +62,7 @@
             }))
             (neededBy ./scripts/check_dependencies.sh pkgs.cargo-deny)
             (neededBy ./scripts/check_tests_notice_broken_code.sh pkgs.cargo-mutants)
+            (exactly (lib.importTOML prekSettings).minimum_prek_version prekSettings pkgs.prek)
           ];
         };
       });

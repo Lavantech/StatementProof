@@ -2,8 +2,8 @@
 set -eu
 CDPATH= cd -P "$(dirname "$0")/.."
 
-image=zricethezav/gitleaks:v8.30.1
-private_files='\.(csv|ofx|qfx|qif|pdf|xlsx?|zip|tar|t?gz|jsonl|png|jpe?g|sqlite[^/]*|db|log|key|pem|env)$'
+version=$(sed -n 's/.*with gitleaks \(v[0-9.]*\)".*/\1/p' prek.toml)
+image=zricethezav/gitleaks:${version:?prek.toml does not name the version of gitleaks}
 
 if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
     echo 'error: this checkout lacks the full history. Run: git fetch --unshallow' >&2
@@ -11,7 +11,7 @@ if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
 fi
 
 added=$(git log --all -m --no-renames --diff-filter=A --name-only --format= -z | tr '\000\n' '\n?')
-found=$(printf '%s\n' "$added" | sort -u | grep -Ei "$private_files" || true)
+found=$(printf '%s\n' "$added" | sort -u | grep -Ei -f scripts/private_files.txt || true)
 if [ -n "$found" ]; then
     printf 'error: the history holds files that could be statements, databases or keys\n%s\n' "$found" >&2
     exit 1

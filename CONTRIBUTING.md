@@ -23,13 +23,14 @@ Then choose one of three ways. All of them use the version of Rust in `rust-tool
 
 | Way | What to do | What you get |
 | --- | --- | --- |
-| **Nix** | Install [Nix](https://nixos.org/download/) with [flakes turned on](https://wiki.nixos.org/wiki/Flakes#Setup) and run `nix develop`. With [direnv](https://direnv.net/), run `direnv allow` once and the shell opens by itself. | Rust, a C compiler, rust-analyzer, cargo-deny and cargo-mutants, without a virtual machine. Not for Macs with an Intel processor. |
-| **Dev container** | Open the folder in VS Code with the [Dev Containers](https://code.visualstudio.com/docs/devcontainers/containers) extension, or in GitHub Codespaces | Rust and rust-analyzer in Docker |
-| **rustup** | Install [rustup](https://rustup.rs/) and the build tools: `xcode-select --install` on macOS, `build-essential` on Ubuntu or Debian | Rust. The other tools are listed under [Checks](#checks). |
+| **Nix** | Install [Nix](https://nixos.org/download/) with [flakes turned on](https://wiki.nixos.org/wiki/Flakes#Setup) and run `nix develop`. With [direnv](https://direnv.net/), run `direnv allow` once and the shell opens by itself. | Rust, a C compiler, rust-analyzer, prek, cargo-deny and cargo-mutants, without a virtual machine. Not for Macs with an Intel processor. |
+| **Dev container** | Open the folder in VS Code with the [Dev Containers](https://code.visualstudio.com/docs/devcontainers/containers) extension, or in GitHub Codespaces | Rust, rust-analyzer and prek in Docker |
+| **rustup** | Install [rustup](https://rustup.rs/) and the build tools: `xcode-select --install` on macOS, `build-essential` on Ubuntu or Debian. Then run `cargo install --locked prek@0.6.2`. | Rust and prek. The other tools are listed under [Checks](#checks). |
 
-Run every check that CI runs on your system. When it passes, you are ready.
+Turn on the [checks before a commit](#before-a-commit-and-a-push), then run every check that CI runs on your system. When it passes, you are ready.
 
 ```sh
+prek install
 sh scripts/check.sh
 ```
 
@@ -39,7 +40,7 @@ sh scripts/check.sh
 
 1. Create a branch from `main` and name it after the issue, such as `31-french-csv`.
 2. Write the test first and see it fail. Then write the code.
-3. Run `cargo test --workspace --locked` while you work, and `sh scripts/check.sh` before you commit. A warning is a failure.
+3. Run `cargo test --workspace --locked` while you work. `sh scripts/check.sh` runs by itself before a push. A warning is a failure.
 4. Run `sh scripts/check_tests_notice_broken_code.sh main`. It shows which changes to your code no test would notice.
 5. Add a line under **Unreleased** in the [changelog](CHANGELOG.md) when a user will notice the change. Say what they can do now, not how it is built.
 6. Read your diff, commit with `--signoff` and open a pull request. Keep it small, and describe what a user or a caller sees and what happens when something fails.
@@ -95,12 +96,26 @@ Each script runs on your computer the same way as in CI.
 | --- | --- | --- |
 | `check.sh` | Comments, files that are never compiled, format, Clippy and all tests | |
 | `check_tests_notice_broken_code.sh <base branch>` | Whether a test fails when a changed function is broken | `cargo install --locked cargo-mutants@27.1.0` |
+| `check_private_data.sh` | Whether a file could be a statement, a database or a key, and whether a line holds a number that could be a real card | |
 | `check_dependencies.sh` | Known flaws and unsuitable licenses in the dependencies | `cargo install --locked cargo-deny@0.22.3` |
 | `check_for_secrets.sh` | Secrets, and files that could be statements, in the whole history | Docker |
 | `check_homebrew_formula.sh` | Whether Homebrew can install StatementProof. CI runs it when the formula or the Rust version changes. It refuses to run elsewhere unless you allow it. | Homebrew |
 | `check_release.sh` | Whether the version, the changelog and the tag [fit together](docs/release/README.md#publishing-a-release) | |
 
 No check can recognize a real merchant or amount, so read the staged diff yourself before any commit.
+
+### Before a commit and a push
+
+`prek install` lets Git run the checks of `prek.toml` for you. The repository is public, so a statement or a key must never get into a commit.
+
+| When | What stops it |
+| --- | --- |
+| Before a commit, in a few seconds | A statement, database, key or card number, a secret, a file above 500 KB, a comment, a Rust file that is never compiled or not formatted, a conflict marker, a broken TOML, YAML or JSON file, or a commit on `main` |
+| Before a push, in some minutes | Everything in `check.sh` |
+
+`prek run` checks what you staged, and `prek run --all-files` checks every file. The first commit takes longer, because prek builds gitleaks. CI runs the same checks, so skipping them with `--no-verify` only moves the failure there. A secret that was pushed is public at once, so never skip them for a file you did not read.
+
+### Good to know
 
 **Broken code.** A passing test can still miss a mistake. The script breaks each changed function in small ways and runs that crate's own tests. It works on copies of the checkout, and `JOBS=4` uses four at the same time. A break that no test notices is printed as `MISSED`. Add a test that fails for it, or delete the code if it does nothing. The script refuses to run while Git does not know a new Rust file, because it would skip that file. CI runs it on every pull request, against the branch it targets, in four parts at the same time. `PART=0/4` runs the first of them.
 

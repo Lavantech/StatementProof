@@ -83,10 +83,14 @@ jobs:
         run: sh scripts/check_for_secrets.sh
       - name: Install the Rust version pinned in rust-toolchain.toml
         run: rustup toolchain install
-      - name: Install the tool that checks dependencies with taiki-e/install-action v2.91.13
+      - name: Install the tools that check dependencies and commits with taiki-e/install-action v2.91.13
         uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd
         with:
-          tool: cargo-deny@0.22.3
+          tool: cargo-deny@0.22.3,prek@0.6.2
+      - name: Run the checks that also run before every commit
+        env:
+          PREK_SKIP: no-commit-to-branch,gitleaks
+        run: prek run --all-files --show-diff-on-failure
       - name: Check the licenses and known flaws of the dependencies
         run: sh scripts/check_dependencies.sh
 

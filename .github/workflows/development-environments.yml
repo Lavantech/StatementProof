@@ -6,6 +6,7 @@ on:
       - flake.nix
       - flake.lock
       - .envrc
+      - prek.toml
       - .devcontainer/**
       - rust-toolchain.toml
       - scripts/check_dependencies.sh
