@@ -1,6 +1,6 @@
 # Rules for coding agents
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Run `sh scripts/check.sh` before you say a change is done, and `sh scripts/check_tests_notice_broken_code.sh <base branch>` before you open a pull request. CI runs both.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Run `sh scripts/check.sh` before you say a change is done, and `sh scripts/check_tests_notice_broken_code.sh <base branch>` before you open a pull request. CI runs both. Run `prek install` once in a new clone, and never commit or push with `--no-verify`.
 
 These mistakes happened more than once. A check now fails when they come back.
 
@@ -12,6 +12,7 @@ These mistakes happened more than once. A check now fails when they come back.
 | A small file takes minutes or gigabytes | `crates/pdf-statements/tests/pdf_statements_tests/untrusted_pdf_tests.rs` |
 | A test passes although the code is broken | `scripts/check_tests_notice_broken_code.sh` |
 | A comment in the code | `scripts/check_comments.sh` |
+| A statement, database, key or card number in a commit | `scripts/check_private_data.sh` |
 
 When you fix a mistake of one of these kinds, add the case to its check first and see it fail.
 

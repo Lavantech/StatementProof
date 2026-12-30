@@ -1,0 +1,63 @@
+minimum_prek_version = "0.6.2"
+default_install_hook_types = ["pre-commit", "pre-push"]
+default_stages = ["pre-commit"]
+
+[[repos]]
+repo = "builtin"
+hooks = [
+  { id = "no-commit-to-branch", name = "No commit on main", args = ["--branch", "main"] },
+  { id = "check-added-large-files", name = "No file above 500 KB", args = ["--maxkb=500", "--enforce-all"] },
+  { id = "check-merge-conflict", name = "No conflict markers", args = ["--assume-in-merge"] },
+  { id = "check-case-conflict", name = "No names that only differ in case" },
+  { id = "check-toml", name = "TOML can be read" },
+  { id = "check-yaml", name = "YAML can be read" },
+  { id = "check-json", name = "JSON can be read" },
+]
+
+[[repos]]
+repo = "local"
+
+[[repos.hooks]]
+id = "private-data"
+name = "No statements, databases, keys or card numbers"
+entry = "sh scripts/check_private_data.sh"
+language = "system"
+require_serial = true
+
+[[repos.hooks]]
+id = "comments"
+name = "No comments"
+entry = "sh scripts/check_comments.sh"
+language = "system"
+pass_filenames = false
+
+[[repos.hooks]]
+id = "compiled"
+name = "Every Rust file is compiled"
+entry = "sh scripts/check_every_rust_file_is_compiled.sh"
+language = "system"
+files = '\.rs$'
+pass_filenames = false
+
+[[repos.hooks]]
+id = "format"
+name = "Rust format"
+entry = "cargo fmt --all -- --check"
+language = "system"
+files = '\.rs$'
+pass_filenames = false
+
+[[repos.hooks]]
+id = "all-checks"
+name = "Clippy and all tests"
+entry = "sh scripts/check.sh"
+language = "system"
+stages = ["pre-push"]
+always_run = true
+pass_filenames = false
+verbose = true
+
+[[repos]]
+repo = "https://github.com/gitleaks/gitleaks"
+rev = "83d9cd684c87d95d656c1458ef04895a7f1cbd8e"
+hooks = [{ id = "gitleaks", name = "No secrets, with gitleaks v8.30.1" }]
