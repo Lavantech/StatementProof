@@ -20,7 +20,7 @@ pub use configuration::{
 pub use first_configuration::{FirstWorkspace, first_configuration};
 pub use job_status::{JobFailure, JobState, JobStatus, StartedJob};
 pub use local_processor::{LocalProcessor, SetupProblem};
-pub use local_workspace::{LocalWorkspace, ProcessingProblem};
+pub use local_workspace::{AnotherReading, LocalWorkspace, ProcessingProblem};
 pub use model_readers::{AiSetupProblem, ModelReaders};
 pub use private_file::{create_private_file, write_private_file};
 pub use private_panics::hide_panic_messages;

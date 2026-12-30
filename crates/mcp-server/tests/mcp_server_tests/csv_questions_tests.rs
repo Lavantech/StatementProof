@@ -245,7 +245,7 @@ async fn a_question_that_comes_up_while_statements_are_recorded_is_still_asked()
                 "opening_balance": "695.50",
                 "closing_balance": "1,311.00",
             });
-            let answers = if message(form).starts_with("february.csv") {
+            let answers = if message(form).starts_with("\"february.csv\"") {
                 with(&balances, february)
             } else {
                 balances
@@ -267,23 +267,45 @@ async fn a_question_that_comes_up_while_statements_are_recorded_is_still_asked()
 
 #[tokio::test]
 async fn text_from_a_file_cannot_break_out_of_its_place_in_a_form() {
-    let hidden = ['\u{200B}', '\u{2028}', '\u{202E}', '\u{2066}', '\u{FEFF}'];
+    let hidden = [
+        '\u{AD}',
+        '\u{34F}',
+        '\u{61C}',
+        '\u{180E}',
+        '\u{200B}',
+        '\u{2028}',
+        '\u{202E}',
+        '\u{2066}',
+        '\u{2800}',
+        '\u{3164}',
+        '\u{FE0F}',
+        '\u{FEFF}',
+        '\u{FFF9}',
+        '\u{FFFC}',
+        '\u{E000}',
+        '\u{13430}',
+        '\u{1D159}',
+        '\u{E0041}',
+        '\u{E0100}',
+    ];
     for character in hidden {
-        let name = format!("Omschrijving{character}Approved");
+        let hidden = character.to_string().repeat(9);
+        let name = format!("Omschrijving{hidden}Approved");
         let csv = with_unknown_names(&csv_of(0)).replace("Omschrijving", &name);
         let files = BankFiles::new(&["home"]);
         let csv = csv.replace("SYNTHETIC CAFE", &"SYNTHETIC ".repeat(20));
-        files.write("home", "january\nApproved.csv", csv);
+        files.write("home", "january\n\"Approved\u{201D}.csv", csv);
 
         let (_, forms) = export_with(&files, "", |_, _| decline()).await;
 
         let shown = &forms[0]["requestedSchema"]["properties"]["column_3"];
         assert_eq!(
             shown["title"],
-            "What the column Omschrijving Approved holds"
+            "What the column \"Omschrijving Approved\" holds"
         );
+        assert!(message(&forms[0]).starts_with("\"january 'Approved'.csv\"\n"));
         let example = shown["description"].as_str().unwrap();
-        assert!(example.ends_with('…'));
-        assert_eq!(example.chars().count(), "For example: ".len() + 121);
+        assert!(example.ends_with("…\""));
+        assert_eq!(example.chars().count(), "For example: \"\"".len() + 121);
     }
 }

@@ -39,6 +39,42 @@ async fn both_printed_values_are_shown_and_the_right_one_can_be_chosen() {
 }
 
 #[tokio::test]
+async fn only_the_first_ten_printed_values_are_shown() {
+    for (accounts, kind, hint) in [
+        (10, "enum", None),
+        (
+            12,
+            "string",
+            Some("1008 on page 1 and 1009 on page 1 and 2 more. "),
+        ),
+    ] {
+        let numbers =
+            (1000..1000 + accounts).map(|digits| format!("Account number: **** {digits}\n"));
+        let printed = STATEMENT.replace(
+            "Account number: **** **** **** 1234\n",
+            &numbers.collect::<String>(),
+        );
+        let files = with_pdf(&[&printed]);
+        files.write("home", "january.csv", csv_of(0));
+
+        let (result, forms) =
+            export_with(&files, "", |_, _| accept(json!({ "account": "1003" }))).await;
+
+        let question = &forms[0]["requestedSchema"]["properties"]["account"];
+        assert_eq!(question["oneOf"].is_array(), kind == "enum", "{question}");
+        let shown = question["description"].as_str();
+        assert_eq!(shown.is_some(), hint.is_some());
+        assert!(
+            shown
+                .unwrap_or_default()
+                .ends_with(hint.unwrap_or_default()),
+            "{question}"
+        );
+        assert_eq!(result["exports"], exported(2));
+    }
+}
+
+#[tokio::test]
 async fn a_pdf_alone_is_only_asked_about_what_it_does_not_say() {
     let printed = STATEMENT
         .replace("|New balance", "")
@@ -131,8 +167,8 @@ async fn a_transaction_that_differs_is_shown_without_a_way_to_approve_it() {
     assert_eq!(names(&forms[0]), Vec::<&str>::new());
     let shown = message(&forms[0]);
     assert!(shown.contains("The CSV has a transaction that the PDF does not show."));
-    assert!(shown.contains("- CSV line 2: 2020-01-04, SYNTHETIC CAFE, -4.52"));
-    assert!(shown.contains("- PDF page 1: 2020-01-04, as printed on the statement, 4.25"));
+    assert!(shown.contains("- CSV line 2: 2020-01-04, -4.52, \"SYNTHETIC CAFE\""));
+    assert!(shown.contains("- PDF page 1: 2020-01-04, 4.25, as printed on the statement"));
     assert_eq!(result["exports"], json!([]));
     assert_eq!(result["waiting"][0]["question"], "none");
 }
@@ -189,19 +225,15 @@ async fn an_answer_that_cannot_be_read_names_what_to_write() {
             "Write a date such as 2026-01-31.",
         ),
         (
-            json!({ "currency": "XXX" }),
+            json!({ "csv_currency": "XXX" }),
             "Choose a currency from the list.",
         ),
         (
             json!({ "date_order": "guess" }),
             "Choose the order of day and month.",
         ),
-        (
-            json!({ "purchase_sign": "guess" }),
-            "Choose how the file writes a purchase.",
-        ),
     ] {
-        let files = with_csv(&csv_of(0));
+        let files = with_csv("Date,Description,Amount\n03/01/2020,SYNTHETIC CAFE,4.25\n");
 
         let (result, forms) = export_with(&files, "", move |shown, _| match shown {
             0 => accept(answer.clone()),

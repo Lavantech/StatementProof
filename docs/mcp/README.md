@@ -124,7 +124,7 @@ Input: `workspace`, `scope` and `formats`. The scope `new_and_corrected`, the de
 
 ### `answer_questions`
 
-Passes on what you said in the conversation and then continues like `export_statements`, with the same result. This tool exists only when the configuration says `may_pass_answers = true`.
+Passes on what you said in the conversation and then continues like `export_statements`, with the same result. This tool exists only when the configuration says `may_pass_answers = true`. An answer to a question that was not asked is ignored. After a restart of the program, the questions are asked again.
 
 Input: `workspace`, the `question_id`, `answers`, which holds your answers by their `name`, and the `formats` of the export that asked.
 

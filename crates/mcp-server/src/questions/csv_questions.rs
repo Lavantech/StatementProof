@@ -3,11 +3,12 @@ use statementproof_application::{
 };
 use strum::IntoEnumIterator;
 
-use super::form::{Choice, Kind, Question, currencies, plain};
+use super::form::{Choice, Kind, Question, currencies};
 use super::open_item::OpenItem;
 use super::question_names::{
     COLUMN_NAMES, CSV_CURRENCY, DATE_ORDER, DAY_FIRST, MONTH_FIRST, NOT_USED, column_question,
 };
+use super::shown_text::quoted;
 use super::wording::name_field;
 
 impl OpenItem<'_> {
@@ -75,14 +76,14 @@ impl OpenItem<'_> {
             .enumerate()
             .map(|(position, column)| {
                 let suggested = suggested.get(position).copied().flatten();
-                let label = format!("What the column {} holds", plain(&column.name));
+                let label = format!("What the column {} holds", quoted(&column.name));
                 let question = Question::new(
                     column_question(position),
                     label,
                     Kind::Choice(choices.clone()),
                 );
                 let question = if self.showing.shows_transactions {
-                    question.with_hint(format!("For example: {}", plain(&column.example)))
+                    question.with_hint(format!("For example: {}", quoted(&column.example)))
                 } else {
                     question
                 };

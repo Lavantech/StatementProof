@@ -23,6 +23,7 @@ use crate::full_disk::{accept_results, refuse_results};
 use crate::synthetic_statement::{csv_of, pdf_of};
 
 const LONGEST_JOB: Duration = Duration::from_secs(20);
+const SHORT_WHILE: Duration = Duration::from_millis(100);
 const MORE_FILES_THAN_ALLOWED: usize = 10_001;
 
 struct Home {
@@ -224,6 +225,26 @@ fn a_wait_ends_at_its_limit_and_the_next_one_goes_on_with_the_same_job() {
     assert_eq!(second.job.id, first.job.id);
     assert_eq!(third.state, JobState::Finished);
     assert_ne!(third.job.id, first.job.id);
+}
+
+#[test]
+fn a_wait_that_joins_a_running_job_also_processes_what_came_later() {
+    let ollama = FakeOllama::start(Mood::Right);
+    let home = Home::new(with_a_pdf_alone(), &ollama.settings());
+    let unanswered = ollama.hold_answers();
+    let first = home.workspace().process().unwrap();
+    home.files.add_month("home", 1);
+
+    let status = thread::scope(|scope| {
+        let wait = scope.spawn(|| home.workspace().process_within(LONGEST_JOB).unwrap());
+        thread::sleep(SHORT_WHILE);
+        drop(unanswered);
+        wait.join().unwrap()
+    });
+
+    assert_ne!(status.job.id, first.id);
+    assert_eq!(status.state, JobState::Finished);
+    assert_eq!(status.job.items.len(), 2);
 }
 
 #[test]

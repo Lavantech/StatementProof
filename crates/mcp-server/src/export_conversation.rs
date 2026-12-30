@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::time::Instant;
 
 use rmcp::RoleServer;
 use rmcp::handler::server::tool::IntoCallToolResult;
@@ -8,6 +9,7 @@ use rmcp::service::RequestContext;
 use serde_json::Value;
 
 use crate::AssistantOptions;
+use crate::asked_questions::AskedQuestions;
 use crate::export_run::{Asking, Export, ExportRun, Progress, Reply, Step};
 use crate::questions::Form;
 use crate::requests::ExportRequest;
@@ -19,6 +21,7 @@ const AFTER_POSITION: char = '-';
 
 pub(crate) struct ExportConversation<'a> {
     pub(crate) workspaces: &'a WorkspaceAccess,
+    pub(crate) asked: &'a AskedQuestions,
     pub(crate) options: AssistantOptions,
     pub(crate) context: &'a RequestContext<RoleServer>,
 }
@@ -97,6 +100,7 @@ impl ExportConversation<'_> {
         let scope = request.scope.into();
         let formats = request.formats.iter().copied().map(Into::into).collect();
         let longest_wait = self.options.longest_wait;
+        let asked = self.asked.clone();
         self.workspaces
             .one(request.workspace.clone(), move |name, workspace| {
                 let export = Export {
@@ -105,11 +109,13 @@ impl ExportConversation<'_> {
                     scope,
                     formats,
                     asking,
+                    asked: &asked,
+                    called: Instant::now(),
                     longest_wait,
                 };
                 let step = match replies {
                     Some(replies) => {
-                        run.take(workspace, replies)?;
+                        run.take(&export, replies)?;
                         run.go_on(export)?
                     }
                     None => run.start(export)?,

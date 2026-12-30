@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use schemars::JsonSchema;
 use serde::Serialize;
 use statementproof_application::{
-    ExportProblem, LeftOut, OutboxProblem, RecordedStatement, ReviewItem, StatementExport,
+    ExportProblem, LeftOut, OutboxProblem, RecordedStatement, ReviewCause, ReviewItem,
+    StatementExport,
 };
 use statementproof_domain::Date;
 use statementproof_local_processor::JobStatus;
@@ -12,7 +13,7 @@ use super::days::{days, written};
 use super::job_answers::{State, why_it_stopped};
 use super::statement_gaps::{Gap, gaps_in};
 use super::written_form::WrittenForm;
-use crate::questions::{Form, open_causes};
+use crate::questions::Form;
 
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct ExportList {
@@ -96,13 +97,10 @@ impl ExportList {
 }
 
 impl Waiting {
-    pub(crate) fn new(item: &ReviewItem, question: Asked) -> Self {
+    pub(crate) fn new(item: &ReviewItem, causes: &BTreeSet<ReviewCause>, question: Asked) -> Self {
         let (first_day, last_day) = written(days_of(item));
         Self {
-            causes: open_causes(item)
-                .into_iter()
-                .map(|cause| cause.code())
-                .collect(),
+            causes: causes.iter().map(|cause| cause.code()).collect(),
             first_day,
             last_day,
             question,

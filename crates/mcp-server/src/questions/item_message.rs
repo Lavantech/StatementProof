@@ -2,10 +2,12 @@ use std::collections::BTreeSet;
 
 use statementproof_application::{Assessment, ReviewCause, StatementGroup};
 
-use super::form::plain;
 use super::open_item::{OpenItem, Problem, causes_of};
+use super::shown_text::{first_of, quoted};
 use super::transactions::{as_read, as_written, differences, evidence_in};
 use super::wording::{explain, name_needed};
+
+const MOST_FILES: usize = 10;
 
 impl OpenItem<'_> {
     pub(super) fn message(&self) -> String {
@@ -78,10 +80,9 @@ impl OpenItem<'_> {
 }
 
 pub(super) fn file_names(group: &StatementGroup) -> String {
-    let names: Vec<String> = group
+    let names = group
         .sources
         .iter()
-        .map(|source| plain(&source.file.path().display().to_string()))
-        .collect();
-    names.join(" and ")
+        .map(|source| quoted(&source.file.path().display().to_string()));
+    first_of(names.collect(), MOST_FILES).join(" and ")
 }

@@ -126,6 +126,34 @@ fn only_the_owner_can_read_what_the_setup_creates() {
 }
 
 #[test]
+fn a_folder_that_others_can_read_is_named_by_every_setup_and_not_changed() {
+    let home = Home::new();
+    let statements = home.path("it's $(touch pwned)");
+    fs::create_dir(&statements).unwrap();
+    fs::set_permissions(&statements, Permissions::from_mode(0o750)).unwrap();
+    let first = home.set_up(&["--statements", statements.to_str().unwrap()]);
+    let second = home.set_up(&[]);
+
+    for output in [first, second] {
+        assert_eq!(output.matches("may be able to read").count(), 1, "{output}");
+        assert_eq!(mode(&statements), 0o750);
+        let advice = output.lines().find(|line| line.starts_with("chmod "));
+        let mut shell = std::process::Command::new("/bin/sh");
+        shell.args(["-c", advice.unwrap()]);
+        assert!(
+            shell
+                .current_dir(home.folder.path())
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert_eq!(mode(&statements), 0o700);
+        assert!(!home.path("pwned").exists());
+        fs::set_permissions(&statements, Permissions::from_mode(0o750)).unwrap();
+    }
+}
+
+#[test]
 fn claude_code_is_connected_for_every_project() {
     let home = Home::with_claude_code(KEEPS_ITS_ARGUMENTS);
 

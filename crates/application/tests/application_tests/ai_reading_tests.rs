@@ -554,12 +554,18 @@ fn only_a_wrong_reading_of_the_named_pdf_is_discarded() {
         (wrong(), WITHOUT_AI),
         (pair([1, 2], "CAFE", |_| {}), ai.rules()),
     ] {
-        discard_wrong_reading(&group.source_set(), &intake, &rules, &mut store).unwrap();
+        let sources = group.source_set();
+        let is_discarded = discard_wrong_reading(&sources, &intake, &rules, &mut store);
+        assert_eq!(is_discarded, Ok(false));
         assert_eq!(kept(&store), [1, 1]);
     }
 
-    discard_wrong_reading(&wrong().source_set(), &intake, &ai.rules(), &mut store).unwrap();
-    assert_eq!(kept(&store), [0, 1]);
+    for (is_discarded, left) in [(true, [0, 1]), (false, [0, 1])] {
+        let sources = wrong().source_set();
+        let result = discard_wrong_reading(&sources, &intake, &ai.rules(), &mut store);
+        assert_eq!(result, Ok(is_discarded));
+        assert_eq!(kept(&store), left);
+    }
 }
 
 #[test]

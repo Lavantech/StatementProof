@@ -2,9 +2,10 @@ use statementproof_application::{
     RecordedStatement, ReviewCause, ReviewItem, StatementReview, find_gaps,
 };
 
-use super::form::{Form, plain};
+use super::form::Form;
 use super::item_message::file_names;
 use super::open_item::open_causes;
+use super::shown_text::{first_of, quoted};
 use super::statement_gaps::{describe, is_new};
 use super::transactions::differences;
 use super::wording::{explain, explain_refusal};
@@ -33,16 +34,12 @@ pub(crate) fn notice(
     })
 }
 
-fn section(introduction: &str, mut lines: Vec<String>) -> Option<String> {
+fn section(introduction: &str, lines: Vec<String>) -> Option<String> {
     if lines.is_empty() {
         return None;
     }
-    let left = lines.len().saturating_sub(MOST_NAMED);
-    if left > 0 {
-        lines.truncate(MOST_NAMED);
-        lines.push(format!("and {left} more"));
-    }
-    Some(format!("{introduction}\n\n- {}", lines.join("\n- ")))
+    let lines = first_of(lines, MOST_NAMED).join("\n- ");
+    Some(format!("{introduction}\n\n- {lines}"))
 }
 
 fn unusable_files(
@@ -74,7 +71,7 @@ fn unusable_files(
             (!reasons.is_empty()).then(|| format!("{names}: {reasons}{details}"))
         });
     let of_refused = review.left_out.refused.iter().map(|refused| {
-        let name = plain(&refused.file.path().display().to_string());
+        let name = quoted(&refused.file.path().display().to_string());
         format!("{name}: {}", explain_refusal(refused.problem))
     });
     of_items.chain(of_refused).collect()

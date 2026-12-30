@@ -4,7 +4,7 @@ use statementproof_application::{
 };
 use statementproof_domain::{Date, Transaction};
 
-use super::form::plain;
+use super::shown_text::{first_of, quoted};
 use super::wording::amount;
 
 const MOST_SHOWN: usize = 5;
@@ -25,20 +25,18 @@ pub(super) fn differences(group: &StatementGroup, assessment: &Assessment) -> Ve
     if differences.is_empty() {
         return differences;
     }
-    let left = differences.len().saturating_sub(MOST_SHOWN);
     let introduction = "Transactions to look at. A purchase is negative, and a line of the PDF \
         shows its amount as printed.";
     [introduction.to_owned()]
         .into_iter()
-        .chain(differences.into_iter().take(MOST_SHOWN))
-        .chain((left > 0).then(|| format!("- and {left} more")))
+        .chain(first_of(differences, MOST_SHOWN).into_iter().map(as_item))
         .collect()
 }
 
 pub(super) fn as_written(group: &StatementGroup) -> Vec<String> {
     let rows = with_an_amount(group).map(|transaction| {
-        let cents = transaction.source_amount().cents();
-        line(None, date_of(transaction), transaction.description(), cents)
+        let written = amount(transaction.source_amount().cents());
+        as_item(line(transaction, &written))
     });
     ["The file writes these transactions:".to_owned()]
         .into_iter()
@@ -54,8 +52,7 @@ pub(super) fn as_read(group: &StatementGroup) -> Vec<String> {
         } else {
             "you owe less"
         };
-        let row = line(None, date_of(transaction), transaction.description(), cents);
-        format!("{row}, {meaning}")
+        as_item(line(transaction, &format!("{}, {meaning}", amount(cents))))
     });
     ["StatementProof reads the amounts like this:".to_owned()]
         .into_iter()
@@ -118,13 +115,11 @@ fn describe_row(number: u64, statement: &ParsedStatement, place: &str) -> String
         .find(|row| row.line == number)
         .and_then(|row| row.outcome.as_ref().ok());
     match transaction {
-        Some(transaction) => line(
-            Some(&place),
-            date_of(transaction),
-            transaction.description(),
-            transaction.customer_amount().cents(),
-        ),
-        None => format!("- {place}: this row cannot be read"),
+        Some(transaction) => {
+            let read = amount(transaction.customer_amount().cents());
+            format!("{place}: {}", line(transaction, &read))
+        }
+        None => format!("{place}: this row cannot be read"),
     }
 }
 
@@ -133,23 +128,26 @@ fn describe_entry(entry: &StatementEntry) -> String {
         PrintedDates::Unclear => None,
         PrintedDates::One(date) | PrintedDates::Two(_, date) => Some(date),
     };
-    let place = format!("PDF page {}", entry.page);
-    line(
-        Some(&place),
-        date,
-        "as printed on the statement",
-        entry.printed_cents,
+    format!(
+        "PDF page {}: {}{}, as printed on the statement",
+        entry.page,
+        before_the_amount(date),
+        amount(entry.printed_cents)
     )
 }
 
-fn date_of(transaction: &Transaction) -> Option<Date> {
-    transaction
+fn line(transaction: &Transaction, amount: &str) -> String {
+    let date = transaction
         .posting_date()
-        .or(transaction.transaction_date())
+        .or(transaction.transaction_date());
+    let description = quoted(transaction.description());
+    format!("{}{amount}, {description}", before_the_amount(date))
 }
 
-fn line(place: Option<&str>, date: Option<Date>, description: &str, cents: i64) -> String {
-    let place = place.map(|place| format!("{place}: ")).unwrap_or_default();
-    let date = date.map(|date| format!("{date}, ")).unwrap_or_default();
-    format!("- {place}{date}{}, {}", plain(description), amount(cents))
+fn before_the_amount(date: Option<Date>) -> String {
+    date.map(|date| format!("{date}, ")).unwrap_or_default()
+}
+
+fn as_item(line: String) -> String {
+    format!("- {line}")
 }

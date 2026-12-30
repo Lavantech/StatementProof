@@ -10,6 +10,7 @@ use statementproof_local_processor::{
 
 use crate::assistant_settings::{ClaudeCode, ServerCommand};
 use crate::default_places::{DefaultPlaces, FIRST_WORKSPACE};
+use crate::open_folders;
 use crate::settings::{describe, open_processor, read_configuration};
 
 const OWNER_ONLY: u32 = 0o700;
@@ -37,15 +38,17 @@ pub(crate) fn set_up(wanted: &WantedSetup) -> Result<(), String> {
     let is_elsewhere = wanted.config.is_some();
     let config = place(wanted.config.as_ref(), &places.config)?;
     let mut output = io::stdout();
-    if config.exists() {
+    let configuration = if config.exists() {
         wanted.refuse_folders_for(&config)?;
-        open_processor(&read_configuration(&config)?)?;
+        let configuration = read_configuration(&config)?;
+        open_processor(&configuration)?;
         writeln!(output, "Kept {}", config.display()).map_err(describe)?;
+        configuration
     } else {
         let statements = place(wanted.statements.as_ref(), &places.statements)?;
         let exports = place(wanted.exports.as_ref(), &places.exports)?;
         let state = place(wanted.state.as_ref(), &places.state)?;
-        create_first_workspace(
+        let configuration = create_first_workspace(
             &config,
             FirstWorkspace {
                 name: FIRST_WORKSPACE,
@@ -62,6 +65,10 @@ pub(crate) fn set_up(wanted: &WantedSetup) -> Result<(), String> {
             exports.display()
         )
         .map_err(describe)?;
+        configuration
+    };
+    for warning in open_folders::warnings(&configuration).map_err(describe)? {
+        writeln!(output, "\n{warning}").map_err(describe)?;
     }
     let command = ServerCommand::new(is_elsewhere.then_some(config.as_path()))?;
     if !wanted.skip_claude_code {
@@ -89,7 +96,10 @@ impl WantedSetup {
     }
 }
 
-fn create_first_workspace(config: &Path, workspace: FirstWorkspace<'_>) -> Result<(), String> {
+fn create_first_workspace(
+    config: &Path,
+    workspace: FirstWorkspace<'_>,
+) -> Result<Configuration, String> {
     let text = first_configuration(workspace).map_err(describe)?;
     let configuration = Configuration::parse(&text).map_err(describe)?;
     for folder in [workspace.statements, workspace.outbox, workspace.state] {
@@ -100,7 +110,8 @@ fn create_first_workspace(config: &Path, workspace: FirstWorkspace<'_>) -> Resul
         create_folder(folder)?;
     }
     create_private_file(config, &text)
-        .map_err(|error| format!("cannot write {}: {error}", config.display()))
+        .map_err(|error| format!("cannot write {}: {error}", config.display()))?;
+    Ok(configuration)
 }
 
 fn create_folder(folder: &Path) -> Result<(), String> {

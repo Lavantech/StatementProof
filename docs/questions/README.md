@@ -65,7 +65,7 @@ If a match was wrong, choose to take your earlier answers about the CSV back. Th
 
 ## A PDF that AI read wrong
 
-When the transactions that AI read do not agree with the PDF, the form says what is wrong and offers to let AI read the PDF again. That forgets the first reading. It helps most after you chose another model. A statement that is already recorded is never read again.
+When the transactions that AI read do not agree with the PDF, the form says what is wrong and offers to let AI read the PDF again. That forgets the first reading. It helps most after you chose another model, and the same PDF is read again three times at most until you restart. A statement that is already recorded is never read again.
 
 ## An assistant without forms
 

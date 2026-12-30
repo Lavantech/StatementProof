@@ -89,6 +89,6 @@ async fn files_that_no_answer_can_fix_and_gaps_are_named_together() {
     let sections: Vec<&str> = message(&forms[0]).split("\n\n").collect();
     assert_eq!(forms.len(), 1);
     assert_eq!(sections.len(), 4);
-    assert!(sections[1].starts_with("- damaged.pdf: "));
+    assert!(sections[1].starts_with("- \"damaged.pdf\": "));
     assert!(sections[3].starts_with("- Account ending in 1234"));
 }

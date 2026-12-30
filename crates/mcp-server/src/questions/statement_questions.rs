@@ -8,8 +8,11 @@ use super::open_item::OpenItem;
 use super::question_names::{
     ACCOUNT, BALANCE_DATE, CLOSING_BALANCE, CURRENCY, FIRST_DAY, LAST_DAY, OPENING_BALANCE,
 };
+use super::shown_text::first_of;
 use super::transactions::evidence_in;
 use super::wording::amount;
+
+const MOST_VALUES: usize = 10;
 
 impl OpenItem<'_> {
     pub(super) fn about_the_statement(&self) -> Vec<Question> {
@@ -120,6 +123,12 @@ fn about_the_account(evidence: &StatementEvidence) -> Question {
         .iter()
         .map(|candidate| candidate.value.last_digits())
         .collect();
+    if digits.len() > MOST_VALUES {
+        let shown = shown_on_the_pdf(&evidence.account, |account| {
+            account.last_digits().to_owned()
+        });
+        return Question::new(ACCOUNT, label, Kind::Digits).with_hint(shown.unwrap_or_default());
+    }
     let choices = digits
         .into_iter()
         .map(|digits| Choice::new(digits, format!("•••• {digits}")));
@@ -134,9 +143,9 @@ fn shown_on_the_pdf<T>(evidence: &Evidence<T>, show: impl Fn(&T) -> String) -> O
     let Evidence::Conflicting { candidates } = evidence else {
         return None;
     };
-    let shown: Vec<String> = candidates
+    let shown = candidates
         .iter()
-        .map(|candidate| format!("{} on page {}", show(&candidate.value), candidate.page))
-        .collect();
-    Some(format!("The PDF shows {}. ", shown.join(" and ")))
+        .map(|candidate| format!("{} on page {}", show(&candidate.value), candidate.page));
+    let shown = first_of(shown.collect(), MOST_VALUES).join(" and ");
+    Some(format!("The PDF shows {shown}. "))
 }

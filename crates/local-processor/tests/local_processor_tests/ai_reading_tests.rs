@@ -8,7 +8,9 @@ use statementproof_application::StatementField::{
 use statementproof_application::{
     ConfirmedColumns, ItemOutcome, MatchedColumn, OwnerDecision, ReviewCause, ReviewItem, SourceSet,
 };
-use statementproof_local_processor::{Configuration, JobState, LocalProcessor, LocalWorkspace};
+use statementproof_local_processor::{
+    AnotherReading, Configuration, JobState, LocalProcessor, LocalWorkspace,
+};
 
 use crate::bank_files::BankFiles;
 use crate::fake_ollama::{FakeOllama, Mood, with_unknown_names};
@@ -49,7 +51,8 @@ fn process(processor: &LocalProcessor) -> Vec<ItemOutcome> {
 fn read_again(processor: &LocalProcessor) -> Vec<ItemOutcome> {
     let workspace = &processor.workspaces()["home"];
     let sources = sources(workspace);
-    workspace.read_again(&sources).unwrap();
+    let reading = workspace.read_again(&sources, LONGEST_JOB).unwrap();
+    assert!(matches!(reading, AnotherReading::Started(_)));
     wait(workspace)
 }
 
@@ -128,6 +131,57 @@ fn a_wrong_reading_is_kept_until_the_owner_asks_for_another() {
         [ItemOutcome::Unchanged(_)]
     ));
     assert_eq!(ollama.questions_asked(), 2);
+}
+
+#[test]
+fn a_pdf_is_read_again_three_times_at_most() {
+    let files = with_pdf();
+    files.add_month("home", 1);
+    let ollama = FakeOllama::start(Mood::LeavesOneOut);
+    let processor = open(&files, &ollama.settings());
+    process(&processor);
+    for _ in 0..3 {
+        read_again(&processor);
+    }
+    let workspace = &processor.workspaces()["home"];
+
+    let refused = workspace.read_again(&sources(workspace), LONGEST_JOB);
+
+    assert_eq!(refused, Ok(AnotherReading::TooMany));
+    assert_eq!(ollama.questions_asked(), 4);
+    let other = workspace.take_in().unwrap().groups[1].source_set();
+    let started = workspace.read_again(&other, LONGEST_JOB).unwrap();
+    assert!(matches!(started, AnotherReading::Started(_)));
+    wait(workspace);
+}
+
+#[test]
+fn only_a_reading_that_was_thrown_away_counts_as_another_one() {
+    let files = with_pdf();
+    let ollama = FakeOllama::start(Mood::Invents);
+    let processor = open(&files, &ollama.settings());
+    process(&processor);
+    for _ in 0..4 {
+        read_again(&processor);
+    }
+    ollama.set(Mood::LeavesOneOut);
+    process(&processor);
+    let workspace = &processor.workspaces()["home"];
+    files.write("home", "later.pdf", pdf_of(1));
+    let unanswered = ollama.hold_answers();
+    workspace.process().unwrap();
+    for _ in 0..4 {
+        let busy = workspace.read_again(&sources(workspace), Duration::ZERO);
+        assert_eq!(busy, Ok(AnotherReading::StillBusy));
+    }
+    drop(unanswered);
+    wait(workspace);
+    ollama.set(Mood::Right);
+
+    assert!(matches!(
+        read_again(&processor)[0],
+        ItemOutcome::Recorded(_)
+    ));
 }
 
 #[test]

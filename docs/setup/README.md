@@ -37,7 +37,7 @@ cargo install --locked --git https://github.com/Lavantech/StatementProof stateme
 | Folder for the database | `~/.local/share/statementproof/personal` | `--state` |
 | Configuration file | `~/.config/statementproof/config.toml` | `--config` |
 
-Only you can read them. None of the folders may contain another, and your assistant should not be able to read any of them. The variables `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the last two places.
+Only you can read what `setup` creates. When others can read a folder that existed before, `setup` leaves it as it is, and every run says so. None of the folders may contain another, and your assistant should not be able to read any of them. The variables `XDG_CONFIG_HOME` and `XDG_DATA_HOME` move the last two places.
 
 Running `setup` again never changes a configuration, a statement or a database. `--skip-claude-code` leaves Claude Code alone. The [settings](../settings/README.md) explain what you can change in the configuration file.
 

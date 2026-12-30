@@ -18,7 +18,9 @@ use super::question_names::{
 };
 
 const ACCOUNT_DIGITS: usize = 4;
+const LONGEST_ANSWER: usize = 20_000;
 const YES: &str = "true";
+
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) struct Answers(BTreeMap<String, String>);
 
@@ -62,6 +64,16 @@ impl Answers {
         self.is_yes(ANSWER_AGAIN)
     }
 
+    pub(crate) fn limited_to(mut self, asked: &BTreeSet<String>) -> Self {
+        self.0.retain(|name, _| asked.contains(name));
+        self
+    }
+
+    pub(crate) fn without_long_ones(mut self) -> Self {
+        self.0.retain(|_, answer| !is_too_long(answer));
+        self
+    }
+
     pub(crate) fn without_another_reading(mut self) -> Self {
         self.0.remove(READ_AGAIN);
         self
@@ -80,6 +92,9 @@ impl Answers {
     }
 
     pub(crate) fn read(&self, item: &ReviewItem) -> Result<OwnerDecision, Unreadable> {
+        if self.0.values().any(|answer| is_too_long(answer)) {
+            return Err(Unreadable("An answer is too long."));
+        }
         let next = item.next_decision.clone();
         let columns = match item.group.unknown_columns() {
             Some(unknown) => self.read_match(unknown)?,
@@ -248,4 +263,8 @@ impl Answers {
         }
         read(self.get(name)).map(Some).ok_or(Unreadable(reason))
     }
+}
+
+fn is_too_long(answer: &str) -> bool {
+    answer.len() > LONGEST_ANSWER
 }
