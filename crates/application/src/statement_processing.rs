@@ -11,6 +11,8 @@ use crate::{
     StatementIntake, StatementPdf, StatementRecords, StoreProblem, assess_pdf,
 };
 
+const MOST_LOOKS_AT_A_STATEMENT: usize = 5;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JobProgress {
     pub finished: usize,
@@ -86,15 +88,17 @@ fn finish_item<S: JobStore>(
     process: &mut dyn FnMut(&mut S) -> Result<ItemResult, StoreProblem>,
     store: &mut S,
 ) -> Result<(), StoreProblem> {
-    let result = process(store)?;
-    match store.finish_item(id, position, &result) {
-        Err(StoreProblem::ChangedMeanwhile) if is_finished(id, position, store)? => Ok(()),
-        Err(StoreProblem::ChangedMeanwhile) => {
-            let result = process(store)?;
-            store.finish_item(id, position, &result)
+    for _ in 0..MOST_LOOKS_AT_A_STATEMENT {
+        let result = process(store)?;
+        match store.finish_item(id, position, &result) {
+            Err(StoreProblem::ChangedMeanwhile) if is_finished(id, position, store)? => {
+                return Ok(());
+            }
+            Err(StoreProblem::ChangedMeanwhile) => {}
+            finished => return finished,
         }
-        finished => finished,
     }
+    Err(StoreProblem::ChangedMeanwhile)
 }
 
 fn is_finished(id: &JobId, position: usize, jobs: &impl JobStore) -> Result<bool, StoreProblem> {

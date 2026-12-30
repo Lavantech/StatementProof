@@ -214,6 +214,45 @@ fn a_statement_that_another_job_recorded_meanwhile_is_looked_at_again() {
 }
 
 #[test]
+fn a_job_goes_on_when_its_statement_is_finished_while_it_looks_again() {
+    let intake = intake(vec![pdf(1, "CAFE", |_| {})]);
+    let theirs = ItemResult::NeedsReview(BTreeSet::from([ReviewCause::AiNeeded]));
+    let mut store = InMemoryStore {
+        other_program: Some(Box::new(move |store, _| {
+            store.other_program = Some(Box::new(move |store, position| {
+                let id = store.job.as_ref().unwrap().id.clone();
+                store.finish_item(&id, position, &theirs).unwrap();
+            }));
+        })),
+        ..InMemoryStore::default()
+    };
+    let id = start_job(&intake, &mut store).unwrap();
+
+    assert_eq!(run(&mut store, &id, &intake), Ok(ControlFlow::Continue(())));
+
+    assert_eq!(outcomes(&store), [Some(review(ReviewCause::AiNeeded))]);
+}
+
+#[test]
+fn a_job_stops_when_the_workspace_changes_every_time_it_looks() {
+    fn change(store: &mut InMemoryStore, _: usize) {
+        store.other_program = Some(Box::new(change));
+    }
+    let intake = intake(vec![pdf(1, "CAFE", |_| {})]);
+    let mut store = InMemoryStore {
+        other_program: Some(Box::new(change)),
+        ..InMemoryStore::default()
+    };
+    let id = start_job(&intake, &mut store).unwrap();
+
+    assert_eq!(
+        run(&mut store, &id, &intake),
+        Err(JobProblem::Store(StoreProblem::ChangedMeanwhile))
+    );
+    assert_eq!(outcomes(&store), [None]);
+}
+
+#[test]
 fn a_job_can_be_stopped_between_two_statements() {
     let intake = intake(vec![
         pdf(1, "CAFE", of_account("1111")),
