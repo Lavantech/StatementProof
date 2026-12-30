@@ -83,6 +83,19 @@ impl MadeUpStatement {
         csv_of([self])
     }
 
+    pub(crate) fn french_csv(&self, space: char) -> String {
+        let csv = self.csv();
+        let rows = csv.lines().skip(1).map(|line| {
+            let mut cells: Vec<String> = line.split(',').map(str::to_owned).collect();
+            for amount in &mut cells[4..] {
+                *amount = french(amount, space);
+            }
+            cells.join(";") + "\n"
+        });
+        let names = "Numéro de transaction;Date de la transaction;Date d'inscription;Libellé;Débit (CAD);Crédit (CAD)\n";
+        [names.to_owned()].into_iter().chain(rows).collect()
+    }
+
     pub(crate) fn pdf(&self) -> String {
         let month = MONTHS[self.month % 12];
         let mut pdf = format!(
@@ -150,6 +163,16 @@ fn units(cents: i64) -> String {
     let sign = if cents < 0 { "-" } else { "" };
     let cents = cents.abs();
     format!("{sign}{}.{:02}", cents / 100, cents % 100)
+}
+
+fn french(amount: &str, space: char) -> String {
+    let amount = amount.replace('.', ",");
+    match amount.len().checked_sub("234,56".len()) {
+        Some(thousands @ 1..) => {
+            format!("{}{space}{}", &amount[..thousands], &amount[thousands..])
+        }
+        _ => amount,
+    }
 }
 
 pub(crate) fn printed(cents: i64) -> String {

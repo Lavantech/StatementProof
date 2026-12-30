@@ -13,6 +13,7 @@ statementproof-statement-text.workspace = true
 csv.workspace = true
 csv-core.workspace = true
 strum.workspace = true
+unicode-normalization.workspace = true
 
 [lints]
 workspace = true

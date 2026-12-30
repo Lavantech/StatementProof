@@ -3,8 +3,9 @@ use statementproof_application::{
     ConfirmedColumns, ConfirmedFacts, DateOrder, MissingFact, NeededColumn, PrintedColumn,
     StatementProblem, UnknownColumns,
 };
-use statementproof_statement_text::{parse_cents, parse_date};
+use statementproof_statement_text::parse_date;
 
+use crate::amount::read_cents;
 use crate::column_names::ColumnNames;
 use crate::columns::{Columns, known_fields};
 use crate::line_reader::LineReader;
@@ -204,7 +205,7 @@ fn is_a_transaction(row: &StringRecord) -> bool {
         && row.iter().any(is_date)
         && row
             .iter()
-            .any(|cell| !is_date(cell) && parse_cents(cell).is_some())
+            .any(|cell| !is_date(cell) && read_cents(cell).is_some())
 }
 
 fn is_date(cell: &str) -> bool {

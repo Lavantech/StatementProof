@@ -1,8 +1,8 @@
 use csv::StringRecord;
 use statementproof_application::RowProblem;
 use statementproof_domain::{Currency, SourceSign};
-use statementproof_statement_text::parse_cents;
 
+use crate::amount::read_cents;
 use crate::columns::AmountColumns;
 use crate::rows::cell;
 
@@ -18,7 +18,7 @@ pub(crate) fn read_amount(
 ) -> Result<RowAmount, RowProblem> {
     match columns {
         AmountColumns::Signed(column) => Ok(RowAmount {
-            cents: parse_cents(cell(row, *column)).ok_or(RowProblem::InvalidAmount)?,
+            cents: read_cents(cell(row, *column)).ok_or(RowProblem::InvalidAmount)?,
             currency: None,
             sign: None,
         }),
@@ -30,7 +30,7 @@ pub(crate) fn read_amount(
                 return Err(RowProblem::InvalidAmount);
             };
             Ok(RowAmount {
-                cents: parse_cents(cell(row, *column)).ok_or(RowProblem::InvalidAmount)?,
+                cents: read_cents(cell(row, *column)).ok_or(RowProblem::InvalidAmount)?,
                 currency: Some(*currency),
                 sign: None,
             })
@@ -44,7 +44,7 @@ pub(crate) fn read_amount(
 fn read_debit_or_credit(debit: &str, credit: &str) -> Result<RowAmount, RowProblem> {
     let cents_or_zero = |text: &str| match text {
         "" => Ok(0),
-        _ => parse_cents(text).ok_or(RowProblem::InvalidAmount),
+        _ => read_cents(text).ok_or(RowProblem::InvalidAmount),
     };
     let (cents, sign) = match (cents_or_zero(debit)?, cents_or_zero(credit)?) {
         (cents, 0) if cents > 0 => (cents, SourceSign::PurchasesPositive),
