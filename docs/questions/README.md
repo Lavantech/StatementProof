@@ -49,6 +49,8 @@ You can also add the missing PDF or CSV to the folder and export again. That oft
 
 At the end, one more form without questions names the files that no answer can fix, and the transactions that differ.
 
+It also names two statements that do not follow each other, because the balance at the end of one is not the balance at the start of the next. Usually a statement between them was never downloaded. Both are exported all the same, and the form says so once. After that, only your assistant mentions the missing days, until you add the statement.
+
 An answer about the values of a statement cannot be taken back, so compare it with your statement first. The check finds one wrong balance, because the values no longer add up. It cannot find wrong account digits before the PDF is there, wrong days that cover the same transactions, or two balances that are wrong by the same amount. In a month with more payments than purchases, it can also miss two balances in the wrong order.
 
 ## A CSV with unknown column names

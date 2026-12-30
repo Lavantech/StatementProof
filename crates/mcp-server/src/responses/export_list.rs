@@ -3,13 +3,14 @@ use std::collections::BTreeSet;
 use schemars::JsonSchema;
 use serde::Serialize;
 use statementproof_application::{
-    ExportProblem, LeftOut, OutboxProblem, ReviewItem, StatementExport,
+    ExportProblem, LeftOut, OutboxProblem, RecordedStatement, ReviewItem, StatementExport,
 };
 use statementproof_domain::Date;
 use statementproof_local_processor::JobStatus;
 
 use super::days::{days, written};
 use super::job_answers::{State, why_it_stopped};
+use super::statement_gaps::{Gap, gaps_in};
 use super::written_form::WrittenForm;
 use crate::questions::{Form, open_causes};
 
@@ -22,6 +23,7 @@ pub(crate) struct ExportList {
     waiting: Vec<Waiting>,
     rows_left_out: Vec<RowsLeftOut>,
     files_not_opened: usize,
+    statement_gaps: Vec<Gap>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     questions: Vec<WrittenForm>,
 }
@@ -74,6 +76,7 @@ impl ExportList {
         exports: &[StatementExport],
         waiting: Vec<Waiting>,
         left_out: &LeftOut,
+        recorded: &[RecordedStatement],
         questions: Vec<Form>,
     ) -> Self {
         Self {
@@ -84,6 +87,7 @@ impl ExportList {
             waiting,
             rows_left_out: left_out.rows.iter().map(RowsLeftOut::new).collect(),
             files_not_opened: left_out.refused.len(),
+            statement_gaps: gaps_in(recorded),
             questions: questions.into_iter().map(WrittenForm::from).collect(),
         }
     }

@@ -239,7 +239,12 @@ async fn a_question_that_comes_up_while_statements_are_recorded_is_still_asked()
 
         let (result, forms) = export(&files, "", way, |_, form| {
             let balances = with(&january(), json!({ "closing_balance": "695.50" }));
-            let february = json!({ "first_day": "2020-02-01", "last_day": "2020-02-28" });
+            let february = json!({
+                "first_day": "2020-02-01",
+                "last_day": "2020-02-28",
+                "opening_balance": "695.50",
+                "closing_balance": "1,311.00",
+            });
             let answers = if message(form).starts_with("february.csv") {
                 with(&balances, february)
             } else {

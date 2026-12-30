@@ -1,6 +1,7 @@
 mod days;
 mod export_list;
 mod job_answers;
+mod statement_gaps;
 mod statement_list;
 mod written_form;
 

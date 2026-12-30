@@ -22,6 +22,7 @@ mod source_selection_tests;
 mod statement_coverage_tests;
 mod statement_evidence_tests;
 mod statement_export_tests;
+mod statement_gaps_tests;
 mod statement_history_tests;
 mod statement_matching_tests;
 #[path = "../support/mod.rs"]

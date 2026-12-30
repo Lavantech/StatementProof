@@ -19,6 +19,7 @@ mod pdf;
 mod private_data_tests;
 mod refused_calls_tests;
 mod shown_forms;
+mod statement_gaps_tests;
 mod statement_questions_tests;
 #[path = "../../../local-processor/tests/support/synthetic_statement.rs"]
 mod synthetic_statement;

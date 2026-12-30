@@ -72,6 +72,11 @@ impl StatementPeriod {
     }
 
     #[must_use]
+    pub fn days_before(self, later: Self) -> Option<Self> {
+        Self::new(self.last.tomorrow().ok()?, later.first.yesterday().ok()?)
+    }
+
+    #[must_use]
     pub fn overlaps(self, other: Self) -> bool {
         self.first <= other.last && other.first <= self.last
     }

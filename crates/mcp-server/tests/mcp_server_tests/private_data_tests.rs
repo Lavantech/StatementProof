@@ -7,6 +7,7 @@ use serde_json::json;
 async fn no_answer_contains_statement_data_file_names_or_folders() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
+    files.add_month("home", 3);
     files.write(
         "home",
         "differs-1234.csv",
@@ -31,6 +32,8 @@ async fn no_answer_contains_statement_data_file_names_or_folders() {
         answers.push(assistant.call(tool, arguments).await);
     }
 
+    let listed = answers[4]["structuredContent"].to_string();
+    assert!(listed.contains("statement_missing"));
     for answer in answers {
         let structured = &answer["structuredContent"];
         let mut seen = format!("{structured} {}", answer["content"]);
@@ -45,6 +48,8 @@ async fn no_answer_contains_statement_data_file_names_or_folders() {
             "615",
             "699",
             "80.00",
+            "1,939",
+            "2,559",
             "CAFE",
             "SHOP",
             "EXTRA",

@@ -22,6 +22,7 @@ mod source_selection;
 mod statement_coverage;
 mod statement_evidence;
 mod statement_export;
+mod statement_gaps;
 mod statement_groups;
 mod statement_history;
 mod statement_matching;
@@ -70,6 +71,7 @@ pub use statement_export::{
     OutboxProblem, PublishedFile, StatementExport, UnreadableExport, VerifiedExport,
     export_statements,
 };
+pub use statement_gaps::{StatementGap, find_gaps};
 pub use statement_groups::StatementGroup;
 pub use statement_history::{
     Correction, HistoryComparison, HistoryConflict, RecordedDetails, RecordedStatement,
