@@ -9,7 +9,7 @@ use statementproof_statement_files::DeclaredFolders;
 use statementproof_workspace_store::Retention;
 
 use crate::server_settings::WrittenServer;
-use crate::{AiChoice, AiModels, AiSettings, HomeAddress, ServerSettings};
+use crate::{AiChoice, AiModels, HomeAddress, ModelSettings, ServerSettings};
 
 const LONGEST_NAME: usize = 64;
 
@@ -32,7 +32,7 @@ pub struct WorkspaceSettings {
     pub folders: DeclaredFolders,
     pub retention: Retention,
     pub policy: WorkspacePolicy,
-    pub ai: Option<AiSettings>,
+    pub ai: Option<ModelSettings>,
 }
 
 #[derive(Debug, Clone)]

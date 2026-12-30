@@ -13,7 +13,6 @@ Name the model when you run [`statementproof setup`](../setup/README.md#choose-a
 | Left out | Nobody. Every new statement waits as `ai_needed`. | Nothing |
 | `"local"` | A model in [Ollama](https://ollama.com/) on your computer or in your home network | Nothing |
 | `"cloud"` | The provider under `[ai.cloud]` | The pages with [names and amounts hidden](#what-a-cloud-model-sees) |
-| `"cloud_with_full_text"` | The same provider | The full text of the pages |
 
 ### On your computer
 
@@ -62,7 +61,7 @@ The provider bills you for each page that shows an amount. StatementProof asks o
 
 ## What a cloud model sees
 
-Only the text of pages that show an amount is sent, never the PDF itself. With `ai = "cloud"`, StatementProof replaces words before it sends a page.
+Only the text of pages that show an amount is sent, never the PDF itself. StatementProof always replaces words before it sends a page to a cloud model. No setting turns that off.
 
 | On the page | Sent |
 | --- | --- |
@@ -72,8 +71,6 @@ Only the text of pages that show an amount is sent, never the PDF itself. With `
 | Everything else, such as names, addresses, merchants and account numbers | A code such as `W13` |
 
 StatementProof puts the printed words back on your computer. The provider still learns when you made transactions and how many. A merchant whose name is made of common statement words stays readable.
-
-`ai = "cloud_with_full_text"` sends the pages as they are, with your name, address and merchants. Choose it only if you accept that.
 
 OpenAI is told not to store the request. Every provider can still keep what it receives for a limited time under its own terms. Read them first.
 

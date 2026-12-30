@@ -24,5 +24,6 @@ Every change that you notice when you use StatementProof is listed here. The for
 ### Removed
 
 - Reading CSV statements. Every statement is read from its PDF now, so every workspace needs an AI model. Statements that you exported before stay recorded. Jobs that were started before the update are forgotten, and so are your answers about CSV files. The export formats are the same as before.
+- The setting `ai = "cloud_with_full_text"`. A cloud model always gets the pages with names, merchants and amounts hidden. Write `ai = "cloud"` instead.
 
 [Unreleased]: https://github.com/Lavantech/StatementProof/commits/main

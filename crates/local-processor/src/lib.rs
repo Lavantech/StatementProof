@@ -13,7 +13,7 @@ mod server_settings;
 mod shared_store;
 mod workspace_ai;
 
-pub use ai_settings::{AiChoice, AiModels, AiSettings, CloudProvider, ModelSettings};
+pub use ai_settings::{AiChoice, AiModels, CloudProvider, ModelSettings};
 pub use chosen_model::{AiSetupProblem, open_page_reader};
 pub use configuration::{
     AssistantSettings, Configuration, ConfigurationProblem, WorkspacePolicy, WorkspaceSettings,

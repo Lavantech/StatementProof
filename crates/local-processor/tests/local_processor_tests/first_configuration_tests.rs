@@ -3,7 +3,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use statementproof_local_processor::{
-    AiSettings, CloudProvider, Configuration, ConfigurationProblem, FirstWorkspace, ModelSettings,
+    CloudProvider, Configuration, ConfigurationProblem, FirstWorkspace, ModelSettings,
     first_configuration,
 };
 
@@ -33,7 +33,7 @@ fn a_first_configuration_is_read_back_with_the_same_folders() {
 }
 
 #[test]
-fn a_model_chosen_at_the_start_is_used_and_a_cloud_model_sees_no_full_text() {
+fn a_model_chosen_at_the_start_is_used() {
     for model in [
         ModelSettings::on_this_computer("synthetic"),
         ModelSettings::Cloud {
@@ -49,11 +49,7 @@ fn a_model_chosen_at_the_start_is_used_and_a_cloud_model_sees_no_full_text() {
 
         let configuration = Configuration::parse(&text.unwrap()).unwrap();
 
-        let expected = AiSettings {
-            may_send_full_text: matches!(model, ModelSettings::Local { .. }),
-            model,
-        };
-        assert_eq!(configuration.workspaces["personal"].ai, Some(expected));
+        assert_eq!(configuration.workspaces["personal"].ai, Some(model));
     }
 }
 

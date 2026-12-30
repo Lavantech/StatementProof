@@ -1,15 +1,10 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
+use statementproof_ai_reading::Disclosure;
 use strum::{EnumString, VariantNames};
 
 const OLLAMA: &str = "http://127.0.0.1:11434";
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AiSettings {
-    pub model: ModelSettings,
-    pub may_send_full_text: bool,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModelSettings {
@@ -61,7 +56,6 @@ struct WrittenCloudModel {
 pub enum AiChoice {
     Local,
     Cloud,
-    CloudWithFullText,
 }
 
 impl ModelSettings {
@@ -72,28 +66,30 @@ impl ModelSettings {
             name: name.to_owned(),
         }
     }
+
+    #[must_use]
+    pub fn disclosure(&self) -> Disclosure {
+        match self {
+            Self::Local { .. } => Disclosure::FullText,
+            Self::Cloud { .. } => Disclosure::HiddenWords,
+        }
+    }
 }
 
 impl AiModels {
     #[must_use]
-    pub fn chosen(&self, choice: AiChoice) -> Option<AiSettings> {
-        let model = match choice {
+    pub fn chosen(&self, choice: AiChoice) -> Option<ModelSettings> {
+        match choice {
             AiChoice::Local => self.local.as_ref().map(|local| ModelSettings::Local {
                 address: local.address.clone(),
                 name: local.model.clone(),
             }),
-            AiChoice::Cloud | AiChoice::CloudWithFullText => {
-                self.cloud.as_ref().map(|cloud| ModelSettings::Cloud {
-                    provider: cloud.provider,
-                    name: cloud.model.clone(),
-                    key_file: cloud.key_file.clone(),
-                })
-            }
-        };
-        Some(AiSettings {
-            model: model?,
-            may_send_full_text: choice != AiChoice::Cloud,
-        })
+            AiChoice::Cloud => self.cloud.as_ref().map(|cloud| ModelSettings::Cloud {
+                provider: cloud.provider,
+                name: cloud.model.clone(),
+                key_file: cloud.key_file.clone(),
+            }),
+        }
     }
 
     pub(crate) fn key_file(&self) -> Option<&PathBuf> {
@@ -106,7 +102,7 @@ impl AiChoice {
     pub fn table(self) -> &'static str {
         match self {
             Self::Local => "[ai.local]",
-            Self::Cloud | Self::CloudWithFullText => "[ai.cloud]",
+            Self::Cloud => "[ai.cloud]",
         }
     }
 }

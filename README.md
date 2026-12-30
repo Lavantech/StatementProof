@@ -72,7 +72,7 @@ statementproof setup --cloud-model claude-opus-5-6 --provider anthropic --key-fi
 
 ## Privacy
 
-Your statements, the database and the exports stay on your computer. Only the AI model you chose gets the text of the pages, and a cloud model gets it with [names and amounts hidden](docs/ai/README.md#what-a-cloud-model-sees), unless you choose to send the full text. The assistant gets counts, dates, states and reason codes, and [every field](docs/mcp/README.md) is listed. Your answers go from the form to StatementProof and not to the model. [Security and privacy](SECURITY.md) explains the limits, and how to report a flaw.
+Your statements, the database and the exports stay on your computer. Only the AI model you chose gets the text of the pages, and a cloud model gets it with [names and amounts hidden](docs/ai/README.md#what-a-cloud-model-sees). The assistant gets counts, dates, states and reason codes, and [every field](docs/mcp/README.md) is listed. Your answers go from the form to StatementProof and not to the model. [Security and privacy](SECURITY.md) explains the limits, and how to report a flaw.
 
 ## Documentation
 
