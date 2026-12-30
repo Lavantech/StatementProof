@@ -11,7 +11,7 @@ A model only proposes. StatementProof checks every proposal and decides alone wh
 
 ## Choose a model
 
-Add one line to the workspace and one table for the model to the [configuration file](../mcp/README.md#set-it-up). Then restart the program.
+Add one line to the workspace and one table for the model to the [configuration file](../settings/README.md). Then restart the program.
 
 | `ai` in the workspace | Who is asked | What leaves your network |
 | --- | --- | --- |

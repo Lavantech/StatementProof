@@ -72,7 +72,7 @@ A release contains the source code only. Homebrew builds it on the computer of t
 
 5. The workflow **Release** checks the tag again, runs every test, installs the program with Homebrew and creates a draft with the text of the changelog. Read the draft and publish it.
 6. The summary of the workflow shows two lines with `url` and `sha256`. Put them into `Formula/statementproof.rb`, below `homepage` for the first release and in place of the old ones later.
-7. Follow the [setup](../mcp/README.md#set-it-up) and the home server guide on a clean computer, starting from the release.
+7. Follow the [setup](../setup/README.md) and the home server guide on a clean computer, starting from the release.
 
 Run the workflow by hand on `main` to try everything except the draft. It then uses the text under **Unreleased**.
 
