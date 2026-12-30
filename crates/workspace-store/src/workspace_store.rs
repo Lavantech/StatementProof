@@ -4,7 +4,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::{Connection, ErrorCode, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
 use rusqlite_migration::{M, MigrationDefinitionError, Migrations};
 use statementproof_application::StoreProblem;
 
@@ -100,11 +100,14 @@ fn prepare(connection: &mut Connection) -> Result<(), OpenProblem> {
     connection
         .busy_timeout(LONGEST_WAIT_FOR_ANOTHER_PROCESS)
         .map_err(unavailable)?;
+    connection.set_transaction_behavior(TransactionBehavior::Immediate);
     connection
         .pragma_update(None, "secure_delete", true)
         .map_err(unavailable)?;
-    Migrations::new(MIGRATIONS.map(M::up).to_vec())
+    let migrations = Migrations::new(MIGRATIONS.map(M::up).to_vec());
+    migrations
         .to_latest(connection)
+        .or_else(|_another_program_was_faster| migrations.to_latest(connection))
         .map_err(|error| match error {
             rusqlite_migration::Error::MigrationDefinition(
                 MigrationDefinitionError::DatabaseTooFarAhead,

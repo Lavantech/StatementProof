@@ -121,6 +121,7 @@ Input: `workspace`, `scope` and `formats`. The scope `new_and_corrected`, the de
 | `file_failed_its_check` | The file did not read back the same, so it was not published |
 | `file_name_taken` | The outbox has a different file with that name |
 | `outbox_unavailable` | The outbox could not be written |
+| `not_recorded` | The file is in the outbox, but the database could not note it. The next export writes the same file again. |
 
 ### `answer_questions`
 

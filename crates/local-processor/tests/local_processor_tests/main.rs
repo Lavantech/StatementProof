@@ -17,5 +17,6 @@ mod local_workspace_tests;
 mod private_file_tests;
 mod private_panics_tests;
 mod server_settings_tests;
+mod several_programs_tests;
 #[path = "../support/synthetic_statement.rs"]
 mod synthetic_statement;

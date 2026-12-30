@@ -15,6 +15,7 @@ Every change that you notice when you use StatementProof is listed here. The for
 - Read a PDF without a CSV with a local model or a cloud model that you choose. AI is off by default and never decides.
 - Measure how well a model reads made-up statements, with `statementproof measure-model`.
 - Set everything up with `statementproof setup`, and install with Homebrew.
+- Use one workspace from several assistants at the same time.
 - Run on a home server in Docker, for assistants on your other devices.
 
 [Unreleased]: https://github.com/Lavantech/StatementProof/commits/main
