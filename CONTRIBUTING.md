@@ -98,6 +98,7 @@ Each script runs on your computer the same way as in CI.
 | `check.sh` | Comments, files that are never compiled, format, Clippy and all tests | |
 | `check_tests_notice_broken_code.sh <base branch>` | Whether a test fails when a changed function is broken | `cargo install --locked cargo-mutants@27.1.0` |
 | `check_private_data.sh` | Whether a file could be a statement, a database or a key, and whether a line holds a number that could be a real card | |
+| `check_sign_off.sh <base branch>` | Whether every commit that is not on the base branch is [signed off](#contribution-terms) | |
 | `check_dependencies.sh` | Known flaws and unsuitable licenses in the dependencies | `cargo install --locked cargo-deny@0.22.3` |
 | `check_for_secrets.sh` | Secrets, and files that could be statements, in the whole history | Docker |
 | `check_homebrew_formula.sh` | Whether Homebrew can install StatementProof. CI runs it when the formula or the Rust version changes. It refuses to run elsewhere unless you allow it. | Homebrew |
@@ -112,6 +113,7 @@ No check can recognize a real merchant or amount, so read the staged diff yourse
 | When | What stops it |
 | --- | --- |
 | Before a commit, in a few seconds | A statement, database, key or card number, a secret, a file above 500 KB, a comment, a Rust file that is never compiled or not formatted, a conflict marker, a broken TOML, YAML or JSON file, or a commit on `main` |
+| After you wrote the commit message | A commit without a [sign-off](#contribution-terms) |
 | Before a push, in some minutes | Everything in `check.sh` |
 
 `prek run` checks what you staged, and `prek run --all-files` checks every file. The first commit takes longer, because prek builds gitleaks. CI runs the same checks, so skipping them with `--no-verify` only moves the failure there. A secret that was pushed is public at once, so never skip them for a file you did not read.

@@ -12,6 +12,7 @@ mod fake_ollama;
 mod fake_server;
 #[path = "../../../local-processor/tests/support/file_names.rs"]
 mod file_names;
+mod git;
 mod home_server_tests;
 #[path = "../support/http_assistant.rs"]
 mod http_assistant;
@@ -24,5 +25,6 @@ mod printed_rows;
 mod program;
 mod release_check_tests;
 mod setup_tests;
+mod sign_off_check_tests;
 #[path = "../../../local-processor/tests/support/synthetic_statement.rs"]
 mod synthetic_statement;

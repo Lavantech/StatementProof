@@ -1,5 +1,5 @@
 minimum_prek_version = "0.6.2"
-default_install_hook_types = ["pre-commit", "pre-push"]
+default_install_hook_types = ["pre-commit", "commit-msg", "pre-push"]
 default_stages = ["pre-commit"]
 
 [[repos]]
@@ -46,6 +46,13 @@ entry = "cargo fmt --all -- --check"
 language = "system"
 files = '\.rs$'
 pass_filenames = false
+
+[[repos.hooks]]
+id = "sign-off"
+name = "The commit is signed off"
+entry = "sh scripts/check_sign_off.sh --message"
+language = "system"
+stages = ["commit-msg"]
 
 [[repos.hooks]]
 id = "all-checks"
