@@ -1,5 +1,6 @@
 .DS_Store
 /target/
+/.direnv/
 /.tools/
 **/*.rs.bk
 /.idea/
