@@ -34,6 +34,10 @@ tests_of() {
     done
 }
 
+build_tests_again_with_the_paths_of() {
+    touch "$1"/crates/*/tests/*_tests/main.rs
+}
+
 break_code() {
     result=0
     cd "$1"
@@ -56,6 +60,7 @@ while [ "$job" -lt "$jobs" ]; do
     mkdir "$copy"
     git ls-files -z | tar --null -T - -cf - | tar -xpf - -C "$copy"
     cp -Rpc "$CARGO_TARGET_DIR" "$copy/target" 2>/dev/null || cp -Rp "$CARGO_TARGET_DIR/." "$copy/target"
+    build_tests_again_with_the_paths_of "$copy"
     CARGO_TARGET_DIR="$copy/target" break_code "$copy" "$((${part%/*} * jobs + job))/$((${part#*/} * jobs))" &
     workers="$workers $!"
     job=$((job + 1))
