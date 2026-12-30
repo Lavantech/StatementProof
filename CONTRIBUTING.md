@@ -12,17 +12,26 @@ For a larger change, open an issue first, so that nobody writes code that does n
 
 ## Set up your computer
 
-You need macOS or Linux and a POSIX shell.
+You need macOS or Linux. On Windows, use WSL 2.
 
-1. Install the native build tools. On macOS run `xcode-select --install`. On Ubuntu or Debian install `build-essential`.
-2. Install [rustup](https://rustup.rs/). It reads `rust-toolchain.toml` and installs the pinned version of Rust, rustfmt and Clippy by itself.
-3. Clone the repository and run every check that CI runs on your system.
+```sh
+git clone https://github.com/Lavantech/StatementProof.git
+cd StatementProof
+```
 
-   ```sh
-   git clone https://github.com/Lavantech/StatementProof.git
-   cd StatementProof
-   sh scripts/check.sh
-   ```
+Then choose one of three ways. All of them use the version of Rust in `rust-toolchain.toml`.
+
+| Way | What to do | What you get |
+| --- | --- | --- |
+| **Nix** | Install [Nix](https://nixos.org/download/) with [flakes turned on](https://wiki.nixos.org/wiki/Flakes#Setup) and run `nix develop`. With [direnv](https://direnv.net/), run `direnv allow` once and the shell opens by itself. | Rust, a C compiler, rust-analyzer, cargo-deny and cargo-mutants, without a virtual machine. Not for Macs with an Intel processor. |
+| **Dev container** | Open the folder in VS Code with the [Dev Containers](https://code.visualstudio.com/docs/devcontainers/containers) extension, or in GitHub Codespaces | Rust and rust-analyzer in Docker |
+| **rustup** | Install [rustup](https://rustup.rs/) and the build tools: `xcode-select --install` on macOS, `build-essential` on Ubuntu or Debian | Rust. The other tools are listed under [Checks](#checks). |
+
+Run every check that CI runs on your system. When it passes, you are ready.
+
+```sh
+sh scripts/check.sh
+```
 
 [Architecture](docs/architecture/README.md) shows where everything is.
 
@@ -52,7 +61,7 @@ The owner reviews and merges. CI has to pass first.
 - Comments are banned, doc comments included. Say it with a name, a type or a test, or put it in `docs/`. When code is unsafe to change without a comment, write `// !!! COMMENT EXCEPTION: <reason>` on its own line, with `#`, `--` or `/*` where the language needs it. Every check run prints it.
 - Use typed outcomes for uncertainty and typed errors for failures. Keep sensitive input out of diagnostics. Unsafe code is forbidden.
 - Use Rust 2024 and inherit package metadata and lints from the Cargo workspace. Clippy runs on `src/` only, so tests may use `unwrap()`. To allow a denied lint, use `#[expect(clippy::lint_name, reason = "...")]` on the smallest item that needs it.
-- Include `Cargo.lock` in changes to dependencies. To upgrade Rust, change the version in `rust-toolchain.toml`.
+- Include `Cargo.lock` in changes to dependencies. To upgrade Rust, change the version in `rust-toolchain.toml` and run `nix flake update rust-overlay`, which has to know the new version.
 - Record changes to architecture or public contracts in the [decision register](docs/decisions/README.md). Version format readers when introduced.
 - A database migration never changes once it is on `main`. Add the next numbered file in `crates/workspace-store/src/migrations/` instead.
 - Keep shared scripts portable between macOS and Linux.
@@ -103,4 +112,4 @@ cargo test --package statementproof-program --test container_tests -- --ignored 
 
 **Real statements.** The [acceptance run](docs/release/README.md#acceptance-run-with-real-statements) reads them from a folder outside this checkout. It is opt-in and refuses to run in CI.
 
-**CI.** Pull requests restore the compiled dependencies and the layers of the Docker image that the last run on `main` saved. A change to `Cargo.lock` or to the Rust version builds them again. Actions are pinned to a commit, with the version in the name of the step.
+**CI.** Pull requests restore the compiled dependencies and the layers of the Docker image that the last run on `main` saved. A change to `Cargo.lock` or to the Rust version builds them again. Actions are pinned to a commit, with the version in the name of the step. The Nix shell and the dev container run all checks too, but only when one of their files changes.

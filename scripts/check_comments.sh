@@ -6,6 +6,7 @@ rust_comment='(^|[^:])//|//([[:space:]/!]|$)|/\*([^.]|$)|\[doc[[:space:]]*='
 hash_comment='(^|[[:space:]])#'
 sql_comment='--|/\*'
 css_comment='/\*'
+nix_comment="$hash_comment|/\*"
 shebang='^[^:]*:1:#!/'
 exception='^[^:]*:[0-9]*:[[:space:]]*(//|#|--|/\*) !!! COMMENT EXCEPTION: [^[:space:]]'
 
@@ -16,10 +17,11 @@ search() {
 }
 
 comments=$(
-    search "$rust_comment" -- '*.rs' &&
-        search "$hash_comment" -- '*.sh' '*.rb' '*.toml' '*.yml' '*.yaml' '*.gitignore' '*.gitattributes' '*.dockerignore' '*Dockerfile' &&
+    search "$rust_comment" -- '*.rs' '*.json' &&
+        search "$hash_comment" -- '*.sh' '*.rb' '*.toml' '*.yml' '*.yaml' '*.envrc' '*.gitignore' '*.gitattributes' '*.dockerignore' '*Dockerfile' &&
         search "$sql_comment" -- '*.sql' &&
-        search "$css_comment" -- '*.css'
+        search "$css_comment" -- '*.css' &&
+        search "$nix_comment" -- '*.nix'
 )
 banned=$(printf '%s\n' "$comments" | sed -E -e "\,$shebang,d" -e "\,$exception,d")
 exceptions=$(printf '%s\n' "$comments" | sed -nE "\,$exception,p")
