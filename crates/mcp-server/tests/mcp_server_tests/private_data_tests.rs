@@ -31,16 +31,12 @@ async fn no_answer_contains_statement_data_file_names_or_folders() {
         answers.push(assistant.call(tool, arguments).await);
     }
 
-    for mut answer in answers {
-        let structured = &mut answer["structuredContent"];
-        if structured.get("job_id").is_some() {
-            structured["job_id"] = json!("job");
+    for answer in answers {
+        let structured = &answer["structuredContent"];
+        let mut seen = format!("{structured} {}", answer["content"]);
+        if let Some(random) = structured["job_id"].as_str() {
+            seen = seen.replace(random, "job");
         }
-        let content = answer["content"].to_string();
-        let seen = format!(
-            "{structured} {content}",
-            structured = answer["structuredContent"]
-        );
         for hidden in [
             "1234",
             "4.25",
