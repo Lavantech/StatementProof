@@ -52,6 +52,7 @@ tempfile = "3.27"
 tokio = { version = "1.55", features = ["io-std", "macros", "net", "rt-multi-thread", "signal", "time"] }
 toml = "1.2"
 tower = { version = "0.5", features = ["util"] }
+unicode-normalization = "0.1.26"
 ureq = { version = "3.6", default-features = false, features = ["json", "rustls"] }
 
 [workspace.lints.rust]

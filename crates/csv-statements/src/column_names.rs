@@ -1,68 +1,9 @@
 use statementproof_application::{MatchedColumn, StatementField};
 use statementproof_domain::Currency;
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 
-const TRANSACTION_ID: &[&str] = &[
-    "transaction id",
-    "fitid",
-    "transaction number",
-    "transaction no",
-    "transaction reference number",
-    "reference number",
-    "reference no",
-    "ref number",
-    "ref no",
-];
-const TRANSACTION_DATE: &[&str] = &[
-    "transaction date",
-    "trans date",
-    "date of transaction",
-    "purchase date",
-];
-const POSTING_DATE: &[&str] = &[
-    "post date",
-    "posting date",
-    "posted date",
-    "date posted",
-    "booking date",
-    "settlement date",
-    "date processed",
-    "processed date",
-];
-const DESCRIPTION: &[&str] = &[
-    "description",
-    "transaction description",
-    "details",
-    "transaction details",
-    "description 1",
-    "payee",
-    "merchant",
-    "merchant name",
-    "narrative",
-    "name",
-    "memo",
-];
-const TYPE: &[&str] = &["type", "transaction type", "type of transaction"];
-const AMOUNT: &[&str] = &["amount", "transaction amount", "billing amount"];
-const DEBIT: &[&str] = &[
-    "debit",
-    "debits",
-    "debit amount",
-    "withdrawal",
-    "withdrawals",
-    "money out",
-    "paid out",
-];
-const CREDIT: &[&str] = &[
-    "credit",
-    "credits",
-    "credit amount",
-    "deposit",
-    "deposits",
-    "money in",
-    "paid in",
-];
-const CURRENCY: &[&str] = &["currency", "currency code"];
-const PLAIN_DATE: &str = "date";
+use crate::known_names::{PLAIN_DATE, names_of};
 
 pub(crate) struct ColumnNames {
     names: Vec<ColumnName>,
@@ -143,7 +84,10 @@ impl ColumnNames {
 
 impl ColumnName {
     fn new(name: &str) -> Self {
-        let lowercase = name.to_lowercase();
+        let without_accents = name
+            .nfd()
+            .filter(|character| !is_combining_mark(*character));
+        let lowercase = without_accents.collect::<String>().to_lowercase();
         let mut currency = None;
         let words: Vec<&str> = lowercase
             .split(|character: char| !character.is_alphanumeric())
@@ -162,19 +106,5 @@ impl ColumnName {
             words.join(" ")
         };
         Self { text, currency }
-    }
-}
-
-fn names_of(field: StatementField) -> &'static [&'static str] {
-    match field {
-        StatementField::TransactionId => TRANSACTION_ID,
-        StatementField::TransactionDate => TRANSACTION_DATE,
-        StatementField::PostingDate => POSTING_DATE,
-        StatementField::Description => DESCRIPTION,
-        StatementField::Type => TYPE,
-        StatementField::Amount => AMOUNT,
-        StatementField::Debit => DEBIT,
-        StatementField::Credit => CREDIT,
-        StatementField::Currency => CURRENCY,
     }
 }

@@ -2378,6 +2378,7 @@ dependencies = [
  "statementproof-domain",
  "statementproof-statement-text",
  "strum",
+ "unicode-normalization",
 ]
 
 [[package]]

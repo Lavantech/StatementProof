@@ -111,6 +111,22 @@ proptest! {
     }
 
     #[test]
+    fn a_french_csv_is_exported_to_the_cent(
+        made_up in statement(4),
+        space in proptest::sample::select(&[' ', '\u{a0}', '\u{202f}'][..]),
+    ) {
+        let root = tempfile::tempdir().unwrap();
+        let processor = Processor::in_folder(root.path());
+        processor.add("may", &made_up.french_csv(space), &made_up.pdf());
+
+        let outcomes = processor.process();
+        processor.export(NewAndCorrected);
+
+        prop_assert!(matches!(outcomes[..], [Some(ItemOutcome::Recorded(_))]), "{outcomes:?}");
+        prop_assert_eq!(exported_in(&processor.outbox()), made_up.expected());
+    }
+
+    #[test]
     fn one_mistake_always_blocks_the_export(
         made_up in statement(4),
         mistake in proptest::sample::select(&MISTAKES[..]),

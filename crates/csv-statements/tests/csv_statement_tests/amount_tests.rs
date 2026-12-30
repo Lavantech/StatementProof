@@ -46,6 +46,39 @@ fn amounts_are_exact_in_every_supported_style() {
 }
 
 #[test]
+fn french_amounts_have_a_decimal_comma_and_spaces_between_thousands() {
+    for (amount, cents) in [
+        ("84,20", 8_420),
+        ("0,5", 50),
+        ("1234,56", 123_456),
+        ("1 234,56", 123_456),
+        ("1\u{a0}234,56", 123_456),
+        ("1\u{202f}234,56", 123_456),
+        ("12 345 678,90", 1_234_567_890),
+        ("999 999,99", 99_999_999),
+        ("1 234", 123_400),
+        ("-1 234,56", -123_456),
+        ("+1 234,56", 123_456),
+        ("(1 234,56)", -123_456),
+        ("1 234,56 $", 123_456),
+        ("-84,20\u{a0}$", -8_420),
+        ("(84,20 $)", -8_420),
+        ("84,20$", 8_420),
+        ("5 $", 500),
+    ] {
+        assert_eq!(source_cents(amount), Ok(cents), "{amount}");
+    }
+}
+
+#[test]
+fn a_comma_before_three_digits_always_separates_thousands() {
+    assert_eq!(source_cents("1,234"), Ok(123_400));
+    assert_eq!(source_cents("123,456"), Ok(12_345_600));
+    assert_eq!(source_cents("1234,567"), Err(RowProblem::InvalidAmount));
+    assert_eq!(source_cents("1 234,567"), Err(RowProblem::InvalidAmount));
+}
+
+#[test]
 fn an_unclear_or_inexact_amount_is_a_problem() {
     for amount in [
         "",
@@ -54,8 +87,19 @@ fn an_unclear_or_inexact_amount_is_a_problem() {
         "$",
         "()",
         "1.005",
-        "84,20",
         "1.234,56",
+        "1 23,45",
+        "1234 567,89",
+        "1 2345,67",
+        "1  234,56",
+        "1 234,",
+        "1 234,5,6",
+        ",50",
+        "- 84,20",
+        "84,20-",
+        "84,20 CR",
+        "84,20 $$",
+        "84.20 $",
         "1,23,456.00",
         ",123",
         "1,234,",
@@ -89,6 +133,7 @@ fn every_amount_is_found_in_a_file_that_cannot_be_read() {
         amounts("Datum;Bedrag\n2026-03-05;-4.50\r\n2026-03-06;\"1,100.25\"\n\n"),
         [450, 110_025]
     );
+    assert!(amounts("Datum;Bedrag\n5 mars;1 100,25\n").contains(&110_025));
     assert_eq!(amounts("a\tb\n5 March\t$4.50\n6 March\t(3.00)"), [300, 450]);
     assert_eq!(amounts("a shopping list\n"), []);
 }

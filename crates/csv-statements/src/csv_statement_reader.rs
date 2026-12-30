@@ -6,8 +6,8 @@ use statementproof_application::{
     StatementProblem,
 };
 use statementproof_domain::SourceFormat;
-use statementproof_statement_text::parse_cents;
 
+use crate::amount::read_cents;
 use crate::file_facts::establish_facts;
 use crate::layout::{Layout, find_layout, is_recognized};
 use crate::line_reader::LineReader;
@@ -76,7 +76,7 @@ impl StatementParser for CsvStatementReader {
                 .iter_mut()
                 .filter_map(|reader| reader.only_record(line))
             {
-                let cents = record.iter().filter_map(|cell| parse_cents(cell.trim()));
+                let cents = record.iter().filter_map(|cell| read_cents(cell.trim()));
                 amounts.extend(cents.map(i64::unsigned_abs));
             }
         }
