@@ -1,5 +1,7 @@
 use quick_xml::escape::escape;
-use statementproof_application::{ExportWriter, PostedTransaction, VerifiedExport};
+use statementproof_application::{
+    ExportWriter, PostedTransaction, UnwritableExport, VerifiedExport,
+};
 use statementproof_domain::Date;
 
 const HEADER: &str = concat!(
@@ -14,7 +16,7 @@ const LONGEST_NAME: usize = 32;
 pub struct OfxWriter;
 
 impl ExportWriter for OfxWriter {
-    fn write(&self, export: &VerifiedExport<'_>) -> Vec<u8> {
+    fn write(&self, export: &VerifiedExport<'_>) -> Result<Vec<u8>, UnwritableExport> {
         let signon = aggregate(
             "SONRS",
             &[
@@ -38,11 +40,7 @@ impl ExportWriter for OfxWriter {
                 aggregate("CREDITCARDMSGSRSV1", &[response]),
             ],
         );
-        format!("{HEADER}{document}").into_bytes()
-    }
-
-    fn file_extension(&self) -> &'static str {
-        "ofx"
+        Ok(format!("{HEADER}{document}").into_bytes())
     }
 }
 

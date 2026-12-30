@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
+
 use statementproof_application::{
-    ExportReader, ExportWriter, ExportedStatement, ExportedTransaction, MissingPostingDates,
-    UnreadableExport, VerifiedStatement,
+    ExportReader, ExportWriter, ExportedContents, ExportedStatement, ExportedTransaction,
+    MissingPostingDates, UnreadableExport, VerifiedStatement,
 };
 use statementproof_domain::EntryDates;
 use statementproof_ofx_export::{OfxReader, OfxWriter};
@@ -26,7 +28,15 @@ fn file() -> String {
     let (statement, evidence) = agreeing_pair(&[long_name, short_name]);
     let verified =
         VerifiedStatement::verify(&statement, &evidence, MissingPostingDates::BlockExport);
-    String::from_utf8(OfxWriter.write(&verified.unwrap().export_everything())).unwrap()
+    let file = OfxWriter.write(&verified.unwrap().export_only(&BTreeSet::from([0, 1])));
+    String::from_utf8(file.unwrap()).unwrap()
+}
+
+fn read(file: &str) -> Result<ExportedStatement, UnreadableExport> {
+    match OfxReader.read(file.as_bytes())? {
+        ExportedContents::Statement(statement) => Ok(statement),
+        ExportedContents::Rows(_) => panic!("an OFX file holds a statement"),
+    }
 }
 
 fn contents() -> ExportedStatement {
@@ -58,14 +68,14 @@ fn contents() -> ExportedStatement {
 
 #[test]
 fn a_written_file_reads_back_the_same() {
-    assert_eq!(OfxReader.read(file().as_bytes()), Ok(contents()));
+    assert_eq!(read(&file()), Ok(contents()));
 }
 
 #[test]
 fn an_amount_of_zero_reads_back_as_zero() {
     let zero = file().replace("<TRNAMT>0.07", "<TRNAMT>0.00");
 
-    let read = OfxReader.read(zero.as_bytes()).unwrap();
+    let read = read(&zero).unwrap();
 
     assert_eq!(read.transactions[1].cents, 0);
 }
@@ -88,7 +98,7 @@ fn a_changed_file_never_reads_the_same() {
     ] {
         let changed = file().replacen(from, to, 1);
         assert_ne!(changed, file(), "{from}");
-        let read = OfxReader.read(changed.as_bytes()).unwrap();
+        let read = read(&changed).unwrap();
         assert!(read != contents(), "{from}");
     }
 }
@@ -116,11 +126,7 @@ fn a_file_with_a_missing_or_impossible_part_is_refused() {
     ] {
         let changed = file().replace(from, to);
         assert_ne!(changed, file(), "{from}");
-        assert_eq!(
-            OfxReader.read(changed.as_bytes()),
-            Err(UnreadableExport),
-            "{from}"
-        );
+        assert_eq!(read(&changed), Err(UnreadableExport), "{from}");
     }
     assert_eq!(OfxReader.read(&[0xff]), Err(UnreadableExport));
 }

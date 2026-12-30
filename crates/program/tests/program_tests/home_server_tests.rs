@@ -62,14 +62,14 @@ fn an_assistant_on_another_device_uses_the_server() {
     assert!(url.starts_with("http://localhost:"));
     let assistant = HttpAssistant::new(url, key.trim());
     assert_eq!(assistant.process()["recorded"], 1);
-    let exported = assistant.ask("export_ofx", &json!({}));
+    let exported = assistant.ask("export_statements", &json!({}));
     assert_eq!(exported["exports"][0]["transactions"], 2);
     assert_eq!(
         file_names(&configured.files.folder("home", "outbox")).len(),
         1
     );
     let stranger = HttpAssistant::new(url, "another key");
-    assert_eq!(stranger.call("export_ofx", &json!({})).status(), 401);
+    assert_eq!(stranger.call("export_statements", &json!({})).status(), 401);
     stop(program);
 }
 

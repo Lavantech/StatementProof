@@ -42,6 +42,7 @@ fn january(problem: Option<&str>) -> Value {
     json!([{
         "first_day": "2020-01-01",
         "last_day": "2020-01-28",
+        "format": "ofx",
         "transactions": if problem.is_none() { 2 } else { 0 },
         "problem": problem
     }])
@@ -59,7 +60,7 @@ async fn a_job_that_cannot_save_its_results_says_why() {
 
     assert_eq!(stopped["state"], "interrupted");
     assert_eq!(stopped["stopped_by"], "state_unavailable");
-    let exported = assistant.ask("export_ofx", json!({})).await;
+    let exported = assistant.ask("export_statements", json!({})).await;
     assert_eq!(exported["state"], "interrupted");
     assert_eq!(exported["stopped_by"], "state_unavailable");
     assert_eq!(exported["exports"], json!([]));
@@ -162,7 +163,7 @@ async fn a_bulk_job_reports_counts_and_a_blocked_statement_stops_nothing() {
     };
     let differs = ["csv_row_not_on_pdf", "balance_change_differs"];
     assert_eq!(
-        assistant.ask("export_ofx", json!({})).await,
+        assistant.ask("export_statements", json!({})).await,
         json!({
             "workspace": "home",
             "state": "finished",
@@ -227,7 +228,7 @@ async fn rows_and_files_that_no_statement_holds_are_counted() {
     assert_eq!(listed["items"], json!([]));
     assert_eq!(listed["rows_left_out"], json!(2));
     assert_eq!(listed["files_not_opened"], json!(1));
-    let exported = assistant.ask("export_ofx", json!({})).await;
+    let exported = assistant.ask("export_statements", json!({})).await;
     assert_eq!(
         exported["rows_left_out"],
         json!([{ "rows": 2, "first_day": "2020-02-04", "last_day": "2020-02-16" }])
@@ -254,7 +255,7 @@ async fn a_recorded_statement_shows_its_days_and_what_was_not_exported() {
     };
 
     let before = statements().await;
-    assistant.ask("export_ofx", json!({})).await;
+    assistant.ask("export_statements", json!({})).await;
 
     assert_eq!(before, recorded(2));
     assert_eq!(statements().await, recorded(0));
@@ -301,12 +302,12 @@ async fn an_export_repeats_a_file_only_when_everything_is_asked_for() {
     files.add_month("home", 0);
     let assistant = processed(&files).await;
 
-    let first = assistant.ask("export_ofx", json!({})).await;
+    let first = assistant.ask("export_statements", json!({})).await;
     let again = assistant
-        .ask("export_ofx", json!({"scope": "new_and_corrected"}))
+        .ask("export_statements", json!({"scope": "new_and_corrected"}))
         .await;
     let everything = assistant
-        .ask("export_ofx", json!({"scope": "everything"}))
+        .ask("export_statements", json!({"scope": "everything"}))
         .await;
 
     assert_eq!(first["exports"], january(None));
@@ -319,17 +320,17 @@ async fn an_export_that_fails_says_why() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
     let assistant = processed(&files).await;
-    assistant.ask("export_ofx", json!({})).await;
+    assistant.ask("export_statements", json!({})).await;
     let outbox = files.folder("home", "outbox");
     let exported = outbox.join(&file_names(&outbox)[0]);
     fs::write(exported, "something else").unwrap();
 
     let taken = assistant
-        .ask("export_ofx", json!({"scope": "everything"}))
+        .ask("export_statements", json!({"scope": "everything"}))
         .await;
     fs::remove_dir_all(&outbox).unwrap();
     let missing = assistant
-        .ask("export_ofx", json!({"scope": "everything"}))
+        .ask("export_statements", json!({"scope": "everything"}))
         .await;
 
     assert_eq!(taken["exports"], january(Some("file_name_taken")));
@@ -344,7 +345,7 @@ async fn a_forgotten_statement_keeps_its_days_only() {
     let first = Assistant::connect(&short).await;
     first.ask("process_statements", json!({})).await;
     first.finish_job().await;
-    first.ask("export_ofx", json!({})).await;
+    first.ask("export_statements", json!({})).await;
     first.leave().await.unwrap();
 
     let second = Assistant::connect(&short).await;
@@ -360,7 +361,7 @@ async fn a_forgotten_statement_keeps_its_days_only() {
         }])
     );
     let everything = second
-        .ask("export_ofx", json!({"scope": "everything"}))
+        .ask("export_statements", json!({"scope": "everything"}))
         .await;
     assert_eq!(everything["exports"], january(Some("details_forgotten")));
 }
@@ -379,7 +380,7 @@ async fn a_database_that_disappears_is_reported() {
         "process_statements",
         "get_status",
         "list_review_items",
-        "export_ofx",
+        "export_statements",
     ] {
         assert_eq!(
             assistant.refusal(tool, json!({})).await,

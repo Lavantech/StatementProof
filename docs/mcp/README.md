@@ -2,7 +2,7 @@
 
 StatementProof runs on your computer and answers an AI assistant through the [Model Context Protocol](https://modelcontextprotocol.io/). The assistant starts it and talks to it over standard input and output. It opens no network port. To reach it from other devices, set up a [home server](../homelab/README.md) instead. It calls no other service unless you choose an [AI model](../ai/README.md) for PDFs without a CSV.
 
-You can ask your assistant, for example, "export my new statements". StatementProof then checks them, [asks you](../questions/README.md) for what is missing in a form that the assistant shows, and writes OFX files into your outbox. The assistant's model cannot see a transaction or your answers, and it cannot approve or change anything.
+You can ask your assistant, for example, "export my new statements". StatementProof then checks them, [asks you](../questions/README.md) for what is missing in a form that the assistant shows, and writes the files for your budget program or spreadsheet into your outbox. The assistant's model cannot see a transaction or your answers, and it cannot approve or change anything.
 
 ## Set it up
 
@@ -46,9 +46,10 @@ Each workspace has its own table. A name uses `a` to `z`, `0` to `9`, `-` and `_
 | Setting | Meaning |
 | --- | --- |
 | `statements` | Folders with your CSV and PDF files. StatementProof only reads them. |
-| `outbox` | Folder for OFX files |
+| `outbox` | Folder for exported files |
 | `state` | Folder for the database |
 | `retention` | `"persistent"`, the default, `"stateless"`, or `{ hybrid = { days_after_export = 30 } }`. See [storage and trust](../architecture/README.md#storage-and-trust). |
+| `export_formats` | Which files an export writes when you name no format: any of `"ofx"`, `"csv"` and `"xlsx"`. `["ofx"]` by default. See [export formats](#export-formats). |
 | `missing_posting_dates` | `"block_export"`, the default, sends a statement without posting dates to review. `"use_transaction_dates"` uses the transaction dates instead. Only this file can change it, never the assistant. |
 | `ai` | Which model reads a PDF without a CSV and suggests what unknown CSV columns mean: `"local"`, `"cloud"` or `"cloud_with_full_text"`. Nobody by default. See [using AI](../ai/README.md). |
 
@@ -78,7 +79,7 @@ Counts the files of every workspace and lists its recorded statements. It takes 
 | `recorded_statements` | One entry per recorded statement, with the fields below |
 | `first_day`, `last_day` | Statement period |
 | `transactions` | Number of transactions, or null once their details were forgotten |
-| `not_exported` | How many of them wait for an export, or null |
+| `not_exported` | How many of them were never exported in any format, or null |
 | `statement_gaps` | One entry for each two recorded statements that do not follow each other, with the fields below |
 | `reason` | `statement_missing` or `balances_contradict` |
 | `first_day`, `last_day` | The days without a statement. For `balances_contradict`, the last day of the earlier statement and the first day of the next one |
@@ -115,7 +116,7 @@ Input: `workspace`, and `job_id`. Without a job ID it reports the latest job.
 
 ### `list_review_items`
 
-Lists the statements of a job that wait for you. It changes nothing. The assistant can tell you the reason, but only you can resolve it. `export_ofx` asks you.
+Lists the statements of a job that wait for you. It changes nothing. The assistant can tell you the reason, but only you can resolve it. `export_statements` asks you.
 
 Input: the same as `get_status`.
 
@@ -128,20 +129,20 @@ Input: the same as `get_status`.
 | `rows_left_out` | Number of CSV rows that no statement covers now |
 | `files_not_opened` | Number of files StatementProof cannot open |
 
-### `export_ofx`
+### `export_statements`
 
-Does everything from the files to the export. It processes every statement, [asks you](../questions/README.md) for what the files leave open, checks your answers, and writes an OFX file into the outbox for each recorded statement. A statement that still waits is left out and does not hold back the others.
+Does everything from the files to the export. It processes every statement, [asks you](../questions/README.md) for what the files leave open, checks your answers, and writes a file into the outbox for each recorded statement and format. A statement that still waits is left out and does not hold back the others.
 
 When a job takes longer than 50 seconds, for example because an AI model reads a long PDF, the call returns with the state `running`. The next call goes on.
 
-Input: `workspace`, and `scope`. The scope `new_and_corrected`, the default, leaves out every transaction exported before. `everything` repeats them.
+Input: `workspace`, `scope` and `formats`. The scope `new_and_corrected`, the default, leaves out every transaction exported before in the same format. `everything` repeats them. `formats` is a list of `ofx`, `csv` and `xlsx`. Without it, the formats from the configuration are used.
 
 | Field | Meaning |
 | --- | --- |
 | `workspace` | Name of the workspace |
 | `state` | `finished`, or why nothing more was done: `running` or `interrupted` |
 | `stopped_by` | Why an interrupted job stopped, as in `get_status` |
-| `exports` | One entry per statement with something to export: `first_day` and `last_day` of the statement period, the number of `transactions` in the file, and a `problem` or null |
+| `exports` | One entry per statement and format with something to export: `first_day` and `last_day` of the statement period, the `format`, the number of `transactions` in the file, and a `problem` or null |
 | `waiting` | One entry per statement that still waits: its `causes`, as in `list_review_items`, the `first_day` and `last_day` of its transactions or null, and the `question` |
 | `rows_left_out` | One entry per CSV with rows that no statement covers: how many `rows`, and the `first_day` and `last_day` of those rows or null. A CSV often covers more days than its PDF. Add the PDF for the other days, and the rows are used. |
 | `files_not_opened` | Number of files StatementProof cannot open |
@@ -157,16 +158,17 @@ Input: `workspace`, and `scope`. The scope `new_and_corrected`, the default, lea
 
 | Problem | Meaning |
 | --- | --- |
-| `details_forgotten` | Retention removed the transactions of this statement |
+| `details_forgotten` | Retention removed the transactions of this statement, and this format does not have all of them yet |
+| `does_not_fit_the_format` | The format cannot hold this statement, for example because an XLSX cell takes at most 32,767 characters |
 | `file_failed_its_check` | The file did not read back the same, so it was not published |
 | `file_name_taken` | The outbox has a different file with that name |
 | `outbox_unavailable` | The outbox could not be written |
 
 ### `answer_questions`
 
-Passes on what you said in the conversation and then continues like `export_ofx`, with the same result. This tool exists only when the configuration says `may_pass_answers = true`.
+Passes on what you said in the conversation and then continues like `export_statements`, with the same result. This tool exists only when the configuration says `may_pass_answers = true`.
 
-Input: `workspace`, the `question_id`, and `answers`, which holds your answers by their `name`.
+Input: `workspace`, the `question_id`, `answers`, which holds your answers by their `name`, and the `formats` of the export that asked.
 
 | Field in `questions` | Meaning |
 | --- | --- |
@@ -198,6 +200,20 @@ A call that cannot be answered returns one field, `error`.
 
 A call with an unknown input or value is refused with a short text instead.
 
+## Export formats
+
+| Format | Use it for |
+| --- | --- |
+| OFX | Budget and finance programs. It also holds the period and the closing balance. |
+| XLSX | Excel, LibreOffice and other spreadsheet programs. Dates and amounts are real dates and numbers. |
+| CSV | Programs that import CSV |
+
+Ask for one by name, such as "export my statements as XLSX", or set `export_formats`. Each format remembers its own exports, so the first CSV after months of OFX holds everything.
+
+CSV and XLSX have the columns `Posting date`, `Transaction date`, `Description`, `Amount`, `Currency`, `Account ending` and `Transaction ID`. Purchases are negative. The transaction ID is empty when the bank gave none.
+
+A CSV has no way to say that a text is not a formula. So when a description or an ID starts like one, with `=`, `+`, `-` or `@`, the CSV has a `'` in front of it. XLSX does not need that. A spreadsheet program may also change long numbers and leading zeros of a CSV when it opens one, so prefer XLSX there.
+
 ## Look at the transactions yourself
 
-The assistant only ever gives you counts and dates. To see the transactions, import the OFX file from your outbox into your finance app, or open it in a text editor.
+The assistant only ever gives you counts and dates. To see the transactions, open an XLSX or CSV export from your outbox, or import the OFX file into your finance app.

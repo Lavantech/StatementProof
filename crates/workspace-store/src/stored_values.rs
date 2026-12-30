@@ -1,4 +1,5 @@
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
+use statementproof_application::ExportFormat;
 use statementproof_domain::{Currency, Date, Fingerprint, MaskedAccount};
 
 pub(crate) struct Stored<T>(pub(crate) T);
@@ -25,6 +26,12 @@ impl FromSql for Stored<Fingerprint> {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
         let sha256 = value.as_blob()?.try_into().ok();
         read(sha256.map(Fingerprint::from_sha256))
+    }
+}
+
+impl FromSql for Stored<ExportFormat> {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        read(value.as_str()?.parse().ok())
     }
 }
 

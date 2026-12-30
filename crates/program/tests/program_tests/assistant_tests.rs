@@ -18,7 +18,7 @@ async fn an_assistant_processes_and_exports_statements_through_the_program() {
 
     let status = process(&assistant).await;
     let review = ask(&assistant, "list_review_items").await;
-    let exported = ask(&assistant, "export_ofx").await;
+    let exported = ask(&assistant, "export_statements").await;
 
     assert_eq!(status["recorded"], 2);
     assert_eq!(status["needs_review"], 1);
@@ -39,14 +39,14 @@ async fn a_restart_remembers_what_was_recorded_and_exported() {
     let configured = Configured::new(files);
     let first = connect(&configured.path).await;
     let before = process(&first).await;
-    ask(&first, "export_ofx").await;
+    ask(&first, "export_statements").await;
     first.cancel().await.unwrap();
 
     let second = connect(&configured.path).await;
 
     assert_eq!(ask(&second, "get_status").await, before);
     assert_eq!(process(&second).await["unchanged"], 1);
-    let exported = ask(&second, "export_ofx").await;
+    let exported = ask(&second, "export_statements").await;
     assert_eq!(exported["exports"], serde_json::json!([]));
 }
 

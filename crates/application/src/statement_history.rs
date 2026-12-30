@@ -1,9 +1,11 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use statementproof_domain::{AmountOwed, MaskedAccount, StatementPeriod};
 
 use crate::transaction_pairing::merge_into_recorded;
-use crate::{PublishedFile, SourceSet, StatementContents, StatementKey, VerifiedStatement};
+use crate::{
+    ExportFormat, PublishedFile, SourceSet, StatementContents, StatementKey, VerifiedStatement,
+};
 
 pub trait StatementHistory {
     fn statements(&self) -> Result<Vec<RecordedStatement>, StoreProblem>;
@@ -21,6 +23,7 @@ pub trait StatementHistory {
     fn record_export(
         &mut self,
         exported: &StatementRevision,
+        format: ExportFormat,
         positions: &BTreeSet<usize>,
         file: &PublishedFile,
     ) -> Result<(), StoreProblem>;
@@ -44,13 +47,8 @@ pub struct RecordedStatement {
     pub revision: StatementRevision,
     pub opening_balance: AmountOwed,
     pub closing_balance: AmountOwed,
-    pub details: Option<RecordedDetails>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RecordedDetails {
-    pub statement: VerifiedStatement,
-    pub not_exported: BTreeSet<usize>,
+    pub details: Option<VerifiedStatement>,
+    pub exported: BTreeMap<ExportFormat, BTreeSet<usize>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +71,30 @@ pub enum HistoryConflict {
     OverlapsAnotherStatement,
     DiffersFromRecorded,
     DetailsForgotten,
+}
+
+impl RecordedStatement {
+    #[must_use]
+    pub fn never_exported(&self) -> BTreeSet<usize> {
+        let mut positions = self.positions();
+        positions.retain(|position| !self.exported.values().any(|known| known.contains(position)));
+        positions
+    }
+
+    pub(crate) fn not_exported_as(&self, format: ExportFormat) -> BTreeSet<usize> {
+        let mut positions = self.positions();
+        if let Some(exported) = self.exported.get(&format) {
+            positions.retain(|position| !exported.contains(position));
+        }
+        positions
+    }
+
+    pub(crate) fn positions(&self) -> BTreeSet<usize> {
+        match &self.details {
+            Some(statement) => (0..statement.contents().transactions.len()).collect(),
+            None => self.exported.values().flatten().copied().collect(),
+        }
+    }
 }
 
 #[must_use]
@@ -135,10 +157,10 @@ fn compare_same_statement(
     recorded: &RecordedStatement,
     incoming: &StatementContents,
 ) -> HistoryComparison {
-    let Some(details) = &recorded.details else {
+    let Some(statement) = &recorded.details else {
         return HistoryComparison::Conflict(HistoryConflict::DetailsForgotten);
     };
-    let known = details.statement.contents();
+    let known = statement.contents();
     let Some(transactions) = merge_into_recorded(&known.transactions, &incoming.transactions)
     else {
         return HistoryComparison::Conflict(HistoryConflict::DiffersFromRecorded);

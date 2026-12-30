@@ -38,6 +38,7 @@ pub(crate) fn exported(transactions: usize) -> Value {
     json!([{
         "first_day": "2020-01-01",
         "last_day": "2020-01-28",
+        "format": "ofx",
         "transactions": transactions,
         "problem": null
     }])
@@ -74,7 +75,7 @@ pub(crate) async fn export(
     let configuration = files.settings("home", settings);
     let owner = Owner::answering(answer);
     let assistant = Assistant::connect_for(owner, &configuration, way).await;
-    let result = assistant.ask("export_ofx", json!({})).await;
+    let result = assistant.ask("export_statements", json!({})).await;
     (result, assistant.forms())
 }
 

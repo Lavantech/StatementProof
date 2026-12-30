@@ -46,7 +46,7 @@ async fn a_pdf_alone_is_read_recorded_and_exported() {
     let assistant = connect(&configured.path).await;
 
     assert_eq!(process(&assistant).await["recorded"], 1);
-    let exported = ask(&assistant, "export_ofx").await;
+    let exported = ask(&assistant, "export_statements").await;
 
     assert_eq!(exported["exports"].as_array().unwrap().len(), 1);
     assert_eq!(ollama.questions_asked(), 1);
@@ -75,7 +75,7 @@ async fn an_assistant_never_sees_or_settles_unknown_columns() {
     );
     let answer = review.to_string();
     assert!(!answer.contains("Datum") && !answer.contains("SYNTHETIC"));
-    let exported = ask(&assistant, "export_ofx").await;
+    let exported = ask(&assistant, "export_statements").await;
     assert_eq!(exported["exports"], json!([]));
     assert_eq!(ollama.questions_asked(), 1);
 }

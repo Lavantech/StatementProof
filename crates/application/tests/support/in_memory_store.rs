@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use statementproof_application::{
-    ColumnMatch, ColumnMatchStore, DecisionStore, ItemOutcome, ItemResult, Job, JobId, JobItem,
-    JobStore, OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction,
-    PublishedFile, RecordedDetails, RecordedStatement, SourceSet, StatementHistory, StatementKey,
-    StatementRevision, StoreProblem, VerifiedStatement,
+    ColumnMatch, ColumnMatchStore, DecisionStore, ExportFormat, ItemOutcome, ItemResult, Job,
+    JobId, JobItem, JobStore, OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages,
+    ProposedTransaction, PublishedFile, RecordedStatement, SourceSet, StatementHistory,
+    StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
 };
 use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
 
@@ -13,7 +13,7 @@ pub(crate) const JOB: &str = "0123456789abcdef0123456789abcdef";
 #[derive(Default)]
 pub(crate) struct InMemoryStore {
     pub(crate) recorded: Vec<RecordedStatement>,
-    pub(crate) exports: Vec<(StatementRevision, BTreeSet<usize>, PublishedFile)>,
+    pub(crate) exports: Vec<(StatementRevision, ExportFormat, BTreeSet<usize>)>,
     pub(crate) job: Option<Job>,
     pub(crate) fails_at: Option<usize>,
     pub(crate) decisions: Vec<OwnerDecision>,
@@ -24,8 +24,16 @@ pub(crate) struct InMemoryStore {
 }
 
 impl InMemoryStore {
-    fn insert(&mut self, statement: &VerifiedStatement, revision: u32, changed: BTreeSet<usize>) {
+    fn insert(&mut self, statement: &VerifiedStatement, revision: u32, changed: &BTreeSet<usize>) {
         let contents = statement.contents();
+        let mut earlier = self.recorded.iter();
+        let earlier = earlier.find(|recorded| recorded.revision.key == contents.key);
+        let mut exported = earlier
+            .map(|recorded| recorded.exported.clone())
+            .unwrap_or_default();
+        for positions in exported.values_mut() {
+            positions.retain(|position| !changed.contains(position));
+        }
         self.recorded
             .retain(|recorded| recorded.revision.key != contents.key);
         self.recorded.push(RecordedStatement {
@@ -35,10 +43,8 @@ impl InMemoryStore {
             },
             opening_balance: contents.opening_balance,
             closing_balance: contents.closing_balance,
-            details: Some(RecordedDetails {
-                statement: statement.clone(),
-                not_exported: changed,
-            }),
+            details: Some(statement.clone()),
+            exported,
         });
     }
 }
@@ -70,7 +76,7 @@ impl StatementHistory for InMemoryStore {
             .iter()
             .filter(|recorded| recorded.revision.key != *statement)
             .filter_map(|recorded| recorded.details.as_ref())
-            .flat_map(|details| &details.statement.contents().transactions)
+            .flat_map(|statement| &statement.contents().transactions)
             .filter_map(|transaction| transaction.bank_id.clone());
         Ok(ids.collect())
     }
@@ -91,18 +97,16 @@ impl StatementHistory for InMemoryStore {
     fn record_export(
         &mut self,
         exported: &StatementRevision,
+        format: ExportFormat,
         positions: &BTreeSet<usize>,
-        file: &PublishedFile,
+        _: &PublishedFile,
     ) -> Result<(), StoreProblem> {
         self.exports
-            .push((exported.clone(), positions.clone(), file.clone()));
+            .push((exported.clone(), format, positions.clone()));
         for recorded in &mut self.recorded {
-            if recorded.revision == *exported
-                && let Some(details) = &mut recorded.details
-            {
-                details
-                    .not_exported
-                    .retain(|position| !positions.contains(position));
+            if recorded.revision == *exported {
+                let known = recorded.exported.entry(format).or_default();
+                known.extend(positions);
             }
         }
         Ok(())
@@ -194,7 +198,7 @@ impl JobStore for InMemoryStore {
         let outcome = match result {
             ItemResult::New(statement) => {
                 let contents = statement.contents();
-                self.insert(statement, 1, (0..contents.transactions.len()).collect());
+                self.insert(statement, 1, &BTreeSet::new());
                 ItemOutcome::Recorded(contents.key.clone())
             }
             ItemResult::Unchanged(key) => ItemOutcome::Unchanged(key.clone()),
@@ -202,7 +206,7 @@ impl JobStore for InMemoryStore {
                 self.insert(
                     &correction.statement,
                     correction.corrects.revision + 1,
-                    correction.changed.clone(),
+                    &correction.changed,
                 );
                 ItemOutcome::Corrected(correction.corrects.key.clone())
             }

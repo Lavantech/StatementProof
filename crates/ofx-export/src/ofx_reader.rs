@@ -2,7 +2,7 @@ use roxmltree::{Document, Node};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use statementproof_application::{
-    ExportReader, ExportedStatement, ExportedTransaction, UnreadableExport,
+    ExportReader, ExportedContents, ExportedStatement, ExportedTransaction, UnreadableExport,
 };
 use statementproof_domain::Date;
 
@@ -12,10 +12,12 @@ const ACCOUNT_DIGITS: usize = 4;
 pub struct OfxReader;
 
 impl ExportReader for OfxReader {
-    fn read(&self, file: &[u8]) -> Result<ExportedStatement, UnreadableExport> {
+    fn read(&self, file: &[u8]) -> Result<ExportedContents, UnreadableExport> {
         let text = str::from_utf8(file).map_err(|_| UnreadableExport)?;
         let document = Document::parse(text).map_err(|_| UnreadableExport)?;
-        read_statement(document.root_element()).ok_or(UnreadableExport)
+        read_statement(document.root_element())
+            .map(ExportedContents::Statement)
+            .ok_or(UnreadableExport)
     }
 }
 

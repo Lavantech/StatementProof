@@ -4,11 +4,12 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use statementproof_application::{
-    AssessmentRules, EvidenceMemory, ExportScope, ExportTools, ItemOutcome, Job, JobProgress,
-    JobStore, MissingPostingDates, StatementExport, StatementIntake, StatementReaders,
-    export_statements, run_job, start_job, take_in_statements,
+    AssessmentRules, EvidenceMemory, ExportFormat, ExportReader, ExportScope, ExportWriter,
+    FormatTools, ItemOutcome, Job, JobProgress, JobStore, MissingPostingDates, StatementExport,
+    StatementIntake, StatementReaders, export_statements, run_job, start_job, take_in_statements,
 };
 use statementproof_csv_statements::CsvStatementReader;
+use statementproof_csv_xlsx_export::{CsvReader, CsvWriter, XlsxReader, XlsxWriter};
 use statementproof_ofx_export::{OfxReader, OfxWriter};
 use statementproof_pdf_statements::PdfStatementReader;
 use statementproof_statement_files::{DeclaredFolders, Workspace, Workspaces};
@@ -113,18 +114,37 @@ impl Processor {
     }
 
     pub(crate) fn export(&self, scope: ExportScope) -> Vec<StatementExport> {
-        let tools = ExportTools {
-            writer: &OfxWriter,
-            reader: &OfxReader,
-            outbox: self.workspace().outbox(),
+        self.export_as(ExportFormat::Ofx, scope)
+    }
+
+    pub(crate) fn export_as(
+        &self,
+        format: ExportFormat,
+        scope: ExportScope,
+    ) -> Vec<StatementExport> {
+        let (writer, reader): (&dyn ExportWriter, &dyn ExportReader) = match format {
+            ExportFormat::Ofx => (&OfxWriter, &OfxReader),
+            ExportFormat::Csv => (&CsvWriter, &CsvReader),
+            ExportFormat::Xlsx => (&XlsxWriter, &XlsxReader),
         };
-        export_statements(scope, &mut self.store(), &tools).unwrap()
+        let tools = FormatTools {
+            format,
+            writer,
+            reader,
+        };
+        let outbox = self.workspace().outbox();
+        export_statements(scope, &mut self.store(), &[tools], outbox).unwrap()
     }
 
     pub(crate) fn outbox(&self) -> Vec<String> {
+        let files = self.outbox_files().into_iter();
+        files.map(|file| String::from_utf8(file).unwrap()).collect()
+    }
+
+    pub(crate) fn outbox_files(&self) -> Vec<Vec<u8>> {
         let folder = fs::read_dir(self.root.join("outbox")).unwrap();
-        let mut files: Vec<String> = folder
-            .map(|entry| fs::read_to_string(entry.unwrap().path()).unwrap())
+        let mut files: Vec<Vec<u8>> = folder
+            .map(|entry| fs::read(entry.unwrap().path()).unwrap())
             .collect();
         files.sort();
         files

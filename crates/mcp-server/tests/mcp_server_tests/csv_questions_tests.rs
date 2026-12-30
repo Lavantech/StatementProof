@@ -207,9 +207,9 @@ async fn a_repeated_bank_id_and_a_wrong_account_need_the_word_of_the_user() {
     ]));
     let assistant = Assistant::connect_for(owner, &configuration, way).await;
 
-    let first = assistant.ask("export_ofx", json!({})).await;
+    let first = assistant.ask("export_statements", json!({})).await;
     files.write("home", "january.pdf", statement_pdf(&[STATEMENT]));
-    let second = assistant.ask("export_ofx", json!({})).await;
+    let second = assistant.ask("export_statements", json!({})).await;
 
     let forms = assistant.forms();
     assert_eq!(forms.len(), 4);

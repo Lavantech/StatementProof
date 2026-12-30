@@ -13,6 +13,7 @@ statementproof-csv-statements.workspace = true
 statementproof-pdf-statements.workspace = true
 statementproof-statement-files.workspace = true
 statementproof-ofx-export.workspace = true
+statementproof-csv-xlsx-export.workspace = true
 statementproof-workspace-store.workspace = true
 statementproof-ai-reading.workspace = true
 statementproof-language-models.workspace = true

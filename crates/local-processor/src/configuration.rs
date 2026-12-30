@@ -1,10 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use statementproof_application::MissingPostingDates;
+use statementproof_application::{ExportFormat, MissingPostingDates};
 use statementproof_statement_files::DeclaredFolders;
 use statementproof_workspace_store::Retention;
 
@@ -38,6 +38,7 @@ pub struct WorkspaceSettings {
 #[derive(Debug, Clone)]
 pub struct WorkspacePolicy {
     pub missing_posting_dates: MissingPostingDates,
+    pub export_formats: BTreeSet<ExportFormat>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,6 +48,7 @@ pub enum ConfigurationProblem {
     NoWorkspace,
     WorkspaceName(String),
     RelativePath(PathBuf),
+    NoExportFormat(String),
     ServerAddress(String),
     AiNotSet {
         workspace: String,
@@ -75,6 +77,8 @@ struct WrittenWorkspace {
     retention: WrittenRetention,
     #[serde(default)]
     missing_posting_dates: WrittenPostingDates,
+    #[serde(default = "only_ofx")]
+    export_formats: Vec<WrittenFormat>,
     ai: Option<WrittenAiChoice>,
 }
 
@@ -95,6 +99,18 @@ enum WrittenPostingDates {
     #[default]
     BlockExport,
     UseTransactionDates,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum WrittenFormat {
+    Ofx,
+    Csv,
+    Xlsx,
+}
+
+fn only_ofx() -> Vec<WrittenFormat> {
+    vec![WrittenFormat::Ofx]
 }
 
 impl Configuration {
@@ -141,6 +157,9 @@ impl WrittenWorkspace {
             outbox: full_path(self.outbox)?,
             state: full_path(self.state)?,
         };
+        if self.export_formats.is_empty() {
+            return Err(ConfigurationProblem::NoExportFormat(name.to_owned()));
+        }
         let ai = self
             .ai
             .map(|choice| {
@@ -167,8 +186,19 @@ impl WrittenWorkspace {
                         MissingPostingDates::UseTransactionDates
                     }
                 },
+                export_formats: self.export_formats.into_iter().map(Into::into).collect(),
             },
         })
+    }
+}
+
+impl From<WrittenFormat> for ExportFormat {
+    fn from(written: WrittenFormat) -> Self {
+        match written {
+            WrittenFormat::Ofx => Self::Ofx,
+            WrittenFormat::Csv => Self::Csv,
+            WrittenFormat::Xlsx => Self::Xlsx,
+        }
     }
 }
 
@@ -210,6 +240,11 @@ impl fmt::Display for ConfigurationProblem {
             Self::RelativePath(path) => {
                 write!(formatter, "write the full path of {}", path.display())
             }
+            Self::NoExportFormat(workspace) => write!(
+                formatter,
+                "the workspace {workspace} needs at least one of ofx, csv and xlsx \
+                in export_formats"
+            ),
             Self::ServerAddress(address) => write!(
                 formatter,
                 "the address {address:?} under [server] must look like https://nas.example.com"

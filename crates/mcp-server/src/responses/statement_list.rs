@@ -85,8 +85,8 @@ impl RecordedSummary {
         Self {
             first_day,
             last_day,
-            transactions: details.map(|details| details.statement.contents().transactions.len()),
-            not_exported: details.map(|details| details.not_exported.len()),
+            transactions: details.map(|statement| statement.contents().transactions.len()),
+            not_exported: details.map(|_| recorded.never_exported().len()),
         }
     }
 }

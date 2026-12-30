@@ -1,8 +1,10 @@
+use std::collections::BTreeSet;
 use std::fs;
 
 use crate::correction::correction;
-use crate::exports::{export, not_exported};
+use crate::exports::{export, export_as, exported, not_exported};
 use crate::state::{State, cafe, key, record, refund, sources, statement};
+use statementproof_application::ExportFormat::{Csv, Ofx};
 use statementproof_application::{JobStore, StatementHistory};
 use statementproof_domain::AmountOwed;
 use statementproof_workspace_store::Retention::{self, Hybrid, Persistent, Stateless};
@@ -14,7 +16,7 @@ const A_WEEK_AFTER_EXPORT: Retention = Hybrid {
     days_after_export: 7,
 };
 
-fn exported() -> State {
+fn exported_statement() -> State {
     let state = State::new();
     let mut store = state.open();
     record(
@@ -34,12 +36,12 @@ fn has_details(state: &State, retention: Retention) -> bool {
 #[test]
 fn everything_is_kept_by_default() {
     assert_eq!(Retention::default(), Persistent);
-    assert!(has_details(&exported(), Persistent));
+    assert!(has_details(&exported_statement(), Persistent));
 }
 
 #[test]
 fn details_are_forgotten_some_days_after_their_export() {
-    let state = exported();
+    let state = exported_statement();
     let export_was = |days: i64| {
         let seconds = days * 86_400;
         let query = "UPDATE exports SET exported_at = unixepoch() - ?1";
@@ -55,7 +57,7 @@ fn details_are_forgotten_some_days_after_their_export() {
 
 #[test]
 fn exporting_again_does_not_postpone_forgetting() {
-    let state = exported();
+    let state = exported_statement();
     let a_week_ago = "UPDATE exports SET exported_at = unixepoch() - 7 * 86400";
     state.raw().execute(a_week_ago, []).unwrap();
 
@@ -99,7 +101,7 @@ fn a_new_job_forgets_without_opening_the_database_again() {
 
 #[test]
 fn forgetting_keeps_what_recognizes_the_statement() {
-    let state = exported();
+    let state = exported_statement();
 
     let store = state.open_with(RIGHT_AFTER_EXPORT);
 
@@ -113,8 +115,37 @@ fn forgetting_keeps_what_recognizes_the_statement() {
 }
 
 #[test]
+fn forgetting_keeps_which_format_still_misses_a_correction() {
+    let state = State::new();
+    let mut store = state.open();
+    record(
+        &mut store,
+        &statement(key("1234", 3), vec![cafe(), refund()]),
+    );
+    for format in [Ofx, Csv] {
+        export_as(format, &mut store, 1, &[0, 1]).unwrap();
+    }
+    let mut corrected = refund();
+    corrected.description = "SYNTHETIC REFUND NORTH".to_owned();
+    let corrected = statement(key("1234", 3), vec![cafe(), corrected]);
+    let job = store.start_job(&[sources(1)]).unwrap();
+    store
+        .finish_item(&job, 0, &correction(corrected, &[1]))
+        .unwrap();
+    export_as(Ofx, &mut store, 2, &[1]).unwrap();
+
+    let store = state.open_with(RIGHT_AFTER_EXPORT);
+
+    assert_eq!(store.statements().unwrap()[0].details, None);
+    assert_eq!(
+        exported(&store),
+        [(Ofx, BTreeSet::from([0, 1])), (Csv, BTreeSet::from([0]))]
+    );
+}
+
+#[test]
 fn forgotten_text_is_gone_from_the_file() {
-    let state = exported();
+    let state = exported_statement();
     let contains = |text: &str| {
         let file = fs::read(state.file()).unwrap();
         file.windows(text.len()).any(|part| part == text.as_bytes())

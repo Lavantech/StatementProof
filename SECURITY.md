@@ -1,6 +1,6 @@
 # Security and privacy
 
-**Development only.** The program reads statement files from folders the owner names, then parses and compares them in memory. The only files it writes are OFX exports in the outbox and a database in the state folder, both named by the owner. It answers one assistant over standard input and output, or several with a key over HTTP on a [home server](docs/homelab/README.md). It calls no other service unless the owner chooses an AI model for a workspace. Do not use this checkout as a financial data store.
+**Development only.** The program reads statement files from folders the owner names, then parses and compares them in memory. The only files it writes are exports in the outbox and a database in the state folder, both named by the owner. It answers one assistant over standard input and output, or several with a key over HTTP on a [home server](docs/homelab/README.md). It calls no other service unless the owner chooses an AI model for a workspace. Do not use this checkout as a financial data store.
 
 ## Reporting a vulnerability
 
@@ -18,7 +18,7 @@ Statement files are opened for reading only. Nothing in their folders is written
 
 ## Writing an export
 
-Each workspace has one outbox, and it may not overlap any other folder of any workspace. Only a statement whose CSV and PDF agree is exported. The OFX file is read back by separate code and compared with the verified statement before it is published. A file that differs in any way is never published.
+Each workspace has one outbox, and it may not overlap any other folder of any workspace. Only a statement whose CSV and PDF agree is exported. Each file is read back by separate code and compared with the verified statement before it is published. A file that differs in any way is never published.
 
 A file appears in the outbox complete or not at all. A file that is already there is never overwritten, unless another program creates the same name in the very moment between the check and the write. Publishing the same content again leaves the content alone. Only the owner's user account can read or write the file. If others were allowed to read it, publishing it again takes that away. It is not encrypted. It holds dates, amounts, descriptions, any transaction IDs from the bank and the last four digits of the account number, never the full number. Its name holds those four digits and the balance date.
 
@@ -40,7 +40,7 @@ An assistant with access to files or a terminal could open the folders directly,
 
 ## Asking the owner
 
-`export_ofx` asks for what the files leave open in a [form](docs/questions/README.md). The protocol calls this elicitation. The form goes to the program that runs the assistant, and that program shows it to the owner. The answer comes back the same way. Neither is part of the conversation that a model reads, so a model cannot see a balance, fill in a form or change an answer.
+`export_statements` asks for what the files leave open in a [form](docs/questions/README.md). The protocol calls this elicitation. The form goes to the program that runs the assistant, and that program shows it to the owner. The answer comes back the same way. Neither is part of the conversation that a model reads, so a model cannot see a balance, fill in a form or change an answer.
 
 This depends on the assistant's program. StatementProof cannot tell who filled in a form, or whether the program keeps a copy or passes it on. Use a program you trust with your statements.
 

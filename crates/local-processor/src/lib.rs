@@ -1,6 +1,7 @@
 mod ai_settings;
 mod background_job;
 mod configuration;
+mod export_tools;
 mod job_status;
 mod local_processor;
 mod local_workspace;

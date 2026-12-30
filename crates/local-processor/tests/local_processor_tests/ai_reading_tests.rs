@@ -76,8 +76,8 @@ fn a_pdf_alone_is_read_by_the_chosen_model_and_recorded() {
     ));
     assert_eq!(ollama.questions_asked(), 1);
     let statements = processor.workspaces()["home"].statements().unwrap();
-    let details = statements[0].details.as_ref().unwrap();
-    let transactions = &details.statement.contents().transactions;
+    let statement = statements[0].details.as_ref().unwrap();
+    let transactions = &statement.contents().transactions;
     let read: Vec<(&str, i64)> = transactions
         .iter()
         .map(|transaction| (transaction.description.as_str(), transaction.amount.cents()))

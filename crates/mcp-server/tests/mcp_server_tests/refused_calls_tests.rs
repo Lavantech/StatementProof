@@ -6,7 +6,7 @@ const WORKSPACE_TOOLS: [&str; 4] = [
     "process_statements",
     "get_status",
     "list_review_items",
-    "export_ofx",
+    "export_statements",
 ];
 const JOB_TOOLS: [&str; 2] = ["get_status", "list_review_items"];
 
@@ -92,7 +92,8 @@ async fn unknown_arguments_and_values_are_refused() {
         ("process_statements", json!({"path": "/"})),
         ("get_status", json!({"job_id": 1})),
         ("list_review_items", json!({"approve": true})),
-        ("export_ofx", json!({"scope": "needs_review"})),
+        ("export_statements", json!({"scope": "needs_review"})),
+        ("export_statements", json!({"formats": ["pdf"]})),
     ] {
         assert_eq!(assistant.refusal(tool, arguments).await, Value::Null);
     }

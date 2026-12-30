@@ -1,23 +1,23 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use statementproof_application::{
-    AssessmentRules, ConfirmedFacts, DecisionProblem, DecisionStore, EvidenceMemory, ExportScope,
-    ExportTools, Job, JobId, JobStore, LeftOut, OwnerDecision, RecordedStatement, SourceSet,
+    AssessmentRules, ConfirmedFacts, DecisionProblem, DecisionStore, EvidenceMemory, ExportFormat,
+    ExportScope, Job, JobId, JobStore, LeftOut, OwnerDecision, RecordedStatement, SourceSet,
     StatementExport, StatementHistory, StatementIntake, StatementReaders, StatementReview,
     StoreProblem, TooManyFiles, decide, discard_wrong_reading, export_statements, left_out,
     review_statements, run_job, start_job, take_back_csv_answers, take_in_statements,
 };
 use statementproof_csv_statements::CsvStatementReader;
 use statementproof_domain::Fingerprint;
-use statementproof_ofx_export::{OfxReader, OfxWriter};
 use statementproof_pdf_statements::PdfStatementReader;
 use statementproof_statement_files::Workspace;
 
 use crate::background_job::BackgroundJob;
+use crate::export_tools::tools_for;
 use crate::shared_store::SharedStore;
 use crate::workspace_ai::WorkspaceAi;
 use crate::{JobFailure, JobState, JobStatus, StartedJob, WorkspacePolicy};
@@ -169,13 +169,20 @@ impl LocalWorkspace {
         }))
     }
 
-    pub fn export(&self, scope: ExportScope) -> Result<Vec<StatementExport>, ProcessingProblem> {
-        let tools = ExportTools {
-            writer: &OfxWriter,
-            reader: &OfxReader,
-            outbox: self.folders.outbox(),
+    pub fn export(
+        &self,
+        scope: ExportScope,
+        asked_for: &BTreeSet<ExportFormat>,
+    ) -> Result<Vec<StatementExport>, ProcessingProblem> {
+        let formats = if asked_for.is_empty() {
+            &self.policy.export_formats
+        } else {
+            asked_for
         };
-        export_statements(scope, &mut self.store.clone(), &tools).map_err(ProcessingProblem::Store)
+        let tools: Vec<_> = formats.iter().copied().map(tools_for).collect();
+        let outbox = self.folders.outbox();
+        export_statements(scope, &mut self.store.clone(), &tools, outbox)
+            .map_err(ProcessingProblem::Store)
     }
 
     fn rules(&self) -> AssessmentRules<'_> {

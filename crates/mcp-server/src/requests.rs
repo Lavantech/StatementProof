@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use statementproof_application::ExportScope;
+use statementproof_application::{ExportFormat, ExportScope};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +32,12 @@ pub(crate) struct ExportRequest {
     #[serde(default)]
     #[schemars(description = "new_and_corrected leaves out everything exported before.")]
     pub(crate) scope: Scope,
+    #[serde(default)]
+    #[schemars(
+        description = "The kinds of files to write, when the user named any. The ones from the \
+            configuration when left out."
+    )]
+    pub(crate) formats: BTreeSet<Format>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -46,6 +52,9 @@ pub(crate) struct AnswerRequest {
             did not say. Never guess."
     )]
     pub(crate) answers: BTreeMap<String, String>,
+    #[serde(default)]
+    #[schemars(description = "The same formats as in the call of export_statements that asked.")]
+    pub(crate) formats: BTreeSet<Format>,
 }
 
 #[derive(Debug, Default, Clone, Copy, Deserialize, JsonSchema)]
@@ -54,6 +63,24 @@ pub(crate) enum Scope {
     #[default]
     NewAndCorrected,
     Everything,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Format {
+    Ofx,
+    Csv,
+    Xlsx,
+}
+
+impl From<Format> for ExportFormat {
+    fn from(format: Format) -> Self {
+        match format {
+            Format::Ofx => Self::Ofx,
+            Format::Csv => Self::Csv,
+            Format::Xlsx => Self::Xlsx,
+        }
+    }
 }
 
 impl From<Scope> for ExportScope {

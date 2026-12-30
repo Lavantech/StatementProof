@@ -1,13 +1,14 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 
 use crate::correction::correction;
-use crate::exports::{export, not_exported};
+use crate::exports::{export, export_as, exported, not_exported};
 use crate::state::{State, cafe, day, finish, key, record, refund, sources, statement};
+use statementproof_application::ExportFormat::{Csv, Ofx, Xlsx};
 use statementproof_application::{
-    ItemResult, JobStore, PostedTransaction, RecordedDetails, RecordedStatement, SourceSet,
-    StatementHistory, StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
+    ItemResult, JobStore, PostedTransaction, RecordedStatement, SourceSet, StatementHistory,
+    StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
 };
 use statementproof_domain::{Currency, MaskedAccount, Money, StatementPeriod};
 
@@ -23,11 +24,7 @@ fn renamed_refund() -> VerifiedStatement {
     statement(key("1234", 3), vec![cafe(), renamed])
 }
 
-fn recorded(
-    statement: &VerifiedStatement,
-    revision: u32,
-    not_exported: &[usize],
-) -> RecordedStatement {
+fn recorded(statement: &VerifiedStatement, revision: u32) -> RecordedStatement {
     let contents = statement.contents();
     RecordedStatement {
         revision: StatementRevision {
@@ -36,10 +33,8 @@ fn recorded(
         },
         opening_balance: contents.opening_balance,
         closing_balance: contents.closing_balance,
-        details: Some(RecordedDetails {
-            statement: statement.clone(),
-            not_exported: not_exported.iter().copied().collect(),
-        }),
+        details: Some(statement.clone()),
+        exported: BTreeMap::new(),
     }
 }
 
@@ -48,10 +43,7 @@ fn a_statement_reads_back_the_same_after_a_restart() {
     let state = State::new();
     record(&mut state.open(), &march());
 
-    assert_eq!(
-        state.open().statements().unwrap(),
-        [recorded(&march(), 1, &[0, 1])]
-    );
+    assert_eq!(state.open().statements().unwrap(), [recorded(&march(), 1)]);
 }
 
 #[test]
@@ -125,7 +117,7 @@ fn a_correction_is_a_new_revision_and_keeps_the_first_one() {
 
     assert_eq!(
         store.statements().unwrap(),
-        [recorded(&renamed_refund(), 2, &[0, 1])]
+        [recorded(&renamed_refund(), 2)]
     );
     assert_eq!(state.count("statement_revisions"), 2);
     assert_eq!(state.count("transaction_revisions"), 3);
@@ -169,6 +161,45 @@ fn only_exported_transactions_count_as_exported() {
 }
 
 #[test]
+fn every_format_remembers_its_own_exports() {
+    let state = State::new();
+    let mut store = state.open();
+    record(&mut store, &march());
+
+    export_as(Csv, &mut store, 1, &[0]).unwrap();
+    export_as(Ofx, &mut store, 1, &[0, 1]).unwrap();
+    export_as(Ofx, &mut store, 1, &[1]).unwrap();
+
+    let store = state.open();
+    assert_eq!(
+        exported(&store),
+        [(Ofx, BTreeSet::from([0, 1])), (Csv, BTreeSet::from([0]))]
+    );
+}
+
+#[test]
+fn a_correction_has_to_be_exported_again_in_every_format() {
+    let state = State::new();
+    let mut store = state.open();
+    record(&mut store, &march());
+    for format in [Ofx, Csv, Xlsx] {
+        export_as(format, &mut store, 1, &[0, 1]).unwrap();
+    }
+    finish(&mut store, &correction(renamed_refund(), &[1])).unwrap();
+
+    export_as(Csv, &mut store, 2, &[1]).unwrap();
+
+    assert_eq!(
+        exported(&store),
+        [
+            (Ofx, BTreeSet::from([0])),
+            (Csv, BTreeSet::from([0, 1])),
+            (Xlsx, BTreeSet::from([0]))
+        ]
+    );
+}
+
+#[test]
 fn an_export_only_counts_for_its_own_statement() {
     let state = State::new();
     let mut store = state.open();
@@ -181,7 +212,7 @@ fn an_export_only_counts_for_its_own_statement() {
         .statements()
         .unwrap()
         .iter()
-        .map(|recorded| recorded.details.as_ref().unwrap().not_exported.len())
+        .map(|recorded| recorded.never_exported().len())
         .collect();
     assert_eq!(open, [0, 1]);
 }
@@ -307,14 +338,7 @@ fn an_amount_at_the_limit_is_kept_exactly() {
     let largest = statement(key("1234", 3), vec![huge]);
     record(&mut state.open(), &largest);
 
-    assert_eq!(
-        state.open().statements().unwrap(),
-        [recorded(&largest, 1, &[0])]
-    );
-    assert_eq!(
-        BTreeSet::from([0]),
-        recorded(&largest, 1, &[0]).details.unwrap().not_exported
-    );
+    assert_eq!(state.open().statements().unwrap(), [recorded(&largest, 1)]);
 }
 
 #[test]

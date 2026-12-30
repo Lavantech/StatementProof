@@ -296,16 +296,16 @@ A gap never blocks an export. It is computed from what is recorded each time, so
 
 ### Exporting recorded statements
 
-`export_statements` exports each recorded statement as one file.
+`export_statements` exports each recorded statement as one file for each chosen `ExportFormat`: OFX, CSV or XLSX.
 
 | Scope | Contents |
 | --- | --- |
-| `NewAndCorrected` | Only transactions whose current revision was never exported. A statement without any is skipped. |
+| `NewAndCorrected` | Only transactions whose current revision was never exported in this format. A statement without any is skipped. |
 | `Everything` | Every transaction of every statement. |
 
-For each statement it writes the file, reads it back through `ExportReader`, compares every field with the verified statement, hands the file to the `Outbox` and records the export. The first problem stops that statement, and the next one continues. An interruption between publishing and recording is harmless, because the same export gives the same file.
+For each statement and format it writes the file, reads it back through `ExportReader`, compares every field with the verified statement, hands the file to the `Outbox` and records the export with its format. The first problem stops that file, and the next one continues. An interruption between publishing and recording is harmless, because the same export gives the same file.
 
-An incremental file still states the full statement's period and closing balance. A corrected transaction with a bank ID keeps the same FITID. Actual Budget then updates its text and keeps the old amount, so the owner has to change a corrected amount there.
+An incremental OFX file still states the full statement's period and closing balance. A corrected transaction with a bank ID keeps the same FITID. Actual Budget then updates its text and keeps the old amount, so the owner has to change a corrected amount there.
 
 `OfxWriter` writes OFX 2.1.1 for one credit card statement.
 
@@ -318,6 +318,18 @@ An incremental file still states the full statement's period and closing balance
 | `NAME`, `MEMO` | The description. OFX allows 32 characters in a name, so a longer one is shortened there and kept whole in the memo. |
 | `LEDGERBAL` | The closing balance, negative when the customer owes money, with its date. |
 | `DTSERVER` | The balance date, not the current time, so the same statement always gives the same file. |
+
+`CsvWriter` and `XlsxWriter` write one row for each transaction, with the same columns.
+
+| Column | Value |
+| --- | --- |
+| `Posting date`, `Transaction date` | `2026-12-14` in CSV, a date cell in XLSX. The transaction date is empty when there is none. |
+| `Description` | Whole, at any length the format can hold |
+| `Amount` | As `TRNAMT` in OFX. A number cell in XLSX. |
+| `Currency`, `Account ending` | The currency code and the last four digits, as text |
+| `Transaction ID` | The bank's own ID as text, or empty |
+
+A CSV cell cannot be marked as text. `CsvWriter` puts `'` before a description or an ID that starts with `=`, `+`, `-` or `@`, and `CsvReader` takes it away again before the comparison. It does the same after a semicolon, a tab and a line break, where some spreadsheet programs start a new cell. An XLSX file names the balance date as its creation date, so the same statement always gives the same file.
 
 The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `card-1234-2026-12-14-139eeb3b.ofx`. The same export repeated is one file, and a different one gets a new name. A foreign amount and its exchange rate are not exported.
 

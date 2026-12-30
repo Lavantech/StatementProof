@@ -32,7 +32,7 @@ Use synthetic sources in memory, or in a temporary folder when the test is about
 
 For each new reader add independently calculated expected rows, an unknown layout, missing data, repeated purchases, sign and date differences and conflicting evidence. Test failures as strictly as successes. Provider tests use fakes without network access. Exercise retries, privacy boundaries, malformed input, reconciliation and independent OFX parsing as the pipeline grows.
 
-`tests/made_up_statements/` makes up statements and runs them from the files to the OFX. It checks five rules that were broken before:
+`tests/made_up_statements/` makes up statements and runs them from the files to the export. It checks five rules that were broken before:
 
 - A CSV that agrees with its PDF is exported to the cent.
 - One mistake in the CSV, on the PDF or in the answer of a model blocks the statement.

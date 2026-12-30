@@ -215,7 +215,7 @@ async fn an_assistant_without_forms_says_that_it_cannot_ask() {
     let files = with_csv(&csv_of(0));
     let assistant = Assistant::connect(&files.settings("home", "")).await;
 
-    let result = assistant.ask("export_ofx", json!({})).await;
+    let result = assistant.ask("export_statements", json!({})).await;
 
     assert_eq!(result["waiting"][0]["question"], "not_possible");
     assert_eq!(result.get("questions"), None);
@@ -317,7 +317,7 @@ async fn answers_that_never_fit_do_not_keep_an_export_open_for_ever() {
     });
     let assistant = Assistant::connect_for(owner, &files.settings("home", ""), way).await;
 
-    let result = assistant.ask("export_ofx", json!({})).await;
+    let result = assistant.ask("export_statements", json!({})).await;
 
     assert_eq!(assistant.forms().len(), 200);
     assert_eq!(result["waiting"][0]["question"], "not_answered");
@@ -337,10 +337,10 @@ async fn a_problem_with_the_model_is_reported_and_tried_again_by_the_next_export
         let owner = Owner::answering(|_, _| decline());
         let assistant = Assistant::connect_for(owner, &configuration, way).await;
 
-        let failed = assistant.ask("export_ofx", json!({})).await;
+        let failed = assistant.ask("export_statements", json!({})).await;
         assert_eq!(ollama.questions_asked(), tries);
         ollama.set(Mood::Right);
-        let result = assistant.ask("export_ofx", json!({})).await;
+        let result = assistant.ask("export_statements", json!({})).await;
 
         assert_eq!(failed["exports"], json!([]));
         assert_eq!(failed["waiting"][0]["causes"], json!([cause]));
@@ -360,10 +360,10 @@ async fn an_export_that_takes_long_is_continued_by_the_next_call() {
     let assistant = Assistant::connect_impatiently(&configuration).await;
 
     let unanswered = ollama.hold_answers();
-    let first = assistant.ask("export_ofx", json!({})).await;
+    let first = assistant.ask("export_statements", json!({})).await;
     drop(unanswered);
     assistant.finish_job().await;
-    let second = assistant.ask("export_ofx", json!({})).await;
+    let second = assistant.ask("export_statements", json!({})).await;
 
     assert_eq!(first["state"], "running");
     assert_eq!(first["exports"], json!([]));
@@ -378,7 +378,7 @@ async fn questions_are_asked_in_words_only_when_the_owner_allows_it() {
     let configuration = files.settings("home", IN_WORDS);
     let assistant = Assistant::connect(&configuration).await;
 
-    let asked = assistant.ask("export_ofx", json!({})).await;
+    let asked = assistant.ask("export_statements", json!({})).await;
     let question = &asked["questions"][0];
     let id = question["question_id"].clone();
     assert_eq!(asked["waiting"][0]["question"], "open");
@@ -410,7 +410,7 @@ async fn questions_in_words_hold_no_transaction() {
     files.write("home", "february.csv", february);
     let configuration = files.settings("home", IN_WORDS);
     let assistant = Assistant::connect(&configuration).await;
-    let asked = assistant.ask("export_ofx", json!({})).await;
+    let asked = assistant.ask("export_statements", json!({})).await;
     let days = json!({ "first_day": "2020-02-01", "last_day": "2020-02-28" });
     let mut results = vec![asked.clone()];
 

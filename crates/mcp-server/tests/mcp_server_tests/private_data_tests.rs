@@ -23,11 +23,12 @@ async fn no_answer_contains_statement_data_file_names_or_folders() {
         ("get_status", json!({})),
         ("list_review_items", json!({})),
         ("list_statements", json!({})),
-        ("export_ofx", json!({})),
-        ("export_ofx", json!({"scope": "everything"})),
+        ("export_statements", json!({})),
+        ("export_statements", json!({"scope": "everything"})),
+        ("export_statements", json!({"formats": ["csv", "xlsx"]})),
         ("list_statements", json!({})),
         ("get_status", json!({"job_id": "4.25"})),
-        ("export_ofx", json!({"workspace": "4.25"})),
+        ("export_statements", json!({"workspace": "4.25"})),
     ] {
         answers.push(assistant.call(tool, arguments).await);
     }
@@ -58,6 +59,7 @@ async fn no_answer_contains_statement_data_file_names_or_folders() {
             "alone-",
             ".csv",
             ".ofx",
+            ".xlsx",
             "statements/",
             "outbox/",
             "CAD",

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use rusqlite::{Transaction, params};
-use statementproof_application::{PublishedFile, StatementRevision, StoreProblem};
+use statementproof_application::{ExportFormat, PublishedFile, StatementRevision, StoreProblem};
 
 use crate::statement_changes::find_statement;
 use crate::workspace_store::store_problem;
@@ -9,17 +9,19 @@ use crate::workspace_store::store_problem;
 pub(crate) fn insert_export(
     transaction: &Transaction<'_>,
     exported: &StatementRevision,
+    format: ExportFormat,
     positions: &BTreeSet<usize>,
     file: &PublishedFile,
 ) -> Result<(), StoreProblem> {
     let statement = find_statement(transaction, &exported.key)?;
     transaction
         .execute(
-            "INSERT INTO exports (statement, revision, file_name, file_sha256)
-            VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO exports (statement, revision, format, file_name, file_sha256)
+            VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
                 statement,
                 exported.revision,
+                format.code(),
                 file.name,
                 file.fingerprint.sha256().as_slice(),
             ],
