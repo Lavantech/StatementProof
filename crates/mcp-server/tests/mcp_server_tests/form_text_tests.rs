@@ -2,59 +2,41 @@ use serde_json::json;
 
 use crate::assistant::{accept, decline};
 use crate::bank_files::BankFiles;
-use crate::fake_ollama::with_unknown_names;
 use crate::shown_forms::{
-    STATEMENT, export_with, exported, january, message, names, ofx_in, with, with_csv,
+    exported, january, message, names, ofx_in, read_and_export, with, with_january, without_facts,
 };
-use crate::synthetic_statement::{csv_of, pdf_of};
+use crate::synthetic_statement::text_of;
 use statementproof_pdf_drawing::draw_pages;
 
-const NO_PDF: &str = "- There is no PDF to check this CSV. Copy a few values from your statement, \
-    or skip this and add the PDF to the folder.";
-const NOT_EVERYTHING: &str = "- The CSV does not say everything StatementProof needs to know.";
-const UNKNOWN_NAMES: &str = "- The CSV names its columns in a way StatementProof does not know. \
-    Choose what each column holds.";
-const MISSING: &str = "- StatementProof does not know which column holds the date, \
-    the description, the amount. A choice that is already made is only a suggestion.";
+const NO_FACTS: &str = "\"january.pdf\"\n\n\
+    - The PDF does not show the account number.\n\
+    - The PDF does not show the statement period.\n\
+    - The PDF does not show the opening balance.\n\
+    - The PDF does not show the closing balance.\n\
+    - The PDF does not show the date of the balance.";
 
-#[tokio::test]
-async fn a_form_says_once_what_is_missing() {
-    let without_currency = csv_of(0).replace(" (CAD)", "");
-    let unknown = with_unknown_names(&csv_of(0));
-    for (csv, reasons) in [
-        (csv_of(0), vec![NO_PDF]),
-        (without_currency, vec![NOT_EVERYTHING, NO_PDF]),
-        (unknown, vec![UNKNOWN_NAMES, NO_PDF, MISSING]),
-    ] {
-        let files = with_csv(&csv);
-
-        let (_, forms) = export_with(&files, "", |_, _| decline()).await;
-
-        let expected = format!("\"january.csv\"\n\n{}", reasons.join("\n"));
-        assert_eq!(message(&forms[0]), expected);
-    }
+fn with_a_refund() -> String {
+    text_of(0)
+        .replace("$699.75", "$80.00")
+        .replace("CAFE|$4.25", "REFUND|$50.00")
+        .replace("615.50", "50.00")
 }
 
 #[tokio::test]
-async fn a_csv_whose_pdf_is_there_is_not_said_to_miss_it() {
-    let files = with_csv(&with_unknown_names(&csv_of(0)));
-    files.write("home", "january.pdf", pdf_of(0));
+async fn a_form_says_once_what_is_missing() {
+    let files = with_january(&without_facts(0));
 
-    let (_, forms) = export_with(&files, "", |_, _| decline()).await;
+    let (_, forms) = read_and_export(&files, |_, _| decline()).await;
 
-    let expected = format!("\"january.csv\"\n\n{UNKNOWN_NAMES}\n{MISSING}");
-    assert_eq!(message(&forms[0]), expected);
+    assert_eq!(message(&forms[0]), NO_FACTS);
 }
 
 #[tokio::test]
 async fn a_refused_answer_is_explained_without_the_earlier_reasons() {
-    let files = with_csv(&csv_of(0).replace(" (CAD)", ""));
-    let wrong = with(
-        &january(),
-        json!({ "csv_currency": "CAD", "closing_balance": "1.00" }),
-    );
+    let files = with_january(&without_facts(0));
+    let wrong = with(&january(), json!({ "closing_balance": "1.00" }));
 
-    let (_, forms) = export_with(&files, "", move |shown, _| match shown {
+    let (_, forms) = read_and_export(&files, move |shown, _| match shown {
         0 => accept(wrong.clone()),
         _ => decline(),
     })
@@ -62,7 +44,7 @@ async fn a_refused_answer_is_explained_without_the_earlier_reasons() {
 
     assert_eq!(
         message(&forms[1]),
-        "\"january.csv\"\n\n\
+        "\"january.pdf\"\n\n\
         Nothing was saved, because with these answers:\n\
         - The transactions do not add up to the change between the two balances. \
         Compare the balances and the days with your statement."
@@ -70,162 +52,126 @@ async fn a_refused_answer_is_explained_without_the_earlier_reasons() {
 }
 
 #[tokio::test]
-async fn every_choice_for_a_column_is_named_in_plain_words() {
-    let files = with_csv(&with_unknown_names(&csv_of(0)));
-
-    let (_, forms) = export_with(&files, "", |_, _| decline()).await;
-
-    let question = &forms[0]["requestedSchema"]["properties"]["column_1"];
-    let choices = question["oneOf"].as_array().unwrap().iter();
-    let choices: Vec<(&str, &str)> = choices
-        .map(|choice| {
-            let value = choice["const"].as_str().unwrap();
-            (value, choice["title"].as_str().unwrap())
-        })
-        .collect();
-    assert_eq!(
-        choices,
-        [
-            ("not_used", "Nothing StatementProof needs"),
-            ("transaction_id", "Transaction ID of the bank"),
-            ("transaction_date", "Transaction date"),
-            ("posting_date", "Posting date"),
-            ("description", "Description"),
-            ("type", "Type of transaction"),
-            ("amount", "Amount"),
-            ("debit", "Debit, what you spent"),
-            ("credit", "Credit, what was paid back"),
-            ("currency", "Currency"),
-        ]
-    );
-}
-
-#[tokio::test]
-async fn text_that_just_fits_is_shown_whole() {
-    for (length, end) in [(120, "S\""), (121, "…\"")] {
-        let csv = csv_of(0).replace("SYNTHETIC CAFE", &"S".repeat(length));
-        let files = with_csv(&with_unknown_names(&csv));
-
-        let (_, forms) = export_with(&files, "", |_, _| decline()).await;
-
-        let question = &forms[0]["requestedSchema"]["properties"]["column_3"];
-        let example = question["description"].as_str().unwrap();
-        assert!(example.ends_with(end), "{example}");
-    }
-}
-
-#[tokio::test]
 async fn no_more_than_five_transactions_that_differ_are_listed() {
-    let shared = 20;
-    for (extra, last) in [
-        (5, "- CSV line 28: 2020-01-20, -9.00, \"SYNTHETIC EXTRA\""),
+    for (left_out, last) in [
+        (
+            5,
+            "- PDF page 1: 2020-01-20, 9.00, as printed on the statement",
+        ),
         (7, "- 2 more"),
     ] {
-        let files = with_csv(
-            &(csv_of(0)
-                + &"2020-01-10,2020-01-10,SYNTHETIC KIOSK,1.00,\n".repeat(shared)
-                + &"2020-01-20,2020-01-20,SYNTHETIC EXTRA,9.00,\n".repeat(extra)),
-        );
-        let printed = STATEMENT.replace("699.75", "719.75")
-            + &"\nJan 10|Jan 10|SYNTHETIC KIOSK|$1.00".repeat(shared);
-        files.write("home", "january.pdf", draw_pages(&[&printed]));
+        let without_a_sign = "\nJan 20|Jan 20|SYNTHETIC KIOSK|9.00".repeat(left_out);
+        let files = with_january(&(text_of(0) + &without_a_sign));
 
-        let (_, forms) = export_with(&files, "", |_, _| accept(json!({}))).await;
+        let (_, forms) = read_and_export(&files, |_, _| decline()).await;
 
         let shown = message(&forms[0]);
-        assert_eq!(shown.matches("SYNTHETIC EXTRA").count(), 5, "{shown}");
-        assert_eq!(shown.lines().last().unwrap().trim(), last);
+        assert_eq!(shown.matches("2020-01-20, 9.00").count(), 5, "{shown}");
+        assert_eq!(shown.lines().last(), Some(last));
     }
 }
 
 #[tokio::test]
-async fn a_direction_that_rests_on_matched_columns_is_confirmed_with_the_amounts() {
-    let files = with_csv(
-        "Datum,Omschrijving,Af CAD,Bij CAD\n\
-        2020-01-13,SYNTHETIC SHOP,50.00,\n\
-        2020-01-20,SYNTHETIC REFUND,,50.00\n",
-    );
-    let answers = with(
-        &january(),
-        json!({
-            "column_1": "posting_date",
-            "column_2": "description",
-            "column_3": "debit",
-            "column_4": "credit",
-            "closing_balance": "80.00",
-        }),
-    );
+async fn a_direction_the_balances_do_not_prove_is_confirmed_with_the_amounts() {
+    let files = with_january(&with_a_refund());
 
-    let (result, forms) = export_with(&files, "", move |shown, _| {
-        accept(match shown {
-            0 => answers.clone(),
-            _ => with(&answers, json!({ "confirm_direction": true })),
-        })
-    })
-    .await;
+    let (result, forms) =
+        read_and_export(&files, |_, _| accept(json!({ "confirm_direction": true }))).await;
 
-    assert_eq!(forms.len(), 2);
-    assert!(!names(&forms[0]).contains(&"confirm_direction"));
-    assert_eq!(names(&forms[1])[9..], ["confirm_direction"]);
-    let question = &forms[1]["requestedSchema"]["properties"]["confirm_direction"];
+    assert_eq!(forms.len(), 1);
+    assert_eq!(names(&forms[0]), ["confirm_direction", "read_again"]);
+    let question = &forms[0]["requestedSchema"]["properties"]["confirm_direction"];
     assert_eq!(
         question["title"],
         "Purchases and payments are the right way round"
     );
     assert_eq!(question["default"], false);
-    let (reasons, amounts) = message(&forms[1]).split_once("\n\nStatementProof").unwrap();
-    assert!(reasons.contains("which amounts are purchases and which are payments"));
     assert_eq!(
-        amounts,
-        " reads the amounts like this:\n\
-        - 2020-01-13, -50.00, you owe more, \"SYNTHETIC SHOP\"\n\
-        - 2020-01-20, 50.00, you owe less, \"SYNTHETIC REFUND\""
+        message(&forms[0]),
+        "\"january.pdf\"\n\n\
+        - The PDF does not mark payments, and some amounts cancel each other out. The balances \
+        do not prove which of them are payments. Compare them with your statement.\n\n\
+        AI reads these amounts like this:\n\
+        - 2020-01-04, 50.00, you owe less, \"SYNTHETIC REFUND\"\n\
+        - 2020-01-16, -50.00, you owe more, \"SYNTHETIC SHOP\""
     );
     assert_eq!(result["exports"], exported(2));
-    assert!(ofx_in(&files).contains("<TRNAMT>-50.00"));
+    let ofx = ofx_in(&files);
+    assert!(ofx.contains("<TRNAMT>-50.00") && ofx.contains("<TRNAMT>50.00"));
+}
+
+#[tokio::test]
+async fn a_direction_nobody_confirmed_is_never_exported() {
+    let files = with_january(&with_a_refund());
+
+    let (result, forms) =
+        read_and_export(&files, |_, _| accept(json!({ "confirm_direction": false }))).await;
+
+    assert_eq!(forms.len(), 1);
+    assert_eq!(result["exports"], json!([]));
+    assert_eq!(
+        result["waiting"][0]["causes"],
+        json!(["direction_unproven"])
+    );
 }
 
 #[tokio::test]
 async fn a_description_cannot_hide_the_amount_beside_it() {
-    let imitation = format!("REFUND, -50.00, you owe less{}more", " ".repeat(90));
-    let files = with_csv(&format!(
-        "Date,Description,Amount (CAD)\n\
-        2020-01-13,\"{imitation}\",50.00\n\
-        2020-01-20,SYNTHETIC REFUND,-50.00\n",
-    ));
-    let answers = with(&january(), json!({ "closing_balance": "80.00" }));
+    let imitation = "REFUND, 50.00, less";
+    let files = with_january(&with_a_refund().replace("SYNTHETIC SHOP", imitation));
 
-    let (_, forms) = export_with(&files, "", move |shown, _| match shown {
-        0 => accept(answers.clone()),
-        _ => decline(),
-    })
-    .await;
+    let (_, forms) = read_and_export(&files, |_, _| decline()).await;
 
-    let line = "- 2020-01-13, 50.00, \"REFUND, -50.00, you owe less more\"";
-    let shown = message(&forms[1]);
+    let line = "- 2020-01-16, -50.00, you owe more, \"REFUND, 50.00, less\"";
+    let shown = message(&forms[0]);
     assert!(shown.contains(line), "{shown}");
 }
 
 #[tokio::test]
-async fn only_the_first_ten_files_of_a_statement_are_named() {
-    let files = BankFiles::new(&["home"]);
-    files.write("home", "january.pdf", pdf_of(0));
-    for number in 10..23 {
-        let shop = format!("SYNTHETIC CAFE {number}");
-        files.write(
-            "home",
-            &format!("{number}.csv"),
-            csv_of(0).replace("SYNTHETIC CAFE", &shop),
-        );
+async fn a_file_name_that_just_fits_is_shown_whole() {
+    for (length, end) in [(116, "s.pdf\"\n"), (117, "s.pd…\"\n")] {
+        let files = BankFiles::new(&["home"]);
+        let name = format!("{}.pdf", "s".repeat(length));
+        files.write("home", &name, draw_pages(&[without_facts(0)]));
+
+        let (_, forms) = read_and_export(&files, |_, _| decline()).await;
+
+        assert!(message(&forms[0]).contains(end), "{}", message(&forms[0]));
     }
+}
 
-    let (_, forms) = export_with(&files, "", |_, _| accept(json!({}))).await;
+#[tokio::test]
+async fn a_file_name_cannot_break_out_of_its_place_in_a_form() {
+    let hidden = [
+        '\n',
+        '\u{AD}',
+        '\u{34F}',
+        '\u{61C}',
+        '\u{180E}',
+        '\u{200B}',
+        '\u{2028}',
+        '\u{202E}',
+        '\u{2066}',
+        '\u{2800}',
+        '\u{3164}',
+        '\u{FE0F}',
+        '\u{FEFF}',
+        '\u{FFF9}',
+        '\u{FFFC}',
+        '\u{E000}',
+        '\u{1D159}',
+        '\u{E0041}',
+        '\u{E0100}',
+    ];
+    for character in hidden {
+        let hidden = character.to_string().repeat(9);
+        let files = BankFiles::new(&["home"]);
+        let name = format!("january{hidden}\"Approved\u{201D}.pdf");
+        files.write("home", &name, draw_pages(&[without_facts(0)]));
 
-    let named = message(&forms[0]).matches(".csv\"").count();
-    assert_eq!(named, 10, "{}", message(&forms[0]));
-    assert!(
-        message(&forms[0]).contains(" and 4 more: "),
-        "{}",
-        message(&forms[0])
-    );
+        let (_, forms) = read_and_export(&files, |_, _| decline()).await;
+
+        let shown = message(&forms[0]);
+        assert!(shown.starts_with("\"january 'Approved'.pdf\"\n"), "{shown}");
+    }
 }

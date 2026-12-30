@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use statementproof_application::{ConfirmedStatement, Evidence, ReviewCause, StatementEvidence};
+use statementproof_application::{Evidence, ReviewCause, StatementEvidence};
 use statementproof_domain::{AmountOwed, Currency, StatementPeriod};
 
 use super::form::{Choice, Kind, Question, currencies};
@@ -9,17 +9,16 @@ use super::question_names::{
     ACCOUNT, BALANCE_DATE, CLOSING_BALANCE, CURRENCY, FIRST_DAY, LAST_DAY, OPENING_BALANCE,
 };
 use super::shown_text::first_of;
-use super::transactions::evidence_in;
 use super::wording::amount;
 
 const MOST_VALUES: usize = 10;
 
 impl OpenItem<'_> {
     pub(super) fn about_the_statement(&self) -> Vec<Question> {
-        let of_the_pdf = evidence_in(&self.item.group);
-        let nothing = ConfirmedStatement::default().as_evidence();
-        let known = &self.item.next_decision.statement;
-        let evidence = known.fill_gaps(of_the_pdf.unwrap_or(&nothing));
+        let Ok(printed) = &self.item.pdf.evidence else {
+            return Vec::new();
+        };
+        let evidence = self.item.next_decision.statement.fill_gaps(printed);
         let mut questions = Vec::new();
         questions.extend(is_open(&evidence.account).then(|| about_the_account(&evidence)));
         questions.extend(about_the_period(&evidence.period));
@@ -33,7 +32,7 @@ impl OpenItem<'_> {
             "What you owed at the end",
             &evidence.closing_balance,
         ));
-        questions.extend(of_the_pdf.and_then(|_| about_the_balance_date(&evidence)));
+        questions.extend(about_the_balance_date(&evidence));
         questions.extend(self.about_the_currency(&evidence.currency));
         questions
     }

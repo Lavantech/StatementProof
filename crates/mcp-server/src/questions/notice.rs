@@ -3,11 +3,11 @@ use statementproof_application::{
 };
 
 use super::form::Form;
-use super::item_message::file_names;
+use super::item_message::file_name;
 use super::open_item::open_causes;
 use super::shown_text::{first_of, quoted};
 use super::statement_gaps::{describe, is_new};
-use super::transactions::differences;
+use super::transactions::to_look_at;
 use super::wording::{explain, explain_refusal};
 
 const NOTICE: &str = "notice";
@@ -46,12 +46,8 @@ fn unusable_files(
     review: &StatementReview,
     has_a_form: impl Fn(&ReviewItem) -> bool,
 ) -> Vec<String> {
-    let is_a_question_open = review.items.iter().any(&has_a_form);
-    let is_worth_a_notice = |cause: &ReviewCause| match cause {
-        ReviewCause::CsvPossiblyNotRead => !is_a_question_open,
-        ReviewCause::DetailsForgotten => false,
-        cause => !cause.waits_for_ai(),
-    };
+    let is_worth_a_notice =
+        |cause: &ReviewCause| *cause != ReviewCause::DetailsForgotten && !cause.waits_for_ai();
     let of_items = review
         .items
         .iter()
@@ -62,15 +58,15 @@ fn unusable_files(
                 .filter(is_worth_a_notice)
                 .map(explain)
                 .collect();
-            let transactions = differences(&item.group, &item.assessment);
+            let transactions = to_look_at(&item.pdf, &item.assessment);
             let details: String = transactions
                 .iter()
                 .map(|line| format!("\n  {line}"))
                 .collect();
-            let (names, reasons) = (file_names(&item.group), reasons.join(" "));
-            (!reasons.is_empty()).then(|| format!("{names}: {reasons}{details}"))
+            let (name, reasons) = (file_name(&item.pdf), reasons.join(" "));
+            (!reasons.is_empty()).then(|| format!("{name}: {reasons}{details}"))
         });
-    let of_refused = review.left_out.refused.iter().map(|refused| {
+    let of_refused = review.refused.iter().map(|refused| {
         let name = quoted(&refused.file.path().display().to_string());
         format!("{name}: {}", explain_refusal(refused.problem))
     });

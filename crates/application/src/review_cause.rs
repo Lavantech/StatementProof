@@ -1,21 +1,41 @@
-use statementproof_domain::ReviewReason;
 use strum::{EnumIter, EnumString, IntoStaticStr};
 
-use crate::{AiProblem, ExportBlocker, Finding, HistoryConflict, StatementFact};
+use crate::{AiProblem, EvidenceProblem, HistoryConflict};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatementFact {
+    Account,
+    Period,
+    OpeningBalance,
+    ClosingBalance,
+    BalanceDate,
+    Currency,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Finding {
+    NotFound(StatementFact),
+    Conflicting(StatementFact),
+    RowUnread { row: usize },
+    RowNotOnPdf { row: usize },
+    EntryNotRead { page: usize, line: usize },
+    BalanceDateOutsidePeriod,
+    BalanceChangeDiffers,
+    PostingDateMissing { row: usize },
+    DirectionUnproven { row: usize },
+}
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, EnumIter, EnumString, IntoStaticStr,
 )]
 #[strum(serialize_all = "snake_case")]
 pub enum ReviewCause {
-    SourceMissing,
-    SourceFormatUnsupported,
-    SourcesAmbiguous,
-    SourceUnreadable,
-    ColumnsUnknown,
-    CsvPossiblyNotRead,
-    SourcesChanged,
-    PdfMissing,
+    PdfUnreadable,
+    PdfNeedsPassword,
+    PdfWithoutText,
+    PdfTooLarge,
+    PdfNotAStatement,
+    PdfChanged,
     AiNeeded,
     AiReadingUnfinished,
     AiUnavailable,
@@ -38,16 +58,10 @@ pub enum ReviewCause {
     BalanceDateOutsidePeriod,
     CurrencyNotFound,
     CurrencyConflicting,
-    CurrencyDiffers,
-    CsvRowUnread,
-    CsvRowNotOnPdf,
-    NoRowInPeriod,
-    PdfEntryNotInCsv,
     BalanceChangeDiffers,
     DirectionUnproven,
     PostingDateMissing,
     BankIdsRepeat,
-    RecordedForAnotherAccount,
     OverlapsAnotherStatement,
     DiffersFromRecorded,
     DetailsForgotten,
@@ -77,40 +91,33 @@ impl ReviewCause {
     }
 }
 
-impl From<ReviewReason> for ReviewCause {
-    fn from(reason: ReviewReason) -> Self {
-        match reason {
-            ReviewReason::MissingSource => Self::SourceMissing,
-            ReviewReason::UnsupportedFormat => Self::SourceFormatUnsupported,
-            ReviewReason::AmbiguousSources => Self::SourcesAmbiguous,
-            ReviewReason::UnreadableSource => Self::SourceUnreadable,
-            ReviewReason::PossibleCsvNotRead => Self::CsvPossiblyNotRead,
-        }
-    }
-}
-
-impl From<ExportBlocker> for ReviewCause {
-    fn from(blocker: ExportBlocker) -> Self {
-        match blocker {
-            ExportBlocker::Disagreement(finding) => finding.into(),
-            ExportBlocker::CurrencyNotStated => Self::CurrencyNotFound,
-            ExportBlocker::PostingDateMissing { .. } => Self::PostingDateMissing,
-        }
-    }
-}
-
 impl From<Finding> for ReviewCause {
     fn from(finding: Finding) -> Self {
         match finding {
             Finding::NotFound(fact) => not_found(fact),
             Finding::Conflicting(fact) => conflicting(fact),
-            Finding::UnreadRow { .. } => Self::CsvRowUnread,
-            Finding::RowNotOnStatement { .. } => Self::CsvRowNotOnPdf,
-            Finding::EntryNotInRows { .. } => Self::PdfEntryNotInCsv,
-            Finding::CurrencyDiffers { .. } => Self::CurrencyDiffers,
+            Finding::RowUnread { .. } => Self::AiRowUnread,
+            Finding::RowNotOnPdf { .. } => Self::AiRowNotOnPdf,
+            Finding::EntryNotRead { .. } => Self::PdfEntryNotReadByAi,
             Finding::BalanceDateOutsidePeriod => Self::BalanceDateOutsidePeriod,
             Finding::BalanceChangeDiffers => Self::BalanceChangeDiffers,
-            Finding::NoRowInPeriod => Self::NoRowInPeriod,
+            Finding::PostingDateMissing { .. } => Self::PostingDateMissing,
+            Finding::DirectionUnproven { .. } => Self::DirectionUnproven,
+        }
+    }
+}
+
+impl From<EvidenceProblem> for ReviewCause {
+    fn from(problem: EvidenceProblem) -> Self {
+        match problem {
+            EvidenceProblem::Damaged | EvidenceProblem::TextLeftOut => Self::PdfUnreadable,
+            EvidenceProblem::PasswordProtected => Self::PdfNeedsPassword,
+            EvidenceProblem::NoReadableText => Self::PdfWithoutText,
+            EvidenceProblem::NotACreditCardStatement => Self::PdfNotAStatement,
+            EvidenceProblem::TooLarge
+            | EvidenceProblem::TooManyPages
+            | EvidenceProblem::TooMuchText
+            | EvidenceProblem::TookTooLong => Self::PdfTooLarge,
         }
     }
 }

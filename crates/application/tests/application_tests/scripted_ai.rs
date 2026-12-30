@@ -2,32 +2,36 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 
 use statementproof_application::{
-    AiProblem, AiReaders, AssessmentRules, ColumnMatch, ColumnMatcher, Direction,
-    MissingPostingDates, ParsedRow, ParsedStatement, PrintedPage, PrintedText, ProposalReader,
-    ProposedTransaction, RowProblem, StatementEvidence, TransactionProposer,
+    AiProblem, AssessmentRules, Direction, MissingPostingDates, PrintedPage, PrintedText,
+    ProposalReader, ProposedRow, ProposedTransaction, RowProblem, StatementEvidence,
+    TransactionProposer,
 };
-use statementproof_domain::{Currency, EntryDates, Money, SourceSign, Transaction};
+use statementproof_domain::{Currency, EntryDates, Money, Transaction};
 
-use crate::agreeing_pair::march;
+use crate::agreeing_statement::march;
 
 pub(crate) type Answer = Result<Vec<ProposedTransaction>, AiProblem>;
-pub(crate) type MatchAnswer = Result<ColumnMatch, AiProblem>;
 
 pub(crate) const WITHOUT_AI: AssessmentRules<'static> = AssessmentRules {
     missing_posting_dates: MissingPostingDates::BlockExport,
     proposals: &CentsReader,
     ai: None,
 };
+pub(crate) const WITH_AI: AssessmentRules<'static> = AssessmentRules {
+    ai: Some(&CarefulAi),
+    ..WITHOUT_AI
+};
+pub(crate) const PAID: &str = "paid";
 
 const DAY_BEFORE: &str = "4";
 
 pub(crate) struct CentsReader;
 
+pub(crate) struct CarefulAi;
+
 pub(crate) struct ScriptedAi {
     answers: RefCell<VecDeque<Answer>>,
     asked: RefCell<Vec<usize>>,
-    matches: RefCell<VecDeque<MatchAnswer>>,
-    asked_names: RefCell<Vec<Vec<String>>>,
 }
 
 impl ScriptedAi {
@@ -35,20 +39,7 @@ impl ScriptedAi {
         Self {
             answers: RefCell::new(answers.into_iter().collect()),
             asked: RefCell::default(),
-            matches: RefCell::default(),
-            asked_names: RefCell::default(),
         }
-    }
-
-    pub(crate) fn matching(matches: impl IntoIterator<Item = MatchAnswer>) -> Self {
-        Self {
-            matches: RefCell::new(matches.into_iter().collect()),
-            ..Self::answering([])
-        }
-    }
-
-    pub(crate) fn asked_names(&self) -> Vec<Vec<String>> {
-        self.asked_names.borrow().clone()
     }
 
     pub(crate) fn asked(&self) -> Vec<usize> {
@@ -57,10 +48,7 @@ impl ScriptedAi {
 
     pub(crate) fn rules(&self) -> AssessmentRules<'_> {
         AssessmentRules {
-            ai: Some(AiReaders {
-                pages: self,
-                columns: self,
-            }),
+            ai: Some(self),
             ..WITHOUT_AI
         }
     }
@@ -73,10 +61,21 @@ impl TransactionProposer for ScriptedAi {
     }
 }
 
-impl ColumnMatcher for ScriptedAi {
-    fn match_columns(&self, names: &[String]) -> MatchAnswer {
-        self.asked_names.borrow_mut().push(names.to_vec());
-        self.matches.borrow_mut().pop_front().unwrap()
+impl TransactionProposer for CarefulAi {
+    fn propose(&self, page: &PrintedPage) -> Answer {
+        let lines = page.lines.iter().zip(1..).filter_map(|(text, line)| {
+            let mut words: Vec<&str> = text.split_whitespace().collect();
+            let is_payment = words.pop_if(|word| *word == PAID).is_some();
+            let [_, day, description @ .., amount] = words.as_slice() else {
+                return None;
+            };
+            let mut transaction = proposed(line, [day, &description.join(" "), amount]);
+            if is_payment {
+                transaction.direction = Direction::ReducesDebt;
+            }
+            Some(transaction)
+        });
+        Ok(lines.collect())
     }
 }
 
@@ -86,16 +85,12 @@ impl ProposalReader for CentsReader {
         _: &StatementEvidence,
         currency: Currency,
         proposals: &[ProposedTransaction],
-    ) -> ParsedStatement {
-        let rows = (1..).zip(proposals).map(|(line, proposal)| ParsedRow {
-            line,
+    ) -> Vec<ProposedRow> {
+        let rows = (1..).zip(proposals).map(|(number, proposal)| ProposedRow {
+            number,
             outcome: read_cents(proposal, currency),
         });
-        ParsedStatement {
-            header_line: None,
-            unused_columns: Vec::new(),
-            rows: rows.collect(),
-        }
+        rows.collect()
     }
 }
 
@@ -133,17 +128,19 @@ fn read_cents(
         (Some(transacted), None) => EntryDates::Transacted(transacted),
         (None, posted) => EntryDates::Posted(posted.unwrap()),
     };
-    let cents = proposal.amount.parse();
-    Ok(Transaction::new(
-        None,
+    let cents: Result<i64, _> = proposal.amount.parse();
+    let cents = cents.map_err(|_| RowProblem::InvalidAmount)?;
+    let bank_id = proposal.description.split_once('#').map(|(_, id)| id);
+    Ok(Transaction {
+        bank_id: bank_id.map(str::to_owned),
         dates,
-        proposal.description.clone(),
-        None,
-        Money::from_cents(cents.map_err(|_| RowProblem::InvalidAmount)?, currency),
-        match proposal.direction {
-            Direction::IncreasesDebt => SourceSign::PurchasesPositive,
-            Direction::ReducesDebt => SourceSign::PurchasesNegative,
-        },
-    )
-    .unwrap())
+        description: proposal.description.clone(),
+        amount: Money::from_cents(
+            match proposal.direction {
+                Direction::IncreasesDebt => -cents,
+                Direction::ReducesDebt => cents,
+            },
+            currency,
+        ),
+    })
 }

@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 use std::path::Path;
 
-use statementproof_local_processor::{AiChoice, ModelReaders};
+use statementproof_local_processor::{AiChoice, open_page_reader};
 use statementproof_model_measurement::{MADE_UP_STATEMENTS, MeasuringProblem, Verdict, measure};
 
 use crate::measurement_report::{conclusion, heading, row};
@@ -13,13 +13,13 @@ pub(crate) fn measure_model(config: &Path, choice: AiChoice, times: u8) -> Resul
         .models
         .chosen(choice)
         .ok_or_else(|| format!("the configuration has no {} table", choice.table()))?;
-    let readers = ModelReaders::open(&settings).map_err(describe)?;
+    let model = open_page_reader(&settings).map_err(describe)?;
     let mut output = io::stdout();
     let mut verdicts = Vec::new();
     for time in 1..=times {
         writeln!(output, "{}", heading(time, times)).map_err(describe)?;
         for statement in MADE_UP_STATEMENTS {
-            let measurement = measure(statement, readers.as_readers()).map_err(explain)?;
+            let measurement = measure(statement, &model).map_err(explain)?;
             writeln!(output, "{}", row(statement.name, &measurement)).map_err(describe)?;
             verdicts.push(measurement.verdict);
         }

@@ -1,10 +1,9 @@
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use rusqlite::Connection;
 use statementproof_application::{
-    ItemResult, JobId, JobStore, PostedTransaction, SourceSet, StatementContents, StatementKey,
-    StoreProblem, VerifiedStatement,
+    ItemResult, JobId, JobStore, PostedTransaction, StatementContents, StatementKey, StoreProblem,
+    VerifiedStatement,
 };
 use statementproof_domain::{
     AmountOwed, Currency, Date, Fingerprint, MaskedAccount, Money, StatementPeriod,
@@ -98,15 +97,15 @@ pub(crate) fn statement(
     VerifiedStatement::from_record(contents).unwrap()
 }
 
-pub(crate) fn sources(number: u8) -> SourceSet {
-    BTreeSet::from([number, number + 100].map(|byte| Fingerprint::from_sha256([byte; 32])))
+pub(crate) fn pdf(number: u8) -> Fingerprint {
+    Fingerprint::from_sha256([number; 32])
 }
 
 pub(crate) fn finish(
     store: &mut WorkspaceStore,
     result: &ItemResult,
 ) -> Result<JobId, StoreProblem> {
-    let job = store.start_job(&[sources(1)])?;
+    let job = store.start_job(&[pdf(1)])?;
     store.finish_item(&job, 0, result)?;
     Ok(job)
 }

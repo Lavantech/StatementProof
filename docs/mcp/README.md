@@ -15,7 +15,7 @@ No tool can approve a statement, change a transaction, choose a folder or change
 
 ## What the assistant sees
 
-Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number, a file name or a folder. The only dates are statement periods, and the first and last day of the transactions in a file that waits.
+Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number, a file name or a folder. The only dates are the first and last day of a statement, and of the days without one.
 
 A [form](../questions/README.md) shows more, such as file names, balances and the transactions that differ. It is for you and not for the model. The assistant's program shows it and sends your answer to StatementProof. With `may_pass_answers`, the questions and your answers reach the model instead. Transactions still do not.
 
@@ -29,11 +29,10 @@ Counts the files of every workspace and lists its recorded statements. It takes 
 | --- | --- |
 | `workspace` | Name from the configuration file |
 | `files` | The counts below |
-| `csv_with_pdf`, `csv_without_pdf`, `pdf_without_csv` | Statements by the files that belong to them |
-| `needs_review` | Groups of files that cannot be paired or read |
-| `exact_copies` | Files left out because another file has the same content |
-| `refused` | Files that could not be opened, for example because they are too large |
-| `other` | Files in formats StatementProof does not read |
+| `pdf` | PDF files that StatementProof could open. Exact copies are not counted here. |
+| `exact_copies` | PDF files left out because another one has the same content |
+| `not_opened` | PDF files that could not be opened, for example because they are too large |
+| `not_pdf` | Other files. StatementProof reads only PDF statements and leaves these alone. |
 | `recorded_statements` | One entry per recorded statement, with the fields below |
 | `first_day`, `last_day` | Statement period |
 | `transactions` | Number of transactions, or null once their details were forgotten |
@@ -46,7 +45,7 @@ The closing balance of a statement should be the opening balance of the next one
 
 ### `process_statements`
 
-Starts to process every statement of a workspace in the background. If an earlier job was interrupted, it continues that one, unless statements were added since. Then it starts a new job for all of them. If a job is running, it returns that one. A PDF without a CSV is read by the model you chose, never by the assistant.
+Starts to process every statement of a workspace in the background. If an earlier job was interrupted, it continues that one, unless statements were added since. Then it starts a new job for all of them. If a job is running, it returns that one. The model you chose in the configuration reads the PDFs, never the assistant.
 
 Input: `workspace`, needed only when there are several.
 
@@ -84,14 +83,14 @@ Input: the same as `get_status`.
 | `items` | One entry per statement, with the fields below |
 | `item` | Position of the statement in the job, from 1 |
 | `causes` | Reason codes, explained under [review causes](../domain/README.md#review-causes) |
-| `rows_left_out` | Number of CSV rows that no statement covers now |
-| `files_not_opened` | Number of files StatementProof cannot open |
+| `files_not_opened` | Number of PDF files StatementProof cannot open |
+| `files_not_pdf` | Number of files that are not PDF statements |
 
 ### `export_statements`
 
-Does everything from the files to the export. It processes every statement, [asks you](../questions/README.md) for what the files leave open, checks your answers, and writes a file into the outbox for each recorded statement and format. A statement that still waits is left out and does not hold back the others.
+Does everything from the files to the export. It processes every statement, [asks you](../questions/README.md) for what the PDFs leave open, checks your answers, and writes a file into the outbox for each recorded statement and format. A statement that still waits is left out and does not hold back the others.
 
-When a job takes longer than 50 seconds, for example because an AI model reads a long PDF, the call returns with the state `running`. The next call goes on.
+When a job takes longer than 50 seconds, for example because the AI model reads many pages, the call returns with the state `running`. The next call goes on.
 
 Input: `workspace`, `scope` and `formats`. The scope `new_and_corrected`, the default, leaves out every transaction exported before in the same format. `everything` repeats them. `formats` is a list of `ofx`, `csv` and `xlsx`. Without it, the formats from the configuration are used.
 
@@ -101,9 +100,9 @@ Input: `workspace`, `scope` and `formats`. The scope `new_and_corrected`, the de
 | `state` | `finished`, or why nothing more was done: `running` or `interrupted` |
 | `stopped_by` | Why an interrupted job stopped, as in `get_status` |
 | `exports` | One entry per statement and format with something to export: `first_day` and `last_day` of the statement period, the `format`, the number of `transactions` in the file, and a `problem` or null |
-| `waiting` | One entry per statement that still waits: its `causes`, as in `list_review_items`, the `first_day` and `last_day` of its transactions or null, and the `question` |
-| `rows_left_out` | One entry per CSV with rows that no statement covers: how many `rows`, and the `first_day` and `last_day` of those rows or null. A CSV often covers more days than its PDF. Add the PDF for the other days, and the rows are used. |
-| `files_not_opened` | Number of files StatementProof cannot open |
+| `waiting` | One entry per statement that still waits: its `causes`, as in `list_review_items`, the `first_day` and `last_day` of the statement or null when they are not known, and the `question` |
+| `files_not_opened` | Number of PDF files StatementProof cannot open |
+| `files_not_pdf` | Number of files that are not PDF statements |
 | `statement_gaps` | Statements that do not follow each other, as in [`list_statements`](#list_statements) |
 | `questions` | Only with `may_pass_answers`, and only when the assistant shows no forms. One entry per form, with the fields [below](#answer_questions). |
 
@@ -131,8 +130,8 @@ Input: `workspace`, the `question_id`, `answers`, which holds your answers by th
 
 | Field in `questions` | Meaning |
 | --- | --- |
-| `question_id` | Belongs to one set of files. It changes when the files or the saved answers change. |
-| `about` | The files, and what is wrong with them |
+| `question_id` | Belongs to one PDF. It changes when the PDF or the saved answers change. |
+| `about` | The PDF, and what is wrong with it |
 | `ask_for` | The questions, with the fields below |
 | `name` | Name of the answer |
 | `label`, `hint` | The question, and how to answer it |

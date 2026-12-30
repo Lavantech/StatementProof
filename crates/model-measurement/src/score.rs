@@ -1,4 +1,4 @@
-use statementproof_application::{ProposedPages, ProposedTransaction, StatementField};
+use statementproof_application::{ProposedPages, ProposedTransaction};
 
 use crate::{KnownTransaction, Line};
 
@@ -41,21 +41,6 @@ impl Score {
             });
             let proposed = proposed.get(&number).map_or(&[][..], Vec::as_slice);
             score.add_page(known.collect(), proposed.iter().collect());
-        }
-        score
-    }
-
-    pub(crate) fn of_columns(
-        known: impl Iterator<Item = Option<StatementField>>,
-        proposed: &[Option<StatementField>],
-    ) -> Self {
-        let mut score = Self::default();
-        let proposed = proposed.iter().copied().chain(std::iter::repeat(None));
-        for (known, proposed) in known.zip(proposed) {
-            let is_found = known.is_some() && known == proposed;
-            count(&mut score.found, is_found);
-            count(&mut score.missed, known.is_some() && !is_found);
-            count(&mut score.added, proposed.is_some() && !is_found);
         }
         score
     }

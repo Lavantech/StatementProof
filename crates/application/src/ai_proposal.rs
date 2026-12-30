@@ -1,23 +1,14 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use statementproof_domain::{Currency, Fingerprint};
+use statementproof_domain::Fingerprint;
 
-use crate::{ParsedStatement, PrintedPage, StatementEvidence, StoreProblem};
+use crate::{PrintedPage, StoreProblem};
 
 pub type ProposedPages = BTreeMap<usize, Vec<ProposedTransaction>>;
 
 pub trait TransactionProposer {
     fn propose(&self, page: &PrintedPage) -> Result<Vec<ProposedTransaction>, AiProblem>;
-}
-
-pub trait ProposalReader {
-    fn read_proposals(
-        &self,
-        evidence: &StatementEvidence,
-        currency: Currency,
-        proposals: &[ProposedTransaction],
-    ) -> ParsedStatement;
 }
 
 pub trait ProposalStore {

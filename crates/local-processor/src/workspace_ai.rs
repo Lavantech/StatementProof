@@ -1,33 +1,36 @@
 use std::fmt;
 use std::sync::Arc;
 
-use statementproof_application::{AssessmentRules, MissingPostingDates};
+use statementproof_ai_reading::PageReader;
+use statementproof_application::{AssessmentRules, MissingPostingDates, TransactionProposer};
 use statementproof_pdf_statements::PdfStatementReader;
 
-use crate::{AiSettings, AiSetupProblem, ModelReaders};
+use crate::{AiSettings, AiSetupProblem, open_page_reader};
 
 #[derive(Clone, Default)]
 pub(crate) struct WorkspaceAi {
-    readers: Option<Arc<ModelReaders>>,
+    pages: Option<Arc<PageReader>>,
 }
 
 impl WorkspaceAi {
     pub(crate) fn open(settings: &AiSettings) -> Result<Self, AiSetupProblem> {
-        let readers = ModelReaders::open(settings)?;
         Ok(Self {
-            readers: Some(Arc::new(readers)),
+            pages: Some(Arc::new(open_page_reader(settings)?)),
         })
     }
 
     pub(crate) fn is_chosen(&self) -> bool {
-        self.readers.is_some()
+        self.pages.is_some()
     }
 
     pub(crate) fn rules(&self, missing_posting_dates: MissingPostingDates) -> AssessmentRules<'_> {
         AssessmentRules {
             missing_posting_dates,
             proposals: &PdfStatementReader,
-            ai: self.readers.as_deref().map(ModelReaders::as_readers),
+            ai: self
+                .pages
+                .as_deref()
+                .map(|pages| -> &dyn TransactionProposer { pages }),
         }
     }
 }

@@ -3,9 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use statementproof_domain::{AmountOwed, MaskedAccount, StatementPeriod};
 
 use crate::transaction_pairing::merge_into_recorded;
-use crate::{
-    ExportFormat, PublishedFile, SourceSet, StatementContents, StatementKey, VerifiedStatement,
-};
+use crate::{ExportFormat, PublishedFile, StatementContents, StatementKey, VerifiedStatement};
 
 pub trait StatementHistory {
     fn statements(&self) -> Result<Vec<RecordedStatement>, StoreProblem>;
@@ -17,8 +15,6 @@ pub trait StatementHistory {
     ) -> Result<Vec<RecordedStatement>, StoreProblem>;
 
     fn bank_ids_outside(&self, statement: &StatementKey) -> Result<BTreeSet<String>, StoreProblem>;
-
-    fn recorded_from(&self, sources: &SourceSet) -> Result<Vec<StatementKey>, StoreProblem>;
 
     fn record_export(
         &mut self,

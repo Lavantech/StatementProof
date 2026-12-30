@@ -3,28 +3,31 @@ use std::ops::ControlFlow;
 
 use statementproof_application::ItemOutcome::{Corrected, NeedsReview, Recorded, Unchanged};
 use statementproof_application::{
-    ConfirmedFacts, Evidence, ItemOutcome, ItemResult, JobId, JobProblem, JobProgress, JobStore,
-    OwnerDecision, ReviewCause, StatementEvidence, StatementGroup, StatementIntake, StoreProblem,
-    run_job, start_job,
+    AssessmentRules, Evidence, EvidenceProblem, ItemOutcome, ItemResult, JobId, JobProblem,
+    JobProgress, JobStore, ReviewCause, StatementIntake, StatementPdf, StoreProblem, run_job,
+    start_job,
 };
-use statementproof_domain::{ExtractionPlan, ReviewReason};
+use statementproof_domain::AmountOwed;
 
-use crate::groups::{CSV_ALONE, PAIR, confirmed, csv_alone, intake, key, of_account, pair};
 use crate::in_memory_store::{InMemoryStore, JOB};
-use crate::scripted_ai::{WITHOUT_AI, printed_pages};
+use crate::pdfs::{
+    CLOSING_CENTS, OPENING_CENTS, answered, intake, key, of_account, owing, pdf,
+    without_closing_balance,
+};
+use crate::scripted_ai::{WITH_AI, WITHOUT_AI};
 
 fn run(
     store: &mut InMemoryStore,
     id: &JobId,
     intake: &StatementIntake,
 ) -> Result<ControlFlow<()>, JobProblem> {
-    run_job(id, intake, &WITHOUT_AI, store, &mut |_| {
+    run_job(id, intake, &WITH_AI, store, &mut |_| {
         ControlFlow::Continue(())
     })
 }
 
-fn process(store: &mut InMemoryStore, groups: Vec<StatementGroup>) -> Vec<ItemOutcome> {
-    let intake = intake(groups);
+fn process(store: &mut InMemoryStore, pdfs: Vec<StatementPdf>) -> Vec<ItemOutcome> {
+    let intake = intake(pdfs);
     let id = start_job(&intake, store).unwrap();
     assert_eq!(run(store, &id, &intake), Ok(ControlFlow::Continue(())));
     outcomes(store).into_iter().flatten().collect()
@@ -35,6 +38,13 @@ fn outcomes(store: &InMemoryStore) -> Vec<Option<ItemOutcome>> {
     job.items.into_iter().map(|item| item.outcome).collect()
 }
 
+fn found_on_page_one(cents: i64) -> Evidence<AmountOwed> {
+    Evidence::Found {
+        value: AmountOwed::from_cents(cents),
+        page: 1,
+    }
+}
+
 fn review(cause: ReviewCause) -> ItemOutcome {
     NeedsReview(BTreeSet::from([cause]))
 }
@@ -42,12 +52,16 @@ fn review(cause: ReviewCause) -> ItemOutcome {
 #[test]
 fn a_statement_is_recorded_once_and_corrected_later() {
     let mut store = InMemoryStore::default();
-    let cafe = |name| vec![pair([1, 2], name, |_| {})];
+    let cafe = |fingerprint| vec![pdf(fingerprint, "CAFE", |_| {})];
+    let restated = pdf(3, "CAFE NORTH", |evidence| {
+        evidence.opening_balance = found_on_page_one(OPENING_CENTS + 100);
+        evidence.closing_balance = found_on_page_one(CLOSING_CENTS + 100);
+    });
 
-    assert_eq!(process(&mut store, cafe("CAFE")), [Recorded(key("1234"))]);
-    assert_eq!(process(&mut store, cafe("CAFE")), [Unchanged(key("1234"))]);
+    assert_eq!(process(&mut store, cafe(1)), [Recorded(key("1234"))]);
+    assert_eq!(process(&mut store, cafe(2)), [Unchanged(key("1234"))]);
     assert_eq!(
-        process(&mut store, cafe("CAFE NORTH")),
+        process(&mut store, vec![restated]),
         [Corrected(key("1234"))]
     );
     assert_eq!(store.recorded.len(), 1);
@@ -56,16 +70,16 @@ fn a_statement_is_recorded_once_and_corrected_later() {
 
 #[test]
 fn a_blocked_statement_does_not_stop_the_next_one() {
-    let without_balance = |evidence: &mut StatementEvidence| {
-        evidence.closing_balance = Evidence::NotFound;
-    };
     let mut store = InMemoryStore::default();
+    let mut damaged = pdf(2, "CAFE", |_| {});
+    damaged.evidence = Err(EvidenceProblem::Damaged);
 
     let outcomes = process(
         &mut store,
         vec![
-            pair([1, 2], "CAFE", without_balance),
-            pair([3, 4], "CAFE", of_account("9876")),
+            pdf(1, "CAFE", without_closing_balance),
+            damaged,
+            pdf(3, "CAFE", of_account("9876")),
         ],
     );
 
@@ -73,72 +87,61 @@ fn a_blocked_statement_does_not_stop_the_next_one() {
         outcomes,
         [
             review(ReviewCause::ClosingBalanceNotFound),
+            review(ReviewCause::PdfUnreadable),
             Recorded(key("9876"))
         ]
     );
 }
 
 #[test]
-fn a_group_that_cannot_be_verified_goes_to_review_with_its_cause() {
-    let planned = |plan| StatementGroup {
-        plan,
-        ..pair([1, 2], "CAFE", |evidence| {
-            evidence.text = printed_pages(&["5 CAFE 450"]);
-        })
-    };
-    let mut without_pdf = planned(PAIR);
-    without_pdf.sources.truncate(1);
+fn a_statement_waits_when_no_ai_model_is_set_up() {
+    let intake = intake(vec![pdf(1, "CAFE", |_| {})]);
+    let mut store = InMemoryStore::default();
+    let id = start_job(&intake, &mut store).unwrap();
 
-    for (group, cause) in [
-        (planned(CSV_ALONE), ReviewCause::PdfMissing),
-        (planned(ExtractionPlan::PdfOnly), ReviewCause::AiNeeded),
-        (
-            planned(ExtractionPlan::Review(ReviewReason::AmbiguousSources)),
-            ReviewCause::SourcesAmbiguous,
-        ),
-        (without_pdf, ReviewCause::SourceUnreadable),
-    ] {
-        let mut store = InMemoryStore::default();
-        assert_eq!(process(&mut store, vec![group]), [review(cause)]);
-        assert_eq!(store.recorded, []);
-    }
+    let without_ai: &AssessmentRules<'_> = &WITHOUT_AI;
+    let finished = run_job(&id, &intake, without_ai, &mut store, &mut |_| {
+        ControlFlow::Continue(())
+    });
+
+    assert_eq!(finished, Ok(ControlFlow::Continue(())));
+    assert_eq!(outcomes(&store), [Some(review(ReviewCause::AiNeeded))]);
+    assert_eq!(store.recorded, []);
 }
 
 #[test]
 fn a_conflict_with_the_history_goes_to_review() {
     let mut store = InMemoryStore::default();
-    process(&mut store, vec![pair([1, 2], "CAFE", |_| {})]);
+    process(&mut store, vec![pdf(1, "CAFE", |_| {})]);
     store.recorded[0].details = None;
 
     assert_eq!(
-        process(&mut store, vec![pair([1, 2], "CAFE", |_| {})]),
+        process(&mut store, vec![pdf(1, "CAFE", |_| {})]),
         [review(ReviewCause::DetailsForgotten)]
     );
 }
 
 #[test]
 fn a_job_covers_only_the_statements_it_started_with() {
-    let january = || pair([1, 2], "CAFE", of_account("1111"));
-    let february = || pair([3, 4], "CAFE", of_account("2222"));
+    let january = || pdf(1, "CAFE", of_account("1111"));
+    let february = || pdf(3, "CAFE", of_account("2222"));
     let mut store = InMemoryStore::default();
     start_job(&intake(vec![january(), february()]), &mut store).unwrap();
     let job = store.job.unwrap();
 
     assert!(job.covers(&intake(vec![february(), january()])));
     assert!(job.covers(&intake(vec![january()])));
-    let replaced = pair([3, 5], "CAFE", of_account("2222"));
+    let replaced = pdf(5, "CAFE", of_account("2222"));
     assert!(!job.covers(&intake(vec![january(), replaced])));
 }
 
 #[test]
 fn a_job_that_stopped_continues_with_the_first_unfinished_statement() {
     let accounts = ["1111", "2222", "3333"];
-    let groups = (1..).step_by(2).zip(accounts);
-    let intake = intake(
-        groups
-            .map(|(number, digits)| pair([number, number + 1], "CAFE", of_account(digits)))
-            .collect(),
-    );
+    let pdfs = (1..)
+        .zip(accounts)
+        .map(|(number, digits)| pdf(number, "CAFE", of_account(digits)));
+    let intake = intake(pdfs.collect());
     let mut store = InMemoryStore {
         fails_at: Some(1),
         ..InMemoryStore::default()
@@ -153,7 +156,7 @@ fn a_job_that_stopped_continues_with_the_first_unfinished_statement() {
 
     store.fails_at = None;
     let mut seen = Vec::new();
-    let finished = run_job(&id, &intake, &WITHOUT_AI, &mut store, &mut |progress| {
+    let finished = run_job(&id, &intake, &WITH_AI, &mut store, &mut |progress| {
         seen.push(progress);
         ControlFlow::Continue(())
     });
@@ -172,10 +175,10 @@ fn a_job_that_stopped_continues_with_the_first_unfinished_statement() {
 #[test]
 fn a_job_goes_on_when_another_program_finished_one_of_its_statements() {
     let intake = intake(vec![
-        pair([1, 2], "CAFE", of_account("1111")),
-        pair([3, 4], "CAFE", of_account("2222")),
+        pdf(1, "CAFE", of_account("1111")),
+        pdf(3, "CAFE", of_account("2222")),
     ]);
-    let theirs = ItemResult::NeedsReview(BTreeSet::from([ReviewCause::PdfMissing]));
+    let theirs = ItemResult::NeedsReview(BTreeSet::from([ReviewCause::AiNeeded]));
     let mut store = InMemoryStore {
         other_program: Some(Box::new(move |store, position| {
             let id = store.job.as_ref().unwrap().id.clone();
@@ -190,7 +193,7 @@ fn a_job_goes_on_when_another_program_finished_one_of_its_statements() {
     assert_eq!(
         outcomes(&store),
         [
-            Some(review(ReviewCause::PdfMissing)),
+            Some(review(ReviewCause::AiNeeded)),
             Some(Recorded(key("2222")))
         ]
     );
@@ -198,7 +201,7 @@ fn a_job_goes_on_when_another_program_finished_one_of_its_statements() {
 
 #[test]
 fn a_statement_that_another_job_recorded_meanwhile_is_looked_at_again() {
-    let cafe = || vec![pair([1, 2], "CAFE", |_| {})];
+    let cafe = || vec![pdf(1, "CAFE", |_| {})];
     let mut theirs = InMemoryStore::default();
     process(&mut theirs, cafe());
     let mut store = InMemoryStore {
@@ -213,13 +216,13 @@ fn a_statement_that_another_job_recorded_meanwhile_is_looked_at_again() {
 #[test]
 fn a_job_can_be_stopped_between_two_statements() {
     let intake = intake(vec![
-        pair([1, 2], "CAFE", of_account("1111")),
-        pair([3, 4], "CAFE", of_account("2222")),
+        pdf(1, "CAFE", of_account("1111")),
+        pdf(3, "CAFE", of_account("2222")),
     ]);
     let mut store = InMemoryStore::default();
     let id = start_job(&intake, &mut store).unwrap();
 
-    let stopped = run_job(&id, &intake, &WITHOUT_AI, &mut store, &mut |_| {
+    let stopped = run_job(&id, &intake, &WITH_AI, &mut store, &mut |_| {
         ControlFlow::Break(())
     });
 
@@ -228,9 +231,9 @@ fn a_job_can_be_stopped_between_two_statements() {
 }
 
 #[test]
-fn a_file_that_changed_during_an_interruption_goes_to_review() {
-    let before = intake(vec![pair([1, 2], "CAFE", |_| {})]);
-    let after = intake(vec![pair([1, 9], "CAFE", |_| {})]);
+fn a_pdf_that_changed_during_an_interruption_goes_to_review() {
+    let before = intake(vec![pdf(1, "CAFE", |_| {})]);
+    let after = intake(vec![pdf(9, "CAFE", |_| {})]);
     let mut store = InMemoryStore::default();
     let id = start_job(&before, &mut store).unwrap();
 
@@ -239,10 +242,7 @@ fn a_file_that_changed_during_an_interruption_goes_to_review() {
         .continue_value()
         .unwrap();
 
-    assert_eq!(
-        outcomes(&store),
-        [Some(review(ReviewCause::SourcesChanged))]
-    );
+    assert_eq!(outcomes(&store), [Some(review(ReviewCause::PdfChanged))]);
 }
 
 #[test]
@@ -257,21 +257,17 @@ fn an_unknown_job_is_refused() {
 
 #[test]
 fn a_statement_the_owner_completed_is_recorded() {
+    let incomplete = |number| pdf(number, "CAFE", without_closing_balance);
     let mut store = InMemoryStore::default();
     assert_eq!(
-        process(&mut store, vec![csv_alone(1)]),
-        [review(ReviewCause::PdfMissing)]
+        process(&mut store, vec![incomplete(1)]),
+        [review(ReviewCause::ClosingBalanceNotFound)]
     );
 
-    store.decisions = vec![OwnerDecision {
-        sources: csv_alone(1).source_set(),
-        revision: 1,
-        csv: ConfirmedFacts::default(),
-        statement: confirmed(),
-    }];
+    store.decisions = vec![answered(&incomplete(1), owing(CLOSING_CENTS))];
 
     assert_eq!(
-        process(&mut store, vec![csv_alone(1), csv_alone(2)]),
-        [Recorded(key("1234")), review(ReviewCause::PdfMissing)]
+        process(&mut store, vec![incomplete(1)]),
+        [Recorded(key("1234"))]
     );
 }

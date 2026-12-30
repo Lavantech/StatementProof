@@ -9,7 +9,6 @@ publish.workspace = true
 [dependencies]
 statementproof-domain.workspace = true
 statementproof-application.workspace = true
-statementproof-csv-statements.workspace = true
 statementproof-pdf-statements.workspace = true
 statementproof-statement-files.workspace = true
 statementproof-ofx-export.workspace = true

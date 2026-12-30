@@ -1,15 +1,12 @@
-use statementproof_application::ExportBlocker::{
-    CurrencyNotStated, Disagreement, PostingDateMissing,
-};
 use statementproof_application::MissingPostingDates::{BlockExport, UseTransactionDates};
 use statementproof_application::{
-    DoesNotAddUp, Evidence, Finding, MissingPostingDates, ParsedStatement, PostedTransaction,
-    StatementEvidence, StatementFact, VerifiedStatement,
+    DoesNotAddUp, Evidence, Finding, MissingPostingDates, PostedTransaction, PrintedDates,
+    ProposedRow, StatementEvidence, StatementFact, VerifiedStatement,
 };
 use statementproof_domain::EntryDates::{Both, Posted, Transacted};
 use statementproof_domain::{AmountOwed, Currency, Money, StatementPeriod};
 
-use crate::agreeing_pair::{Entry, agreeing_pair, march};
+use crate::agreeing_statement::{Entry, agreeing_statement, march};
 
 fn entry(id: Option<&'static str>, cents: i64) -> Entry {
     Entry {
@@ -23,13 +20,13 @@ fn entry(id: Option<&'static str>, cents: i64) -> Entry {
     }
 }
 
-fn verify(pair: &(ParsedStatement, StatementEvidence)) -> VerifiedStatement {
-    VerifiedStatement::verify(&pair.0, &pair.1, BlockExport).unwrap()
+fn verify(read: &(Vec<ProposedRow>, StatementEvidence)) -> VerifiedStatement {
+    VerifiedStatement::verify(&read.0, &read.1, BlockExport).unwrap()
 }
 
 #[test]
 fn a_statement_that_agrees_with_its_pdf_is_verified() {
-    let verified = verify(&agreeing_pair(&[
+    let verified = verify(&agreeing_statement(&[
         entry(Some("bank-1"), -450),
         entry(None, 2_000),
     ]));
@@ -58,7 +55,7 @@ fn a_statement_that_agrees_with_its_pdf_is_verified() {
 #[test]
 fn identical_purchases_stay_separate_with_and_without_ids() {
     for id in [None, Some("same")] {
-        let verified = verify(&agreeing_pair(&[entry(id, -450), entry(id, -450)]));
+        let verified = verify(&agreeing_statement(&[entry(id, -450), entry(id, -450)]));
 
         assert_eq!(verified.contents().transactions.len(), 2);
     }
@@ -66,7 +63,7 @@ fn identical_purchases_stay_separate_with_and_without_ids() {
 
 #[test]
 fn every_missing_fact_blocks_the_export() {
-    let (statement, evidence) = agreeing_pair(&[entry(None, -450)]);
+    let (rows, evidence) = agreeing_statement(&[entry(None, -450)]);
     let without = [
         (
             StatementEvidence {
@@ -99,56 +96,44 @@ fn every_missing_fact_blocks_the_export() {
         (
             StatementEvidence {
                 period: Evidence::NotFound,
-                ..evidence
+                ..evidence.clone()
             },
             StatementFact::Period,
+        ),
+        (
+            StatementEvidence {
+                currency: Evidence::NotFound,
+                ..evidence
+            },
+            StatementFact::Currency,
         ),
     ];
 
     for (evidence, fact) in without {
         assert_eq!(
-            VerifiedStatement::verify(&statement, &evidence, BlockExport).unwrap_err(),
-            [Disagreement(Finding::NotFound(fact))]
+            VerifiedStatement::verify(&rows, &evidence, BlockExport).unwrap_err(),
+            [Finding::NotFound(fact)]
         );
     }
 }
 
 #[test]
 fn a_balance_that_does_not_add_up_blocks_the_export() {
-    let (statement, mut evidence) = agreeing_pair(&[entry(None, -450)]);
+    let (rows, mut evidence) = agreeing_statement(&[entry(None, -450)]);
     evidence.closing_balance = Evidence::Found {
         value: AmountOwed::from_cents(1),
         page: 1,
     };
 
     assert_eq!(
-        VerifiedStatement::verify(&statement, &evidence, BlockExport).unwrap_err(),
-        [Disagreement(Finding::BalanceChangeDiffers)]
+        VerifiedStatement::verify(&rows, &evidence, BlockExport).unwrap_err(),
+        [Finding::BalanceChangeDiffers]
     );
-}
-
-#[test]
-fn the_rows_name_the_currency_when_the_pdf_does_not() {
-    let without_currency = |entries: &[Entry]| {
-        let (statement, mut evidence) = agreeing_pair(entries);
-        evidence.currency = Evidence::NotFound;
-        VerifiedStatement::verify(&statement, &evidence, BlockExport)
-    };
-
-    assert_eq!(
-        without_currency(&[entry(None, -450)])
-            .unwrap()
-            .contents()
-            .key
-            .currency,
-        Currency::Cad
-    );
-    assert_eq!(without_currency(&[]).unwrap_err(), [CurrencyNotStated]);
 }
 
 #[test]
 fn a_statement_without_transactions_can_be_verified() {
-    assert_eq!(verify(&agreeing_pair(&[])).contents().transactions, []);
+    assert_eq!(verify(&agreeing_statement(&[])).contents().transactions, []);
 }
 
 #[test]
@@ -157,19 +142,21 @@ fn a_transaction_date_only_becomes_a_posting_date_when_the_owner_agrees() {
         dates,
         ..entry(None, -450)
     };
-    let pair = agreeing_pair(&[
+    let mut read = agreeing_statement(&[
         with_dates(Transacted(march(7))),
         with_dates(Posted(march(8))),
         with_dates(Transacted(march(9))),
     ]);
-    let verify = |choice| VerifiedStatement::verify(&pair.0, &pair.1, choice);
+    read.1.entries[1].dates = PrintedDates::One(march(8));
+    let verify = |choice| VerifiedStatement::verify(&read.0, &read.1, choice);
 
     assert_eq!(MissingPostingDates::default(), BlockExport);
     assert_eq!(
         verify(BlockExport).unwrap_err(),
         [
-            PostingDateMissing { line: 2 },
-            PostingDateMissing { line: 4 }
+            Finding::PostingDateMissing { row: 1 },
+            Finding::PostingDateMissing { row: 2 },
+            Finding::PostingDateMissing { row: 3 }
         ]
     );
     let confirmed = verify(UseTransactionDates).unwrap();
@@ -183,35 +170,10 @@ fn a_transaction_date_only_becomes_a_posting_date_when_the_owner_agrees() {
         dates,
         [
             (march(7), Some(march(7))),
-            (march(8), None),
+            (march(8), Some(march(8))),
             (march(9), Some(march(9)))
         ]
     );
-}
-
-#[test]
-fn rows_the_pdf_does_not_cover_are_left_out() {
-    let (mut statement, evidence) = agreeing_pair(&[entry(None, -450)]);
-    let april = statementproof_domain::Date::new(2026, 4, 2).unwrap();
-    let (later, _) = agreeing_pair(&[Entry {
-        dates: Posted(april),
-        description: "LATER",
-        ..entry(None, -999)
-    }]);
-    statement.rows.extend(later.rows.into_iter().map(|mut row| {
-        row.line = 9;
-        row
-    }));
-
-    let verified = verify(&(statement, evidence));
-
-    let descriptions: Vec<&str> = verified
-        .contents()
-        .transactions
-        .iter()
-        .map(|transaction| transaction.description.as_str())
-        .collect();
-    assert_eq!(descriptions, ["SYNTHETIC CAFE"]);
 }
 
 #[test]
@@ -221,7 +183,7 @@ fn a_description_is_kept_without_characters_a_file_cannot_hold() {
             description,
             ..entry(None, -450)
         };
-        let verified = verify(&agreeing_pair(&[described]));
+        let verified = verify(&agreeing_statement(&[described]));
         verified.contents().transactions[0].description.clone()
     };
     let too_long: &'static str = "é".repeat(300).leak();
@@ -233,7 +195,7 @@ fn a_description_is_kept_without_characters_a_file_cannot_hold() {
 
 #[test]
 fn a_record_has_to_add_up_in_one_currency() {
-    let recorded = verify(&agreeing_pair(&[entry(None, -450)]))
+    let recorded = verify(&agreeing_statement(&[entry(None, -450)]))
         .contents()
         .clone();
     let mut other_balance = recorded.clone();
@@ -254,7 +216,7 @@ fn a_record_has_to_add_up_in_one_currency() {
 
 #[test]
 fn debug_output_hides_statement_data() {
-    let verified = verify(&agreeing_pair(&[entry(Some("bank-1"), -450)]));
+    let verified = verify(&agreeing_statement(&[entry(Some("bank-1"), -450)]));
     let output = format!("{verified:?} {:?}", verified.contents().transactions);
 
     assert!(output.contains("VerifiedStatement"));

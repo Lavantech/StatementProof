@@ -3,7 +3,6 @@ use statementproof_application::{ReviewCause, ReviewItem};
 use super::form::{Form, Question};
 use super::open_item::{OpenItem, Problem, Refusal, Showing, causes_of, form_id, open_causes};
 use super::statement_questions::asks_for_facts;
-use super::transactions::evidence_in;
 
 pub(crate) fn item_form(
     item: &ReviewItem,
@@ -41,16 +40,13 @@ pub(crate) fn item_form(
 
 impl OpenItem<'_> {
     fn questions(&self) -> Vec<Question> {
-        let mut questions = self.about_the_csv();
-        let is_csv_alone = evidence_in(&self.item.group).is_none()
-            && (!questions.is_empty() || self.causes.contains(&ReviewCause::PdfMissing));
-        let waits_for_the_csv = !questions.is_empty() && self.showing.asks_about_the_csv_first;
-        if !waits_for_the_csv && (is_csv_alone || asks_for_facts(&self.causes)) {
-            questions.extend(self.about_the_statement());
-        }
-        questions.extend(self.about_the_direction());
+        let mut questions = if asks_for_facts(&self.causes) {
+            self.about_the_statement()
+        } else {
+            Vec::new()
+        };
         questions.extend(self.to_confirm());
-        questions.extend(self.to_start_over());
+        questions.extend(self.to_read_again());
         questions
     }
 

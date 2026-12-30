@@ -2,9 +2,7 @@ use std::collections::BTreeSet;
 
 use base16ct::lower::encode_string;
 use sha2::{Digest, Sha256};
-use statementproof_application::{
-    BlockedStatement, ItemResult, ReviewCause, ReviewItem, StatementGroup,
-};
+use statementproof_application::{BlockedStatement, ItemResult, ReviewCause, ReviewItem};
 
 use super::answers::Answers;
 
@@ -25,7 +23,6 @@ pub(crate) enum Problem {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Showing {
     pub(crate) uses_ai: bool,
-    pub(crate) asks_about_the_csv_first: bool,
     pub(crate) shows_transactions: bool,
 }
 
@@ -37,22 +34,10 @@ pub(super) struct OpenItem<'a> {
     pub(super) showing: Showing,
 }
 
-impl OpenItem<'_> {
-    pub(super) fn groups(&self) -> impl Iterator<Item = &StatementGroup> {
-        let blocked = match self.problem {
-            Some(Problem::StillBlocked(blocked)) => Some(&blocked.group),
-            _ => None,
-        };
-        blocked.into_iter().chain([&self.item.group])
-    }
-}
-
 pub(crate) fn form_id(item: &ReviewItem) -> String {
     let decision = &item.next_decision;
     let mut hash = Sha256::new();
-    for source in &decision.sources {
-        hash.update(source.to_string());
-    }
+    hash.update(decision.pdf.sha256());
     hash.update(decision.revision.to_be_bytes());
     encode_string(&hash.finalize())
         .chars()

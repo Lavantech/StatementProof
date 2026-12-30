@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::env;
 use std::ops::ControlFlow;
 use std::path::Path;
@@ -5,8 +6,9 @@ use std::process::{self, Command};
 
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
 use statementproof_application::ItemOutcome::{Corrected, Recorded, Unchanged};
-use statementproof_application::{ItemOutcome, StatementHistory, start_job};
+use statementproof_application::{ItemOutcome, ReviewCause, StatementHistory, start_job};
 
+use crate::careful_reader::CarefulReader;
 use crate::processor::Processor;
 
 const CRASH_FOLDER: &str = "STATEMENTPROOF_TEST_CRASH_FOLDER";
@@ -31,27 +33,9 @@ Trans date|Post date|Description|Amount (CAD)
     )
 }
 
-fn csv_of(months: &[usize], shop: &str) -> String {
-    let rows: String = months
-        .iter()
-        .map(|month| {
-            let number = MONTHS[*month].1;
-            format!(
-                "{number}-03,{number}-04,SYNTHETIC CAFE,4.00,\n\
-                {number}-05,{number}-06,{shop},6.00,\n"
-            )
-        })
-        .collect();
-    format!("Transaction Date,Posting Date,Description,Debit (CAD),Credit (CAD)\n{rows}")
-}
-
 fn add_months(processor: &Processor) {
     for month in 0..MONTHS.len() {
-        processor.add(
-            MONTHS[month].1,
-            &csv_of(&[month], "SYNTHETIC SHOP"),
-            &pdf_of(month),
-        );
+        processor.add(MONTHS[month].1, &[&pdf_of(month)]);
     }
 }
 
@@ -75,7 +59,9 @@ fn crash_after_the_first_statement_when_asked() {
     };
     let processor = Processor::in_folder(Path::new(&folder));
     start_job(&processor.take_in(), &mut processor.store()).unwrap();
-    processor.run(&processor.latest_job(), &mut |_| process::abort());
+    processor.run(&processor.latest_job(), &CarefulReader, &mut |_| {
+        process::abort()
+    });
 }
 
 #[test]
@@ -99,7 +85,7 @@ fn a_job_resumes_after_a_crash_and_repeats_nothing() {
 
     let job = processor.latest_job();
     let mut steps = Vec::new();
-    processor.run(&job, &mut |progress| {
+    processor.run(&job, &CarefulReader, &mut |progress| {
         steps.push(progress.finished);
         ControlFlow::Continue(())
     });
@@ -111,58 +97,46 @@ fn a_job_resumes_after_a_crash_and_repeats_nothing() {
 }
 
 #[test]
-fn an_incremental_export_contains_only_new_and_corrected_transactions() {
+fn an_incremental_export_contains_only_new_transactions() {
     let root = tempfile::tempdir().unwrap();
     let processor = Processor::in_folder(root.path());
-    add_months(&processor);
+    processor.add(MONTHS[0].1, &[&pdf_of(0)]);
     processor.process();
-    assert_eq!(processor.export(NewAndCorrected).len(), 3);
+    assert_eq!(processor.export(NewAndCorrected).len(), 1);
     assert_eq!(processor.export(NewAndCorrected), []);
-
-    processor.add(
-        MONTHS[1].1,
-        &csv_of(&[1], "SYNTHETIC SHOP NORTH"),
-        &pdf_of(1),
-    );
-    assert_eq!(
-        kinds(&processor.process()),
-        ["unchanged", "corrected", "unchanged"]
-    );
     let before = processor.outbox();
+
+    processor.add(MONTHS[1].1, &[&pdf_of(1)]);
+    assert_eq!(kinds(&processor.process()), ["unchanged", "recorded"]);
     assert_eq!(processor.export(NewAndCorrected).len(), 1);
 
-    let corrected: Vec<String> = processor
-        .outbox()
-        .into_iter()
-        .filter(|file| !before.contains(file))
-        .collect();
-    assert_eq!(corrected.len(), 1);
-    assert_eq!(corrected[0].matches("<STMTTRN>").count(), 1);
-    assert!(corrected[0].contains("<NAME>SYNTHETIC SHOP NORTH</NAME>"));
+    let mut added = processor.outbox();
+    added.retain(|file| !before.contains(file));
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0].matches("<STMTTRN>").count(), 2);
+    assert!(added[0].contains("<DTPOSTED>20261204"));
     assert_eq!(processor.export(NewAndCorrected), []);
-    assert_eq!(processor.export(Everything).len(), 3);
+    assert_eq!(processor.export(Everything).len(), 2);
 }
 
 #[test]
-fn a_csv_that_covers_more_months_creates_no_duplicates() {
+fn a_statement_that_changed_after_its_export_waits_for_the_owner() {
     let root = tempfile::tempdir().unwrap();
     let processor = Processor::in_folder(root.path());
-    processor.add("first", &csv_of(&[0], "SYNTHETIC SHOP"), &pdf_of(0));
+    processor.add(MONTHS[0].1, &[&pdf_of(0)]);
     processor.process();
+    processor.export(NewAndCorrected);
+    let before = processor.outbox();
 
-    processor.add("first", &csv_of(&[0, 1], "SYNTHETIC SHOP"), &pdf_of(0));
-    processor.add("second", &csv_of(&[0, 1], "SYNTHETIC SHOP"), &pdf_of(1));
+    let changed = pdf_of(0).replace("$10.00|$10.00", "$12.00|$10.00");
+    let with_another_row = changed + "\nNov 7|Nov 8|SYNTHETIC BOOKS|$2.00";
+    processor.add(MONTHS[0].1, &[&with_another_row]);
 
-    assert_eq!(kinds(&processor.process()), ["unchanged", "recorded"]);
-    let transactions: usize = processor
-        .store()
-        .statements()
-        .unwrap()
-        .iter()
-        .map(|recorded| {
-            let statement = recorded.details.as_ref().unwrap();
-            statement.contents().transactions.len()
-        })
-        .sum();
-    assert_eq!(transactions, 4);
+    let causes = BTreeSet::from([ReviewCause::DiffersFromRecorded]);
+    assert_eq!(
+        processor.process(),
+        [Some(ItemOutcome::NeedsReview(causes))]
+    );
+    assert_eq!(processor.export(NewAndCorrected), []);
+    assert_eq!(processor.outbox(), before);
 }

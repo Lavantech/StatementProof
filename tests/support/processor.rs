@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 use statementproof_application::{
     AssessmentRules, EvidenceMemory, ExportFormat, ExportReader, ExportScope, ExportWriter,
     FormatTools, ItemOutcome, Job, JobProgress, JobStore, MissingPostingDates, StatementExport,
-    StatementIntake, StatementReaders, export_statements, run_job, start_job, take_in_statements,
+    StatementIntake, TransactionProposer, export_statements, run_job, start_job,
+    take_in_statements,
 };
-use statementproof_csv_statements::CsvStatementReader;
 use statementproof_csv_xlsx_export::{CsvReader, CsvWriter, XlsxReader, XlsxWriter};
 use statementproof_ofx_export::{OfxReader, OfxWriter};
 use statementproof_pdf_statements::PdfStatementReader;
@@ -16,6 +16,8 @@ use statementproof_statement_files::{DeclaredFolders, Workspace, Workspaces};
 use statementproof_workspace_store::{Retention, WorkspaceStore};
 
 use statementproof_pdf_drawing::draw_pages;
+
+use crate::careful_reader::CarefulReader;
 
 const WORKSPACE: &str = "home";
 
@@ -43,19 +45,12 @@ impl Processor {
         }
     }
 
-    pub(crate) fn add(&self, name: &str, csv: &str, pdf: &str) {
-        self.add_csv(name, csv);
-        self.add_pdf(name, pdf);
+    pub(crate) fn add(&self, name: &str, pages: &[&str]) {
+        self.write(&format!("{name}.pdf"), &draw_pages(pages));
     }
 
-    pub(crate) fn add_csv(&self, name: &str, csv: &str) {
-        let file = self.root.join("statements").join(format!("{name}.csv"));
-        fs::write(file, csv).unwrap();
-    }
-
-    pub(crate) fn add_pdf(&self, name: &str, pdf: &str) {
-        let file = self.root.join("statements").join(format!("{name}.pdf"));
-        fs::write(file, draw_pages(&[pdf])).unwrap();
+    pub(crate) fn write(&self, name: &str, content: &[u8]) {
+        fs::write(self.root.join("statements").join(name), content).unwrap();
     }
 
     fn workspace(&self) -> &Workspace {
@@ -67,18 +62,18 @@ impl Processor {
     }
 
     pub(crate) fn take_in(&self) -> StatementIntake {
-        let readers = StatementReaders {
-            detectors: &[&CsvStatementReader, &PdfStatementReader],
-            csv: &CsvStatementReader,
-            pdf: &PdfStatementReader,
-            already_read: &EvidenceMemory::default(),
-        };
-        take_in_statements(self.workspace().statements(), &readers, &BTreeMap::new()).unwrap()
+        take_in_statements(
+            self.workspace().statements(),
+            &PdfStatementReader,
+            &EvidenceMemory::default(),
+        )
+        .unwrap()
     }
 
     pub(crate) fn run(
         &self,
         job: &Job,
+        ai: &dyn TransactionProposer,
         on_progress: &mut dyn FnMut(JobProgress) -> ControlFlow<()>,
     ) {
         run_job(
@@ -87,7 +82,7 @@ impl Processor {
             &AssessmentRules {
                 missing_posting_dates: MissingPostingDates::BlockExport,
                 proposals: &PdfStatementReader,
-                ai: None,
+                ai: Some(ai),
             },
             &mut self.store(),
             on_progress,
@@ -98,9 +93,13 @@ impl Processor {
     }
 
     pub(crate) fn process(&self) -> Vec<Option<ItemOutcome>> {
+        self.process_with(&CarefulReader)
+    }
+
+    pub(crate) fn process_with(&self, ai: &dyn TransactionProposer) -> Vec<Option<ItemOutcome>> {
         start_job(&self.take_in(), &mut self.store()).unwrap();
         let job = self.latest_job();
-        self.run(&job, &mut |_| ControlFlow::Continue(()));
+        self.run(&job, ai, &mut |_| ControlFlow::Continue(()));
         self.outcomes()
     }
 

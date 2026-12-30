@@ -4,11 +4,11 @@ use std::os::unix::fs::PermissionsExt;
 
 use crate::correction::correction;
 use crate::exports::{export, export_as, exported, not_exported};
-use crate::state::{State, cafe, day, finish, key, record, refund, sources, statement};
+use crate::state::{State, cafe, day, finish, key, pdf, record, refund, statement};
 use statementproof_application::ExportFormat::{Csv, Ofx, Xlsx};
 use statementproof_application::{
-    ItemResult, JobStore, PostedTransaction, RecordedStatement, SourceSet, StatementHistory,
-    StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
+    ItemResult, JobStore, PostedTransaction, RecordedStatement, StatementHistory, StatementKey,
+    StatementRevision, StoreProblem, VerifiedStatement,
 };
 use statementproof_domain::{Currency, MaskedAccount, Money, StatementPeriod};
 
@@ -282,7 +282,7 @@ fn an_export_of_something_unknown_is_not_recorded() {
 fn two_processes_cannot_record_the_same_statement_twice() {
     let state = State::new();
     let (mut one, mut other) = (state.open(), state.open());
-    let job = other.start_job(&[sources(1)]).unwrap();
+    let job = other.start_job(&[pdf(1)]).unwrap();
     record(&mut one, &march());
 
     let refused = other.finish_item(&job, 0, &ItemResult::New(march()));
@@ -339,22 +339,4 @@ fn an_amount_at_the_limit_is_kept_exactly() {
     record(&mut state.open(), &largest);
 
     assert_eq!(state.open().statements().unwrap(), [recorded(&largest, 1)]);
-}
-
-#[test]
-fn a_file_leads_to_every_statement_recorded_from_it() {
-    let state = State::new();
-    let mut store = state.open();
-    let february = statement(key("1234", 2), vec![]);
-    let march = statement(key("9876", 3), vec![cafe()]);
-    record(&mut store, &february);
-    record(&mut store, &march);
-    let waiting = ItemResult::NeedsReview(BTreeSet::new());
-    finish(&mut store, &waiting).unwrap();
-
-    let keys = [february, march].map(|statement| statement.contents().key.clone());
-    assert_eq!(store.recorded_from(&sources(1)).unwrap(), keys);
-    let one_file: SourceSet = sources(1).into_iter().take(1).collect();
-    assert_eq!(state.open().recorded_from(&one_file).unwrap(), keys);
-    assert_eq!(store.recorded_from(&sources(2)).unwrap(), []);
 }

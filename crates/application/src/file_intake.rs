@@ -2,27 +2,24 @@ use std::collections::BTreeMap;
 
 use statementproof_domain::Fingerprint;
 
-use crate::source_content::read_content;
-use crate::statement_groups::group_by_content;
 use crate::{
-    ConfirmedFacts, EvidenceMemory, EvidenceReader, FormatDetector, ParsedStatement, RefusedFile,
-    SourceContent, SourceFile, StatementFile, StatementGroup, StatementParser, StatementSource,
-    TooManyFiles,
+    EvidenceMemory, EvidenceProblem, EvidenceReader, RefusedFile, StatementEvidence, StatementFile,
+    StatementSource, TooManyFiles,
 };
-
-pub struct StatementReaders<'a> {
-    pub detectors: &'a [&'a dyn FormatDetector],
-    pub csv: &'a dyn StatementParser,
-    pub pdf: &'a dyn EvidenceReader,
-    pub already_read: &'a EvidenceMemory,
-}
 
 #[derive(Debug, Clone)]
 pub struct StatementIntake {
-    pub groups: Vec<StatementGroup>,
+    pub statements: Vec<StatementPdf>,
     pub duplicates: Vec<DuplicateFile>,
     pub refused: Vec<RefusedFile>,
     pub other_files: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatementPdf {
+    pub file: StatementFile,
+    pub fingerprint: Fingerprint,
+    pub evidence: Result<StatementEvidence, EvidenceProblem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,10 +28,18 @@ pub struct DuplicateFile {
     pub same_as: StatementFile,
 }
 
+impl StatementIntake {
+    pub(crate) fn statement(&self, pdf: &Fingerprint) -> Option<&StatementPdf> {
+        self.statements
+            .iter()
+            .find(|statement| statement.fingerprint == *pdf)
+    }
+}
+
 pub fn take_in_statements(
     source: &dyn StatementSource,
-    readers: &StatementReaders<'_>,
-    confirmed: &BTreeMap<Fingerprint, ConfirmedFacts>,
+    reader: &dyn EvidenceReader,
+    already_read: &EvidenceMemory,
 ) -> Result<StatementIntake, TooManyFiles> {
     let listing = source.list()?;
     let mut files = listing.files;
@@ -42,8 +47,7 @@ pub fn take_in_statements(
     let mut refused = listing.refused;
     let mut duplicates = Vec::new();
     let mut originals: BTreeMap<Fingerprint, StatementFile> = BTreeMap::new();
-    let mut sources = Vec::new();
-    let mut unread_amounts = Vec::new();
+    let mut statements = Vec::new();
     for file in files {
         let document = match source.read(&file) {
             Ok(document) => document,
@@ -60,36 +64,21 @@ pub fn take_in_statements(
             continue;
         }
         originals.insert(document.fingerprint, file.clone());
-        let source = SourceFile {
+        statements.push(StatementPdf {
             file,
             fingerprint: document.fingerprint,
-            content: read_content(&document, readers, confirmed),
-        };
-        if may_be_an_unread_csv(&source) {
-            unread_amounts.push(readers.csv.amounts_in(&document.bytes));
-        }
-        sources.push(source);
+            evidence: already_read.recall(document.fingerprint, || {
+                reader.read_evidence(&document.bytes)
+            }),
+        });
     }
-    readers
-        .already_read
-        .forget_unless(|fingerprint| originals.contains_key(fingerprint));
+    already_read.forget_unless(|fingerprint| originals.contains_key(fingerprint));
     refused.sort_by(|left, right| left.file.cmp(&right.file));
 
     Ok(StatementIntake {
-        groups: group_by_content(&sources, &unread_amounts),
+        statements,
         duplicates,
         refused,
         other_files: listing.other_files,
     })
-}
-
-fn may_be_an_unread_csv(source: &SourceFile) -> bool {
-    match &source.content {
-        SourceContent::Csv(Ok(_)) | SourceContent::CsvInEitherDirection { .. } => source
-            .content
-            .statement()
-            .is_some_and(ParsedStatement::is_unreadable),
-        SourceContent::Csv(Err(_)) | SourceContent::NoReader(_) => true,
-        SourceContent::Pdf(_) => false,
-    }
 }

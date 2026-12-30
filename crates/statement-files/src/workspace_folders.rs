@@ -9,7 +9,7 @@ use statementproof_application::{
 
 use crate::file_fingerprint::fingerprint;
 
-const STATEMENT_EXTENSIONS: [&str; 3] = ["csv", "pdf", "xlsx"];
+const STATEMENT_EXTENSION: &str = "pdf";
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_ENTRIES: usize = 10_000;
 
@@ -28,6 +28,7 @@ enum Entry {
     Folder,
     Statement,
     Other,
+    Hidden,
 }
 
 impl WorkspaceFolders {
@@ -91,6 +92,7 @@ impl AuthorizedFolder {
                     Ok(Entry::Other) => {
                         listing.other_files = listing.other_files.saturating_add(1);
                     }
+                    Ok(Entry::Hidden) => {}
                     Err(error) => listing.refused.push(self.refuse(path, &error)),
                 }
             }
@@ -109,7 +111,7 @@ impl AuthorizedFolder {
 
     fn classify(&self, entry: &DirEntry, path: &Path) -> io::Result<Entry> {
         if entry.file_name().as_encoded_bytes().starts_with(b".") {
-            return Ok(Entry::Other);
+            return Ok(Entry::Hidden);
         }
         let file_type = entry.file_type()?;
         if file_type.is_dir() {
@@ -158,11 +160,8 @@ impl AuthorizedFolder {
 }
 
 fn has_statement_extension(path: &Path) -> bool {
-    path.extension().is_some_and(|extension| {
-        STATEMENT_EXTENSIONS
-            .iter()
-            .any(|known| extension.eq_ignore_ascii_case(known))
-    })
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case(STATEMENT_EXTENSION))
 }
 
 fn problem_of(error: &io::Error) -> FileProblem {

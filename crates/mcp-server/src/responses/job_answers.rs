@@ -1,6 +1,6 @@
 use schemars::JsonSchema;
 use serde::Serialize;
-use statementproof_application::{ItemOutcome, LeftOut};
+use statementproof_application::{ItemOutcome, StatementIntake};
 use statementproof_local_processor::{JobState, JobStatus, StartedJob};
 
 use crate::tool_problem::ToolProblem;
@@ -41,8 +41,8 @@ pub(crate) struct ReviewList {
     workspace: String,
     job_id: String,
     items: Vec<JobItem>,
-    rows_left_out: usize,
     files_not_opened: usize,
+    files_not_pdf: usize,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -93,7 +93,7 @@ impl Status {
 }
 
 impl ReviewList {
-    pub(crate) fn new(workspace: String, status: &JobStatus, left_out: &LeftOut) -> Self {
+    pub(crate) fn new(workspace: String, status: &JobStatus, intake: &StatementIntake) -> Self {
         let items =
             (1..)
                 .zip(&status.job.items)
@@ -108,8 +108,8 @@ impl ReviewList {
             workspace,
             job_id: status.job.id.to_string(),
             items: items.collect(),
-            rows_left_out: left_out.rows.iter().map(|rows| rows.count).sum(),
-            files_not_opened: left_out.refused.len(),
+            files_not_opened: intake.refused.len(),
+            files_not_pdf: intake.other_files,
         }
     }
 }

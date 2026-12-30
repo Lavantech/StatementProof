@@ -1,4 +1,3 @@
-use std::error::Error;
 use std::fmt;
 
 use crate::Currency;
@@ -24,23 +23,6 @@ impl Money {
     pub fn currency(self) -> Currency {
         self.currency
     }
-
-    pub fn checked_add(self, other: Self) -> Result<Self, MoneyError> {
-        if self.currency != other.currency {
-            return Err(MoneyError::CurrencyMismatch);
-        }
-        self.cents
-            .checked_add(other.cents)
-            .map(|cents| Self::from_cents(cents, self.currency))
-            .ok_or(MoneyError::Overflow)
-    }
-
-    pub fn checked_neg(self) -> Result<Self, MoneyError> {
-        self.cents
-            .checked_neg()
-            .map(|cents| Self::from_cents(cents, self.currency))
-            .ok_or(MoneyError::Overflow)
-    }
 }
 
 impl fmt::Debug for Money {
@@ -51,20 +33,3 @@ impl fmt::Debug for Money {
             .finish_non_exhaustive()
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MoneyError {
-    CurrencyMismatch,
-    Overflow,
-}
-
-impl fmt::Display for MoneyError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::CurrencyMismatch => "amounts are in different currencies",
-            Self::Overflow => "amount is too large to represent",
-        })
-    }
-}
-
-impl Error for MoneyError {}

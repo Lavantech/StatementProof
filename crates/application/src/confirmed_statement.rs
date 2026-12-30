@@ -3,7 +3,7 @@ use std::fmt;
 
 use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
 
-use crate::{Confirmation, Evidence, PrintedText, StatementEvidence};
+use crate::{Confirmation, Evidence, StatementEvidence};
 
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct ConfirmedStatement {
@@ -39,20 +39,6 @@ impl ConfirmedStatement {
             candidates
                 .iter()
                 .any(|candidate| candidate.value == **account)
-        })
-    }
-
-    #[must_use]
-    pub fn as_evidence(&self) -> StatementEvidence {
-        self.fill_gaps(&StatementEvidence {
-            account: Evidence::NotFound,
-            period: Evidence::NotFound,
-            opening_balance: Evidence::NotFound,
-            closing_balance: Evidence::NotFound,
-            balance_date: Evidence::NotFound,
-            currency: Evidence::NotFound,
-            entries: Vec::new(),
-            text: PrintedText::default(),
         })
     }
 }

@@ -7,7 +7,7 @@ These mistakes happened more than once. A check now fails when they come back.
 | Mistake | What fails |
 | --- | --- |
 | A wrong amount, date, sign or name reaches an export | `tests/made_up_statements/` |
-| A file or row disappears without a word | `tests/made_up_statements/` |
+| A file or transaction disappears without a word | `tests/made_up_statements/` |
 | One bad file stops every other statement | `tests/made_up_statements/` |
 | A small file takes minutes or gigabytes | `crates/pdf-statements/tests/pdf_statements_tests/untrusted_pdf_tests.rs` |
 | A test passes although the code is broken | `scripts/check_tests_notice_broken_code.sh` |
@@ -20,7 +20,7 @@ The owner has had to repeat the rules below. Only the comment ban has a check, s
 
 - Use stage names, never milestone numbers, in files and commit messages.
 - "StatementProof" is one word. Crates are named `statementproof-*`.
-- Name the source format, such as CSV, instead of a general word.
+- Name the file format, such as PDF or OFX, instead of a general word.
 - Never name a financial institution. Code must work for statements from any bank.
 - Name another project only when StatementProof uses it or a user needs it. Never name one as an origin, a comparison or an alternative, in files, issues, pull requests or commit messages.
 - Tests live in `tests/`, never in `src/`.

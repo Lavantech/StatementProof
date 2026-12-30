@@ -3,8 +3,7 @@ use std::collections::BTreeSet;
 use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use statementproof_application::{
-    ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, ReviewCause, SourceSet, StatementKey,
-    StoreProblem,
+    ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore, ReviewCause, StatementKey, StoreProblem,
 };
 use statementproof_domain::{Date, Fingerprint, StatementPeriod};
 
@@ -19,7 +18,7 @@ const CORRECTED: &str = "corrected";
 const NEEDS_REVIEW: &str = "needs_review";
 
 impl JobStore for WorkspaceStore {
-    fn start_job(&mut self, items: &[SourceSet]) -> Result<JobId, StoreProblem> {
+    fn start_job(&mut self, pdfs: &[Fingerprint]) -> Result<JobId, StoreProblem> {
         self.forget_old_details().map_err(store_problem)?;
         let transaction = self.connection.transaction().map_err(store_problem)?;
         let (number, id): (i64, String) = transaction
@@ -29,21 +28,13 @@ impl JobStore for WorkspaceStore {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .map_err(store_problem)?;
-        for (position, sources) in items.iter().enumerate() {
+        for (position, pdf) in pdfs.iter().enumerate() {
             transaction
                 .execute(
-                    "INSERT INTO job_items (job, position) VALUES (?1, ?2)",
-                    params![number, position],
+                    "INSERT INTO job_items (job, position, pdf_sha256) VALUES (?1, ?2, ?3)",
+                    params![number, position, pdf.sha256().as_slice()],
                 )
                 .map_err(store_problem)?;
-            for source in sources {
-                transaction
-                    .execute(
-                        "INSERT INTO job_item_sources (job, position, sha256) VALUES (?1, ?2, ?3)",
-                        params![number, position, source.sha256().as_slice()],
-                    )
-                    .map_err(store_problem)?;
-            }
         }
         transaction.commit().map_err(store_problem)?;
         JobId::parse(&id).ok_or(StoreProblem::Damaged)
@@ -123,13 +114,14 @@ fn read_job(
     };
     let id = JobId::parse(&id).ok_or(FromSqlError::InvalidType)?;
     let mut query = connection.prepare_cached(
-        "SELECT position, outcome, account_digits, currency, first_day, last_day
+        "SELECT position, pdf_sha256, outcome, account_digits, currency, first_day, last_day
         FROM job_items LEFT JOIN statements ON statements.id = job_items.statement
         WHERE job = ?1 ORDER BY position",
     )?;
     let items = query
         .query_map([number], |row| {
             let position: i64 = row.get("position")?;
+            let Stored(pdf) = row.get("pdf_sha256")?;
             let outcome: Option<String> = row.get("outcome")?;
             let outcome = match outcome.as_deref() {
                 None => None,
@@ -141,16 +133,13 @@ fn read_job(
                 )?)),
                 Some(_) => return Err(FromSqlError::InvalidType.into()),
             };
-            Ok(JobItem {
-                sources: read_sources(connection, number, position)?,
-                outcome,
-            })
+            Ok(JobItem { pdf, outcome })
         })?
         .collect::<rusqlite::Result<_>>()?;
     Ok(Some(Job { id, items }))
 }
 
-pub(crate) fn statement_key(row: &Row<'_>) -> rusqlite::Result<StatementKey> {
+fn statement_key(row: &Row<'_>) -> rusqlite::Result<StatementKey> {
     let Stored(account) = row.get("account_digits")?;
     let Stored(currency) = row.get("currency")?;
     let Stored(first): Stored<Date> = row.get("first_day")?;
@@ -160,16 +149,6 @@ pub(crate) fn statement_key(row: &Row<'_>) -> rusqlite::Result<StatementKey> {
         currency,
         period: StatementPeriod::new(first, last).ok_or(FromSqlError::InvalidType)?,
     })
-}
-
-fn read_sources(connection: &Connection, job: i64, position: i64) -> rusqlite::Result<SourceSet> {
-    connection
-        .prepare_cached("SELECT sha256 FROM job_item_sources WHERE job = ?1 AND position = ?2")?
-        .query_map(params![job, position], |row| {
-            let Stored(source): Stored<Fingerprint> = row.get(0)?;
-            Ok(source)
-        })?
-        .collect()
 }
 
 fn read_causes(

@@ -1,12 +1,10 @@
-use std::collections::BTreeSet;
-
 use statementproof_domain::{Date, Transaction};
 
-use crate::{ParsedStatement, PrintedDates, StatementEntry};
+use crate::{PrintedDates, ProposedRow, StatementEntry};
 
 #[derive(Clone, Copy)]
 pub(crate) struct Row<'a> {
-    pub(crate) line: u64,
+    pub(crate) number: usize,
     pub(crate) transaction: &'a Transaction,
 }
 
@@ -30,22 +28,20 @@ enum SingleDate {
     Transacted,
 }
 
-pub(crate) fn readable_rows(statement: &ParsedStatement) -> Vec<Row<'_>> {
-    statement
-        .rows
+pub(crate) fn readable_rows(proposed: &[ProposedRow]) -> Vec<Row<'_>> {
+    proposed
         .iter()
         .filter_map(|row| {
-            let transaction = row.outcome.as_ref().ok()?;
             Some(Row {
-                line: row.line,
-                transaction,
+                number: row.number,
+                transaction: row.outcome.as_ref().ok()?,
             })
         })
         .collect()
 }
 
 pub(crate) fn match_entries<'a>(rows: &[Row<'a>], entries: &'a [StatementEntry]) -> Matching<'a> {
-    let signs = if entries.iter().any(|entry| entry.printed_cents < 0) {
+    let signs = if is_a_sign_printed(entries) {
         vec![PrintedSign::ChargesPositive, PrintedSign::ChargesNegative]
     } else {
         vec![PrintedSign::NeverPrinted]
@@ -60,6 +56,10 @@ pub(crate) fn match_entries<'a>(rows: &[Row<'a>], entries: &'a [StatementEntry])
         .unwrap_or_default()
 }
 
+pub(crate) fn is_a_sign_printed(entries: &[StatementEntry]) -> bool {
+    entries.iter().any(|entry| entry.printed_cents < 0)
+}
+
 impl Row<'_> {
     pub(crate) fn posting_date_is_printed_by(&self, entry: &StatementEntry) -> bool {
         match entry.dates {
@@ -69,22 +69,6 @@ impl Row<'_> {
             PrintedDates::One(_) | PrintedDates::Unclear => false,
         }
     }
-}
-
-pub(crate) fn count_shared_entries(rows: &[Row<'_>], entries: &[StatementEntry]) -> usize {
-    let printed: BTreeSet<u64> = entries
-        .iter()
-        .map(|entry| entry.printed_cents.unsigned_abs())
-        .collect();
-    let candidates: Vec<Row<'_>> = rows
-        .iter()
-        .filter(|row| {
-            let customer = row.transaction.customer_amount().cents();
-            printed.contains(&customer.unsigned_abs())
-        })
-        .copied()
-        .collect();
-    match_entries(&candidates, entries).pairs.len()
 }
 
 fn match_reading<'a>(
@@ -123,7 +107,7 @@ fn match_reading<'a>(
 }
 
 fn amounts_agree(transaction: &Transaction, entry: &StatementEntry, sign: PrintedSign) -> bool {
-    let customer = transaction.customer_amount().cents();
+    let customer = transaction.amount.cents();
     match sign {
         PrintedSign::ChargesPositive => customer.checked_neg() == Some(entry.printed_cents),
         PrintedSign::ChargesNegative => customer == entry.printed_cents,

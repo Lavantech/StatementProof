@@ -1,12 +1,16 @@
 use std::fmt;
 use std::ops::RangeInclusive;
 
-use crate::DateOrder;
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PrintedText {
     pub pages: Vec<PrintedPage>,
     pub date_orders: Vec<DateOrder>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DateOrder {
+    MonthFirst,
+    DayFirst,
 }
 
 #[derive(Clone, PartialEq, Eq)]

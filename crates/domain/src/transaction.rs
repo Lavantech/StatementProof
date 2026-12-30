@@ -1,12 +1,6 @@
 use std::fmt;
 
-use crate::{Date, Money, MoneyError};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SourceSign {
-    PurchasesPositive,
-    PurchasesNegative,
-}
+use crate::{Date, Money};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum EntryDates {
@@ -17,42 +11,13 @@ pub enum EntryDates {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Transaction {
-    source_id: Option<String>,
-    dates: EntryDates,
-    description: String,
-    source_type: Option<String>,
-    source_amount: Money,
-    customer_amount: Money,
+    pub bank_id: Option<String>,
+    pub dates: EntryDates,
+    pub description: String,
+    pub amount: Money,
 }
 
 impl Transaction {
-    pub fn new(
-        source_id: Option<String>,
-        dates: EntryDates,
-        description: String,
-        source_type: Option<String>,
-        source_amount: Money,
-        source_sign: SourceSign,
-    ) -> Result<Self, MoneyError> {
-        let customer_amount = match source_sign {
-            SourceSign::PurchasesPositive => source_amount.checked_neg()?,
-            SourceSign::PurchasesNegative => source_amount,
-        };
-        Ok(Self {
-            source_id,
-            dates,
-            description,
-            source_type,
-            source_amount,
-            customer_amount,
-        })
-    }
-
-    #[must_use]
-    pub fn source_id(&self) -> Option<&str> {
-        self.source_id.as_deref()
-    }
-
     #[must_use]
     pub fn transaction_date(&self) -> Option<Date> {
         match self.dates {
@@ -70,26 +35,6 @@ impl Transaction {
             EntryDates::Transacted(_) => None,
             EntryDates::Posted(date) | EntryDates::Both { posted: date, .. } => Some(date),
         }
-    }
-
-    #[must_use]
-    pub fn description(&self) -> &str {
-        &self.description
-    }
-
-    #[must_use]
-    pub fn source_type(&self) -> Option<&str> {
-        self.source_type.as_deref()
-    }
-
-    #[must_use]
-    pub fn source_amount(&self) -> Money {
-        self.source_amount
-    }
-
-    #[must_use]
-    pub fn customer_amount(&self) -> Money {
-        self.customer_amount
     }
 }
 

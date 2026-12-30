@@ -8,7 +8,7 @@ use crate::{Correction, ReviewCause, StatementKey, StoreProblem, VerifiedStateme
 const JOB_ID_LENGTH: usize = 32;
 
 pub trait JobStore {
-    fn start_job(&mut self, items: &[SourceSet]) -> Result<JobId, StoreProblem>;
+    fn start_job(&mut self, pdfs: &[Fingerprint]) -> Result<JobId, StoreProblem>;
 
     fn job(&self, id: &JobId) -> Result<Option<Job>, StoreProblem>;
 
@@ -21,8 +21,6 @@ pub trait JobStore {
         result: &ItemResult,
     ) -> Result<(), StoreProblem>;
 }
-
-pub type SourceSet = BTreeSet<Fingerprint>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobId {
@@ -37,7 +35,7 @@ pub struct Job {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobItem {
-    pub sources: SourceSet,
+    pub pdf: Fingerprint,
     pub outcome: Option<ItemOutcome>,
 }
 

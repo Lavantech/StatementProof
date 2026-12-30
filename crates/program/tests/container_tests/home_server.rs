@@ -8,26 +8,35 @@ use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 use crate::http_assistant::HttpAssistant;
+use crate::model_on_the_host::ModelOnTheHost;
 
 const COMPOSE_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../compose.yaml");
+const OVERRIDES: &str = "overrides.yaml";
 const PORT: &str = "18420";
 const LONGEST_START: Duration = Duration::from_secs(60);
-const SETTINGS: &str = "\
+const FOLDERS: &str = "\
 [workspaces.home]
 statements = [\"/statements/home\"]
 outbox = \"/exports/home\"
 state = \"/state/home\"
-
+";
+const SERVER: &str = "
 [server]
 listen = \"0.0.0.0:8420\"
 assistant_key_file = \"/settings/assistant-key\"
 ";
-const LIMITS: &str = "services: { statementproof: { cpus: 2 } }";
+const TWO_PROCESSORS_AND_THE_HOST: &str = "\
+services:
+  statementproof:
+    cpus: 2
+    extra_hosts: [\"host.docker.internal:host-gateway\"]
+";
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 pub(crate) struct HomeServer {
     root: TempDir,
+    model: ModelOnTheHost,
     _turn: MutexGuard<'static, ()>,
 }
 
@@ -38,9 +47,23 @@ impl HomeServer {
         for folder in ["statements/home", "exports/home", "state/home", "settings"] {
             fs::create_dir_all(root.path().join(folder)).unwrap();
         }
-        fs::write(root.path().join("settings/statementproof.toml"), SETTINGS).unwrap();
-        fs::write(root.path().join("limits.yaml"), LIMITS).unwrap();
-        Self { root, _turn: turn }
+        let server = Self {
+            root,
+            model: ModelOnTheHost::start(),
+            _turn: turn,
+        };
+        server.write_settings();
+        fs::write(server.folder(OVERRIDES), TWO_PROCESSORS_AND_THE_HOST).unwrap();
+        server
+    }
+
+    pub(crate) fn write_settings(&self) {
+        let settings = format!("{FOLDERS}{}{SERVER}", self.model.settings());
+        fs::write(self.folder("settings/statementproof.toml"), settings).unwrap();
+    }
+
+    pub(crate) fn pages_read(&self) -> usize {
+        self.model.pages_read()
     }
 
     pub(crate) fn folder(&self, name: &str) -> PathBuf {
@@ -72,7 +95,7 @@ impl HomeServer {
 
     pub(crate) fn compose(&self, arguments: &[&str]) -> String {
         let root = fs::metadata(self.root.path()).unwrap();
-        let limits = self.folder("limits.yaml");
+        let overrides = self.folder(OVERRIDES);
         run(Command::new("docker")
             .args([
                 "compose",
@@ -80,7 +103,7 @@ impl HomeServer {
                 "statementproof-container-tests",
             ])
             .args(["--file", COMPOSE_FILE])
-            .args([Path::new("--file"), &limits])
+            .args([Path::new("--file"), &overrides])
             .args(arguments)
             .env("STATEMENTPROOF_FOLDER", self.root.path())
             .env(

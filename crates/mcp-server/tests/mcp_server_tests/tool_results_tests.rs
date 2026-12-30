@@ -3,36 +3,34 @@ use std::os::unix::fs::symlink;
 
 use crate::assistant::Assistant;
 use crate::bank_files::BankFiles;
+use crate::fake_ollama::{FakeOllama, Mood};
 use crate::file_names::file_names;
 use crate::full_disk::{accept_results, refuse_results};
-use crate::synthetic_statement::{csv_of, pdf_of};
+use crate::synthetic_statement::{pdf_of, text_of};
 use serde_json::{Value, json};
+use statementproof_pdf_drawing::draw_pages;
 
-fn with_an_extra_row(month: usize) -> String {
-    format!(
-        "{}2020-02-20,2020-02-21,SYNTHETIC EXTRA,1.00,\n",
-        csv_of(month)
-    )
+fn with_a_wrong_balance(month: usize) -> Vec<u8> {
+    draw_pages(&[text_of(month).replace("$615.50", "$616.50")])
 }
 
 fn one_of_each() -> BankFiles {
     let files = BankFiles::new(&["home", "unread"]);
     files.add_month("home", 0);
-    files.write("home", "copy.csv", csv_of(0));
-    files.write("home", "differs.csv", with_an_extra_row(1));
-    files.write("home", "differs.pdf", pdf_of(1));
-    files.write("home", "alone.csv", csv_of(30));
-    files.write("home", "alone.pdf", pdf_of(50));
+    files.write("home", "copy.pdf", pdf_of(0));
+    files.write("home", "damaged.pdf", "%PDF-1.7 damaged");
+    files.write("home", "differs.pdf", with_a_wrong_balance(1));
     files.write("home", "notes.txt", "SYNTHETIC NOTES");
+    files.write("home", "january.csv", "SYNTHETIC CSV");
     files
 }
 
-async fn assistant(files: &BankFiles) -> Assistant {
-    Assistant::connect(&files.settings("home", "")).await
+async fn assistant(files: &BankFiles, ollama: &FakeOllama) -> Assistant {
+    Assistant::connect(&files.settings("home", &ollama.settings())).await
 }
 
-async fn processed(files: &BankFiles) -> Assistant {
-    let assistant = assistant(files).await;
+async fn processed(files: &BankFiles, ollama: &FakeOllama) -> Assistant {
+    let assistant = assistant(files, ollama).await;
     assistant.ask("process_statements", json!({})).await;
     assistant.finish_job().await;
     assistant
@@ -52,7 +50,8 @@ fn january(problem: Option<&str>) -> Value {
 async fn a_job_that_cannot_save_its_results_says_why() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
-    let assistant = assistant(&files).await;
+    let ollama = FakeOllama::start(Mood::Right);
+    let assistant = assistant(&files, &ollama).await;
     refuse_results(&files, "home");
     assistant.ask("process_statements", json!({})).await;
 
@@ -74,7 +73,6 @@ async fn a_job_that_cannot_save_its_results_says_why() {
 #[tokio::test]
 async fn the_files_are_counted_by_what_can_be_done_with_them() {
     let files = one_of_each();
-    files.write("unread", "damaged.pdf", "%PDF-1.7 damaged");
     let link = files.folder("unread", "statements").join("linked.pdf");
     symlink("/etc/hosts", link).unwrap();
     let both = format!(
@@ -90,13 +88,10 @@ async fn the_files_are_counted_by_what_can_be_done_with_them() {
             {
                 "workspace": "home",
                 "files": {
-                    "csv_with_pdf": 2,
-                    "csv_without_pdf": 1,
-                    "pdf_without_csv": 1,
-                    "needs_review": 0,
+                    "pdf": 3,
                     "exact_copies": 1,
-                    "refused": 0,
-                    "other": 1
+                    "not_opened": 0,
+                    "not_pdf": 2
                 },
                 "recorded_statements": [],
                 "statement_gaps": []
@@ -104,13 +99,10 @@ async fn the_files_are_counted_by_what_can_be_done_with_them() {
             {
                 "workspace": "unread",
                 "files": {
-                    "csv_with_pdf": 0,
-                    "csv_without_pdf": 0,
-                    "pdf_without_csv": 0,
-                    "needs_review": 1,
+                    "pdf": 0,
                     "exact_copies": 0,
-                    "refused": 1,
-                    "other": 0
+                    "not_opened": 1,
+                    "not_pdf": 0
                 },
                 "recorded_statements": [],
                 "statement_gaps": []
@@ -122,7 +114,8 @@ async fn the_files_are_counted_by_what_can_be_done_with_them() {
 #[tokio::test]
 async fn a_bulk_job_reports_counts_and_a_blocked_statement_stops_nothing() {
     let files = one_of_each();
-    let assistant = assistant(&files).await;
+    let ollama = FakeOllama::start(Mood::Right);
+    let assistant = assistant(&files, &ollama).await;
 
     let started = assistant.ask("process_statements", json!({})).await;
     let finished = assistant.finish_job().await;
@@ -133,7 +126,7 @@ async fn a_bulk_job_reports_counts_and_a_blocked_statement_stops_nothing() {
         json!({
             "workspace": "home",
             "job_id": job_id,
-            "total": 4,
+            "total": 3,
             "is_continued": false,
             "leaves_out_new_files": false
         })
@@ -144,24 +137,15 @@ async fn a_bulk_job_reports_counts_and_a_blocked_statement_stops_nothing() {
             "workspace": "home",
             "job_id": job_id,
             "state": "finished",
-            "total": 4,
-            "finished": 4,
+            "total": 3,
+            "finished": 3,
             "recorded": 1,
             "unchanged": 0,
             "corrected": 0,
-            "needs_review": 3,
+            "needs_review": 2,
             "stopped_by": null
         })
     );
-    let waiting = |[first_day, last_day]: [&str; 2], question: &str, causes: &[&str]| {
-        json!({
-            "causes": causes,
-            "first_day": first_day,
-            "last_day": last_day,
-            "question": question
-        })
-    };
-    let differs = ["csv_row_not_on_pdf", "balance_change_differs"];
     assert_eq!(
         assistant.ask("export_statements", json!({})).await,
         json!({
@@ -170,12 +154,21 @@ async fn a_bulk_job_reports_counts_and_a_blocked_statement_stops_nothing() {
             "stopped_by": null,
             "exports": january(None),
             "waiting": [
-                waiting(["2022-07-04", "2022-07-16"], "not_possible", &["pdf_missing"]),
-                waiting(["2024-03-01", "2024-03-28"], "none", &["ai_needed"]),
-                waiting(["2020-02-01", "2020-02-28"], "none", &differs),
+                {
+                    "causes": ["pdf_unreadable"],
+                    "first_day": null,
+                    "last_day": null,
+                    "question": "none"
+                },
+                {
+                    "causes": ["balance_change_differs"],
+                    "first_day": "2020-02-01",
+                    "last_day": "2020-02-28",
+                    "question": "not_possible"
+                },
             ],
-            "rows_left_out": [],
             "files_not_opened": 0,
+            "files_not_pdf": 2,
             "statement_gaps": []
         })
     );
@@ -185,9 +178,9 @@ async fn a_bulk_job_reports_counts_and_a_blocked_statement_stops_nothing() {
 #[tokio::test]
 async fn a_statement_that_waits_for_the_user_is_listed_with_its_reasons() {
     let files = BankFiles::new(&["home"]);
-    files.write("home", "differs.csv", with_an_extra_row(1));
-    files.write("home", "differs.pdf", pdf_of(1));
-    let assistant = processed(&files).await;
+    files.write("home", "differs.pdf", with_a_wrong_balance(1));
+    let ollama = FakeOllama::start(Mood::Right);
+    let assistant = processed(&files, &ollama).await;
     let job_id = assistant.ask("get_status", json!({})).await["job_id"].clone();
 
     let listed = assistant.ask("list_review_items", json!({"job_id": job_id}));
@@ -197,50 +190,41 @@ async fn a_statement_that_waits_for_the_user_is_listed_with_its_reasons() {
         json!({
             "workspace": "home",
             "job_id": job_id,
-            "items": [{
-                "item": 1,
-                "causes": ["csv_row_not_on_pdf", "balance_change_differs"]
-            }],
-            "rows_left_out": 0,
-            "files_not_opened": 0
+            "items": [{ "item": 1, "causes": ["balance_change_differs"] }],
+            "files_not_opened": 0,
+            "files_not_pdf": 0
         })
     );
 }
 
 #[tokio::test]
-async fn rows_and_files_that_no_statement_holds_are_counted() {
+async fn files_that_are_not_read_are_counted() {
     let files = BankFiles::new(&["home"]);
-    let february = csv_of(1);
-    let (_, its_rows) = february.split_once('\n').unwrap();
-    files.write("home", "two-months.csv", csv_of(0) + its_rows);
-    files.write("home", "january.pdf", pdf_of(0));
-    let elsewhere = files.folder("home", "state").join("elsewhere.csv");
-    fs::write(&elsewhere, csv_of(2)).unwrap();
-    symlink(
-        &elsewhere,
-        files.folder("home", "statements").join("link.csv"),
-    )
-    .unwrap();
-    let assistant = processed(&files).await;
+    files.add_month("home", 0);
+    files.write("home", "january.csv", "SYNTHETIC CSV");
+    let elsewhere = files.folder("home", "state").join("elsewhere.pdf");
+    fs::write(&elsewhere, pdf_of(2)).unwrap();
+    let link = files.folder("home", "statements").join("link.pdf");
+    symlink(&elsewhere, link).unwrap();
+    let ollama = FakeOllama::start(Mood::Right);
+    let assistant = processed(&files, &ollama).await;
 
     let listed = assistant.ask("list_review_items", json!({})).await;
+    let exported = assistant.ask("export_statements", json!({})).await;
 
     assert_eq!(listed["items"], json!([]));
-    assert_eq!(listed["rows_left_out"], json!(2));
-    assert_eq!(listed["files_not_opened"], json!(1));
-    let exported = assistant.ask("export_statements", json!({})).await;
-    assert_eq!(
-        exported["rows_left_out"],
-        json!([{ "rows": 2, "first_day": "2020-02-04", "last_day": "2020-02-16" }])
-    );
-    assert_eq!(exported["files_not_opened"], json!(1));
+    for result in [listed, exported] {
+        assert_eq!(result["files_not_opened"], 1);
+        assert_eq!(result["files_not_pdf"], 1);
+    }
 }
 
 #[tokio::test]
 async fn a_recorded_statement_shows_its_days_and_what_was_not_exported() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
-    let assistant = processed(&files).await;
+    let ollama = FakeOllama::start(Mood::Right);
+    let assistant = processed(&files, &ollama).await;
     let recorded = |not_exported: usize| {
         json!([{
             "first_day": "2020-01-01",
@@ -266,12 +250,16 @@ async fn later_jobs_count_unchanged_and_corrected_statements() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
     files.add_month("home", 1);
-    let assistant = processed(&files).await;
+    let ollama = FakeOllama::start(Mood::Right);
+    let assistant = processed(&files, &ollama).await;
     let first = assistant.ask("get_status", json!({})).await["job_id"].clone();
+    let corrected = text_of(1)
+        .replace("$699.75", "$709.75")
+        .replace("$1,319.50", "$1,329.50");
     files.write(
         "home",
-        "synthetic-card-1234-1.csv",
-        csv_of(1).replace("SYNTHETIC SHOP", "SYNTHETIC SHOP NORTH"),
+        "synthetic-card-1234-1.pdf",
+        draw_pages(&[corrected]),
     );
 
     assistant.ask("process_statements", json!({})).await;
@@ -300,7 +288,8 @@ async fn later_jobs_count_unchanged_and_corrected_statements() {
 async fn an_export_repeats_a_file_only_when_everything_is_asked_for() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
-    let assistant = processed(&files).await;
+    let ollama = FakeOllama::start(Mood::Right);
+    let assistant = processed(&files, &ollama).await;
 
     let first = assistant.ask("export_statements", json!({})).await;
     let again = assistant
@@ -319,7 +308,8 @@ async fn an_export_repeats_a_file_only_when_everything_is_asked_for() {
 async fn an_export_that_fails_says_why() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
-    let assistant = processed(&files).await;
+    let ollama = FakeOllama::start(Mood::Right);
+    let assistant = processed(&files, &ollama).await;
     assistant.ask("export_statements", json!({})).await;
     let outbox = files.folder("home", "outbox");
     let exported = outbox.join(&file_names(&outbox)[0]);
@@ -341,7 +331,14 @@ async fn an_export_that_fails_says_why() {
 async fn a_forgotten_statement_keeps_its_days_only() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
-    let short = files.settings("home", "retention = { hybrid = { days_after_export = 0 } }");
+    let ollama = FakeOllama::start(Mood::Right);
+    let short = files.settings(
+        "home",
+        &format!(
+            "retention = {{ hybrid = {{ days_after_export = 0 }} }}\n{}",
+            ollama.settings()
+        ),
+    );
     let first = Assistant::connect(&short).await;
     first.ask("process_statements", json!({})).await;
     first.finish_job().await;
@@ -370,7 +367,8 @@ async fn a_forgotten_statement_keeps_its_days_only() {
 async fn a_database_that_disappears_is_reported() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
-    let assistant = processed(&files).await;
+    let ollama = FakeOllama::start(Mood::Right);
+    let assistant = processed(&files, &ollama).await;
     let state = files.folder("home", "state");
     let database = state.join(&file_names(&state)[0]);
     fs::write(database, "not a database").unwrap();

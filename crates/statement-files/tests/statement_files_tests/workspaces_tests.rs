@@ -45,8 +45,8 @@ fn open(workspaces: &[(&str, DeclaredFolders)]) -> Result<Workspaces, WorkspaceP
 fn a_workspace_only_sees_its_own_folders() {
     let owner = Owner::with_folders(&["personal", "business", "out-p", "out-b"]);
     let (personal, business) = (owner.path("personal"), owner.path("business"));
-    fs::write(personal.join("mine.csv"), "personal").unwrap();
-    fs::write(business.join("work.csv"), "business").unwrap();
+    fs::write(personal.join("mine.pdf"), "personal").unwrap();
+    fs::write(business.join("work.pdf"), "business").unwrap();
     let workspaces = open(&[
         (
             "personal",
@@ -60,8 +60,8 @@ fn a_workspace_only_sees_its_own_folders() {
     .unwrap();
 
     for (name, folder, file) in [
-        ("personal", &personal, "mine.csv"),
-        ("business", &business, "work.csv"),
+        ("personal", &personal, "mine.pdf"),
+        ("business", &business, "work.pdf"),
     ] {
         let statements = workspaces.get(name).unwrap().statements();
         assert_eq!(
@@ -69,7 +69,7 @@ fn a_workspace_only_sees_its_own_folders() {
             [StatementFile::new(folder.clone(), PathBuf::from(file))]
         );
     }
-    let business_file = StatementFile::new(business, PathBuf::from("work.csv"));
+    let business_file = StatementFile::new(business, PathBuf::from("work.pdf"));
     let personal_statements = workspaces.get("personal").unwrap().statements();
     assert_eq!(
         personal_statements.read(&business_file).unwrap_err(),
@@ -189,7 +189,7 @@ fn a_folder_that_cannot_be_opened_is_named() {
         owner.path("state-a"),
     );
     let missing = owner.path("missing");
-    let file = owner.path("file.csv");
+    let file = owner.path("file.pdf");
     fs::write(&file, "synthetic").unwrap();
 
     for folder in [&missing, &file] {

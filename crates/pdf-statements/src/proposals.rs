@@ -1,10 +1,8 @@
 use statementproof_application::{
-    DateOrder, Direction, ParsedRow, ParsedStatement, PrintedPage, ProposalReader,
-    ProposedTransaction, RowProblem, StatementEvidence,
+    DateOrder, Direction, PrintedPage, ProposalReader, ProposedRow, ProposedTransaction,
+    RowProblem, StatementEvidence,
 };
-use statementproof_domain::{
-    Currency, Date, EntryDates, Money, SourceSign, StatementPeriod, Transaction,
-};
+use statementproof_domain::{Currency, Date, EntryDates, Money, StatementPeriod, Transaction};
 
 use crate::PdfStatementReader;
 use crate::entries::date_near;
@@ -14,7 +12,7 @@ use crate::printed_date::{PrintedDate, read_date};
 
 const BETWEEN_COLUMNS: &str = "  ";
 
-type Row = Result<Transaction, RowProblem>;
+type Outcome = Result<Transaction, RowProblem>;
 
 pub(crate) fn pages_with_amounts(pages: &[Page]) -> Vec<PrintedPage> {
     pages
@@ -48,34 +46,30 @@ impl ProposalReader for PdfStatementReader {
         evidence: &StatementEvidence,
         currency: Currency,
         proposals: &[ProposedTransaction],
-    ) -> ParsedStatement {
+    ) -> Vec<ProposedRow> {
         let period = evidence.period.found().copied();
-        let read_all = |order: &DateOrder| -> Vec<Row> {
+        let read_all = |order: &DateOrder| -> Vec<Outcome> {
             proposals
                 .iter()
                 .map(|proposal| read_proposal(proposal, currency, period, *order))
                 .collect()
         };
-        let rows = evidence
+        let outcomes = evidence
             .text
             .date_orders
             .iter()
             .map(read_all)
             .reduce(prefer_readable)
             .unwrap_or_default();
-        ParsedStatement {
-            header_line: None,
-            unused_columns: Vec::new(),
-            rows: (1..)
-                .zip(rows)
-                .map(|(line, outcome)| ParsedRow { line, outcome })
-                .collect(),
-        }
+        (1..)
+            .zip(outcomes)
+            .map(|(number, outcome)| ProposedRow { number, outcome })
+            .collect()
     }
 }
 
-fn prefer_readable(first: Vec<Row>, second: Vec<Row>) -> Vec<Row> {
-    let readable = |rows: &[Row]| rows.iter().filter(|row| row.is_ok()).count();
+fn prefer_readable(first: Vec<Outcome>, second: Vec<Outcome>) -> Vec<Outcome> {
+    let readable = |rows: &[Outcome]| rows.iter().filter(|row| row.is_ok()).count();
     match readable(&first).cmp(&readable(&second)) {
         std::cmp::Ordering::Greater => first,
         std::cmp::Ordering::Less => second,
@@ -98,7 +92,7 @@ fn read_proposal(
     currency: Currency,
     period: Option<StatementPeriod>,
     order: DateOrder,
-) -> Row {
+) -> Outcome {
     let read = |printed: &Option<String>, problem| {
         printed
             .as_deref()
@@ -124,23 +118,22 @@ fn read_proposal(
         (None, Some(posted)) => EntryDates::Posted(posted),
         (None, None) => return Err(RowProblem::InvalidTransactionDate),
     };
-    let cents = read_amount(&proposal.amount).ok_or(RowProblem::InvalidAmount)?;
-    let source_sign = match (proposal.direction, cents.is_negative()) {
-        (Direction::IncreasesDebt, true) => return Err(RowProblem::SignContradictsDirection),
-        (Direction::IncreasesDebt, false) | (Direction::ReducesDebt, true) => {
-            SourceSign::PurchasesPositive
-        }
-        (Direction::ReducesDebt, false) => SourceSign::PurchasesNegative,
-    };
-    Transaction::new(
-        None,
+    let cents = customer_cents(&proposal.amount, proposal.direction)?;
+    Ok(Transaction {
+        bank_id: None,
         dates,
-        proposal.description.clone(),
-        None,
-        Money::from_cents(cents, currency),
-        source_sign,
-    )
-    .map_err(|_| RowProblem::InvalidAmount)
+        description: proposal.description.clone(),
+        amount: Money::from_cents(cents, currency),
+    })
+}
+
+fn customer_cents(printed: &str, direction: Direction) -> Result<i64, RowProblem> {
+    let cents = read_amount(printed).ok_or(RowProblem::InvalidAmount)?;
+    match direction {
+        Direction::IncreasesDebt if cents < 0 => Err(RowProblem::SignContradictsDirection),
+        Direction::IncreasesDebt => cents.checked_neg().ok_or(RowProblem::InvalidAmount),
+        Direction::ReducesDebt => cents.checked_abs().ok_or(RowProblem::InvalidAmount),
+    }
 }
 
 fn read_whole_date(text: &str, period: Option<StatementPeriod>, order: DateOrder) -> Option<Date> {

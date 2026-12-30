@@ -7,7 +7,7 @@ use statementproof_application::{
 use statementproof_domain::EntryDates;
 use statementproof_ofx_export::{OfxReader, OfxWriter};
 
-use crate::agreeing_pair::{Entry, agreeing_pair, march};
+use crate::agreeing_statement::{Entry, agreeing_statement, march};
 
 fn file() -> String {
     let long_name = Entry {
@@ -25,7 +25,7 @@ fn file() -> String {
         description: "REFUND",
         cents: 7,
     };
-    let (statement, evidence) = agreeing_pair(&[long_name, short_name]);
+    let (statement, evidence) = agreeing_statement(&[long_name, short_name]);
     let verified =
         VerifiedStatement::verify(&statement, &evidence, MissingPostingDates::BlockExport);
     let file = OfxWriter.write(&verified.unwrap().export_only(&BTreeSet::from([0, 1])));

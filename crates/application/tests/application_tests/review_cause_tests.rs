@@ -1,10 +1,8 @@
 use std::collections::BTreeSet;
 
-use statementproof_application::ExportBlocker::{
-    CurrencyNotStated, Disagreement, PostingDateMissing,
+use statementproof_application::{
+    EvidenceProblem, Finding, HistoryConflict, ReviewCause, StatementFact,
 };
-use statementproof_application::{Finding, HistoryConflict, ReviewCause, StatementFact};
-use statementproof_domain::ReviewReason;
 use strum::IntoEnumIterator;
 
 const DOCUMENTED: &str = include_str!("../../../../docs/domain/README.md");
@@ -53,39 +51,25 @@ fn only_an_unfinished_ai_reading_waits_for_ai() {
 
 #[test]
 fn every_reason_to_stop_keeps_its_meaning() {
-    let causes: [ReviewCause; 13] = [
-        ReviewReason::MissingSource.into(),
-        ReviewReason::UnsupportedFormat.into(),
-        ReviewReason::AmbiguousSources.into(),
-        ReviewReason::UnreadableSource.into(),
-        ReviewReason::PossibleCsvNotRead.into(),
-        CurrencyNotStated.into(),
-        PostingDateMissing { line: 2 }.into(),
-        Disagreement(Finding::UnreadRow { line: 2 }).into(),
-        Disagreement(Finding::RowNotOnStatement { line: 2 }).into(),
-        Disagreement(Finding::EntryNotInRows { page: 1, line: 2 }).into(),
-        Disagreement(Finding::CurrencyDiffers { line: 2 }).into(),
-        Disagreement(Finding::BalanceDateOutsidePeriod).into(),
-        Disagreement(Finding::BalanceChangeDiffers).into(),
+    let findings = [
+        Finding::PostingDateMissing { row: 2 },
+        Finding::RowUnread { row: 2 },
+        Finding::RowNotOnPdf { row: 2 },
+        Finding::EntryNotRead { page: 1, line: 2 },
+        Finding::BalanceDateOutsidePeriod,
+        Finding::BalanceChangeDiffers,
+        Finding::DirectionUnproven { row: 2 },
     ];
-    let codes = causes.map(ReviewCause::code);
-
     assert_eq!(
-        codes,
+        findings.map(|finding| ReviewCause::from(finding).code()),
         [
-            "source_missing",
-            "source_format_unsupported",
-            "sources_ambiguous",
-            "source_unreadable",
-            "csv_possibly_not_read",
-            "currency_not_found",
             "posting_date_missing",
-            "csv_row_unread",
-            "csv_row_not_on_pdf",
-            "pdf_entry_not_in_csv",
-            "currency_differs",
+            "ai_row_unread",
+            "ai_row_not_on_pdf",
+            "pdf_entry_not_read_by_ai",
             "balance_date_outside_period",
             "balance_change_differs",
+            "direction_unproven",
         ]
     );
     let conflicts = [
@@ -101,6 +85,26 @@ fn every_reason_to_stop_keeps_its_meaning() {
             "details_forgotten"
         ]
     );
+}
+
+#[test]
+fn every_problem_with_a_pdf_says_what_the_owner_can_do() {
+    for (problem, code) in [
+        (EvidenceProblem::Damaged, "pdf_unreadable"),
+        (EvidenceProblem::TextLeftOut, "pdf_unreadable"),
+        (EvidenceProblem::PasswordProtected, "pdf_needs_password"),
+        (EvidenceProblem::NoReadableText, "pdf_without_text"),
+        (
+            EvidenceProblem::NotACreditCardStatement,
+            "pdf_not_a_statement",
+        ),
+        (EvidenceProblem::TooLarge, "pdf_too_large"),
+        (EvidenceProblem::TooManyPages, "pdf_too_large"),
+        (EvidenceProblem::TooMuchText, "pdf_too_large"),
+        (EvidenceProblem::TookTooLong, "pdf_too_large"),
+    ] {
+        assert_eq!(ReviewCause::from(problem).code(), code);
+    }
 }
 
 #[test]

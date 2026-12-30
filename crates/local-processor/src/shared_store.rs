@@ -2,10 +2,9 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use statementproof_application::{
-    ColumnMatch, ColumnMatchStore, DecisionStore, ExportFormat, ItemResult, Job, JobId, JobStore,
-    OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction,
-    PublishedFile, RecordedStatement, SourceSet, StatementHistory, StatementKey, StatementRevision,
-    StoreProblem,
+    DecisionStore, ExportFormat, ItemResult, Job, JobId, JobStore, OwnerDecision, OwnerDecisions,
+    ProposalStore, ProposedPages, ProposedTransaction, PublishedFile, RecordedStatement,
+    StatementHistory, StatementKey, StatementRevision, StoreProblem,
 };
 use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
 use statementproof_workspace_store::WorkspaceStore;
@@ -28,8 +27,8 @@ impl SharedStore {
 }
 
 impl JobStore for SharedStore {
-    fn start_job(&mut self, items: &[SourceSet]) -> Result<JobId, StoreProblem> {
-        self.lock().start_job(items)
+    fn start_job(&mut self, pdfs: &[Fingerprint]) -> Result<JobId, StoreProblem> {
+        self.lock().start_job(pdfs)
     }
 
     fn job(&self, id: &JobId) -> Result<Option<Job>, StoreProblem> {
@@ -65,10 +64,6 @@ impl StatementHistory for SharedStore {
 
     fn bank_ids_outside(&self, statement: &StatementKey) -> Result<BTreeSet<String>, StoreProblem> {
         self.lock().bank_ids_outside(statement)
-    }
-
-    fn recorded_from(&self, sources: &SourceSet) -> Result<Vec<StatementKey>, StoreProblem> {
-        self.lock().recorded_from(sources)
     }
 
     fn record_export(
@@ -108,19 +103,5 @@ impl ProposalStore for SharedStore {
 
     fn discard_proposals(&mut self, pdf: &Fingerprint) -> Result<(), StoreProblem> {
         self.lock().discard_proposals(pdf)
-    }
-}
-
-impl ColumnMatchStore for SharedStore {
-    fn proposed_match(&self, names: &[String]) -> Result<Option<ColumnMatch>, StoreProblem> {
-        self.lock().proposed_match(names)
-    }
-
-    fn record_proposed_match(
-        &mut self,
-        names: &[String],
-        proposed: &ColumnMatch,
-    ) -> Result<(), StoreProblem> {
-        self.lock().record_proposed_match(names, proposed)
     }
 }

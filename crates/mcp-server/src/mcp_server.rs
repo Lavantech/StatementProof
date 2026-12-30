@@ -71,7 +71,7 @@ pub async fn serve_assistant(
 #[tool_router]
 impl McpServer {
     #[tool(
-        description = "Count the statement files in each workspace and show the days and number \
+        description = "Count the PDF statements in each workspace and show the days and number \
             of transactions of every recorded statement. Changes nothing.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
@@ -90,8 +90,8 @@ impl McpServer {
     #[tool(
         description = "Start processing every statement of a workspace in the background without \
             exporting it, or continue a job that was interrupted. To export, call export_statements \
-            instead. A PDF without a CSV is read by the AI model the user chose, which may be a \
-            cloud service. Returns a job ID for get_status. When leaves_out_new_files is true, \
+            instead. The AI model the user chose reads the PDFs, and it may be a cloud service. \
+            Returns a job ID for get_status. When leaves_out_new_files is true, \
             call it again after this job finished.",
         annotations(
             destructive_hint = false,
@@ -129,9 +129,9 @@ impl McpServer {
 
     #[tool(
         description = "List the statements of a job that wait for the user, with reason codes, \
-            without asking anything. export_statements asks the user about them. rows_left_out counts \
-            the CSV rows that no statement covers now, and files_not_opened the files \
-            StatementProof cannot open.",
+            without asking anything. export_statements asks the user about them. files_not_opened \
+            counts the files StatementProof cannot open, and files_not_pdf the files it leaves \
+            alone because they are not a PDF.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_review_items(
@@ -142,7 +142,7 @@ impl McpServer {
             .workspaces
             .one(request.workspace, move |name, workspace| {
                 let job = find_job(workspace, request.job_id.as_deref())?;
-                Ok(ReviewList::new(name, &job, &workspace.left_out()?))
+                Ok(ReviewList::new(name, &job, &workspace.take_in()?))
             });
         items.await.map(Json)
     }
@@ -151,8 +151,8 @@ impl McpServer {
         description = "Export the user's statements as OFX, CSV or XLSX files. Processes every \
             statement, asks the user in a form for what the files leave open, checks the answers \
             and writes a file for each verified statement into the user's outbox. When state is running, call \
-            it again. A PDF without a CSV is read by the AI model the user chose, which may be a \
-            cloud service. Statements that wait for the user do not hold back the others.",
+            it again. The AI model the user chose reads the PDFs, and it may be a cloud service. \
+            Statements that wait for the user do not hold back the others.",
         output_schema = schema_for_output::<ExportList>(),
         annotations(
             destructive_hint = false,

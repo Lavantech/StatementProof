@@ -1,5 +1,5 @@
 const INSTRUCTIONS: &str = "\
-StatementProof turns bank statements on the user's computer into verified files \
+StatementProof turns PDF credit card statements on the user's computer into verified files \
 for budget programs and spreadsheets. \
 When the user wants to export statements, call export_statements. It does everything: it processes the \
 statements, asks the user what is missing, checks the answers and writes the files. \
@@ -8,10 +8,12 @@ you never see them. \
 When state is running, call export_statements again until it is finished. \
 Results contain only counts, dates, states and reason codes. \
 You cannot approve, correct or see a transaction. \
-A PDF without a CSV is read by the AI model the user chose in the configuration, never by you. \
+The PDFs are read by the AI model the user chose in the configuration, never by you. When a \
+statement waits for ai_needed, no model is chosen yet, and only the user can choose one. \
 When something is still waiting, tell the user the reason in plain words. Offer to call \
 export_statements again when its question is not_answered. \
-Also tell the user about rows_left_out, files_not_opened and statement_gaps. A gap of \
+Also tell the user about files_not_opened, files_not_pdf and statement_gaps. StatementProof reads \
+only PDF statements, so it leaves other files alone. A gap of \
 statement_missing means that a statement for those days was probably never downloaded. \
 Never make up a missing value. \
 Never open, read or ask for the statement files, the outbox, the database or the configuration \

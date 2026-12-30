@@ -1,16 +1,14 @@
 use std::collections::BTreeSet;
 
 use statementproof_application::Finding::{
-    BalanceChangeDiffers, BalanceDateOutsidePeriod, Conflicting, CurrencyDiffers, EntryNotInRows,
-    NotFound, RowNotOnStatement, UnreadRow,
+    BalanceChangeDiffers, BalanceDateOutsidePeriod, Conflicting, EntryNotRead, NotFound, RowUnread,
 };
 use statementproof_application::{
-    Candidate, Evidence, Finding, ParsedRow, ParsedStatement, PrintedDates, PrintedText,
-    RowProblem, StatementEntry, StatementEvidence, StatementFact, reconcile,
+    Candidate, Evidence, Finding, PrintedDates, PrintedText, ProposedRow, RowProblem,
+    StatementEntry, StatementEvidence, StatementFact, reconcile,
 };
 use statementproof_domain::{
-    AmountOwed, Currency, Date, EntryDates, MaskedAccount, Money, SourceSign, StatementPeriod,
-    Transaction,
+    AmountOwed, Currency, Date, EntryDates, MaskedAccount, Money, StatementPeriod, Transaction,
 };
 
 fn date(month: i8, day: i8) -> Date {
@@ -21,30 +19,15 @@ fn both(transacted: Date, posted: Date) -> EntryDates {
     EntryDates::Both { transacted, posted }
 }
 
-fn row(line: u64, dates: EntryDates, customer_cents: i64) -> ParsedRow {
-    row_in(Currency::Cad, line, dates, customer_cents)
-}
-
-fn row_in(currency: Currency, line: u64, dates: EntryDates, customer_cents: i64) -> ParsedRow {
-    ParsedRow {
-        line,
-        outcome: Ok(Transaction::new(
-            None,
+fn row(number: usize, dates: EntryDates, cents: i64) -> ProposedRow {
+    ProposedRow {
+        number,
+        outcome: Ok(Transaction {
+            bank_id: None,
             dates,
-            "SYNTHETIC".to_owned(),
-            None,
-            Money::from_cents(customer_cents, currency),
-            SourceSign::PurchasesNegative,
-        )
-        .unwrap()),
-    }
-}
-
-fn statement(rows: Vec<ParsedRow>) -> ParsedStatement {
-    ParsedStatement {
-        header_line: Some(1),
-        unused_columns: Vec::new(),
-        rows,
+            description: "SYNTHETIC".to_owned(),
+            amount: Money::from_cents(cents, Currency::Cad),
+        }),
     }
 }
 
@@ -71,7 +54,7 @@ fn conflicting<T>(values: [T; 2]) -> Evidence<T> {
     }
 }
 
-fn rows() -> Vec<ParsedRow> {
+fn rows() -> Vec<ProposedRow> {
     vec![
         row(2, both(date(2, 27), date(3, 2)), -8_420),
         row(3, both(date(3, 5), date(3, 6)), -335),
@@ -102,15 +85,13 @@ fn evidence() -> StatementEvidence {
     }
 }
 
-fn findings(statement: &ParsedStatement, evidence: &StatementEvidence) -> Vec<Finding> {
-    let reconciliation = reconcile(statement, evidence);
-    assert_eq!(reconciliation.rows_not_covered, []);
-    reconciliation.findings
+fn findings(rows: &[ProposedRow], evidence: &StatementEvidence) -> Vec<Finding> {
+    reconcile(rows, evidence).findings
 }
 
 #[test]
-fn a_matching_pair_has_no_findings() {
-    assert_eq!(findings(&statement(rows()), &evidence()), []);
+fn a_matching_reading_has_no_findings() {
+    assert_eq!(findings(&rows(), &evidence()), []);
 }
 
 #[test]
@@ -121,33 +102,30 @@ fn a_statement_without_transactions_can_match() {
         ..evidence()
     };
 
-    assert_eq!(findings(&statement(Vec::new()), &evidence), []);
+    assert_eq!(findings(&[], &evidence), []);
 }
 
 #[test]
-fn a_row_the_pdf_lacks_is_flagged_and_breaks_the_balance() {
+fn a_row_the_pdf_lacks_breaks_the_balance() {
     let mut rows = rows();
     rows.push(row(6, both(date(3, 21), date(3, 22)), -100));
 
-    assert_eq!(
-        findings(&statement(rows), &evidence()),
-        [RowNotOnStatement { line: 6 }, BalanceChangeDiffers]
-    );
+    assert_eq!(findings(&rows, &evidence()), [BalanceChangeDiffers]);
 }
 
 #[test]
-fn a_repeated_purchase_missing_from_the_csv_is_flagged() {
+fn a_repeated_purchase_the_ai_left_out_is_flagged() {
     let mut rows = rows();
     rows.remove(2);
 
     assert_eq!(
-        findings(&statement(rows), &evidence()),
-        [EntryNotInRows { page: 1, line: 12 }, BalanceChangeDiffers]
+        findings(&rows, &evidence()),
+        [EntryNotRead { page: 1, line: 12 }, BalanceChangeDiffers]
     );
 }
 
 #[test]
-fn a_different_amount_date_or_sign_is_flagged_on_both_sides() {
+fn a_different_amount_date_or_sign_leaves_the_printed_line_unread() {
     let changed_amount = row(3, both(date(3, 5), date(3, 6)), -336);
     let changed_date = row(3, both(date(3, 5), date(3, 7)), -335);
     let changed_sign = row(3, both(date(3, 5), date(3, 6)), 335);
@@ -159,21 +137,18 @@ fn a_different_amount_date_or_sign_is_flagged_on_both_sides() {
     ] {
         let mut rows = rows();
         rows[1] = changed;
-        let mut expected = vec![
-            RowNotOnStatement { line: 3 },
-            EntryNotInRows { page: 1, line: 12 },
-        ];
+        let mut expected = vec![EntryNotRead { page: 1, line: 12 }];
         if !balance_still_agrees {
             expected.push(BalanceChangeDiffers);
         }
-        assert_eq!(findings(&statement(rows), &evidence()), expected);
+        assert_eq!(findings(&rows, &evidence()), expected);
     }
 }
 
 #[test]
-fn a_reversed_csv_sign_is_caught_by_the_balance() {
+fn a_reversed_direction_is_caught_by_the_balance() {
     let reversed = [8_420, 335, 335, -5_000];
-    let rows = rows()
+    let rows: Vec<ProposedRow> = rows()
         .iter()
         .zip(reversed)
         .map(|(original, cents)| {
@@ -182,14 +157,11 @@ fn a_reversed_csv_sign_is_caught_by_the_balance() {
                 original_entry.transaction_date().unwrap(),
                 original_entry.posting_date().unwrap(),
             );
-            row(original.line, dates, cents)
+            row(original.number, dates, cents)
         })
         .collect();
 
-    assert_eq!(
-        findings(&statement(rows), &evidence()),
-        [BalanceChangeDiffers]
-    );
+    assert_eq!(findings(&rows, &evidence()), [BalanceChangeDiffers]);
 }
 
 #[test]
@@ -199,7 +171,7 @@ fn a_pdf_may_print_purchases_as_negative() {
         entry.printed_cents = -entry.printed_cents;
     }
 
-    assert_eq!(findings(&statement(rows()), &evidence), []);
+    assert_eq!(findings(&rows(), &evidence), []);
 }
 
 #[test]
@@ -208,22 +180,19 @@ fn a_pdf_that_never_prints_a_sign_is_checked_by_the_balance() {
     for entry in &mut evidence.entries {
         entry.printed_cents = entry.printed_cents.abs();
     }
-    assert_eq!(findings(&statement(rows()), &evidence), []);
+    assert_eq!(findings(&rows(), &evidence), []);
 
     let mut with_a_free_item = evidence.clone();
     let free_item = entry(14, PrintedDates::Two(date(3, 21), date(3, 21)), 0);
     with_a_free_item.entries.push(free_item);
     assert_eq!(
-        findings(&statement(rows()), &with_a_free_item),
-        [EntryNotInRows { page: 1, line: 14 }]
+        findings(&rows(), &with_a_free_item),
+        [EntryNotRead { page: 1, line: 14 }]
     );
 
     let mut rows = rows();
     rows[3] = row(5, both(date(3, 20), date(3, 20)), -5_000);
-    assert_eq!(
-        findings(&statement(rows), &evidence),
-        [BalanceChangeDiffers]
-    );
+    assert_eq!(findings(&rows, &evidence), [BalanceChangeDiffers]);
 }
 
 #[test]
@@ -231,12 +200,9 @@ fn both_printed_dates_must_agree_in_either_order() {
     let with = |first, second| {
         let mut evidence = evidence();
         evidence.entries[0].dates = PrintedDates::Two(first, second);
-        findings(&statement(rows()), &evidence)
+        findings(&rows(), &evidence)
     };
-    let differs = [
-        RowNotOnStatement { line: 2 },
-        EntryNotInRows { page: 1, line: 10 },
-    ];
+    let differs = [EntryNotRead { page: 1, line: 10 }];
 
     assert_eq!(with(date(2, 27), date(3, 2)), []);
     assert_eq!(with(date(3, 2), date(2, 27)), []);
@@ -256,22 +222,16 @@ fn a_pdf_with_one_date_column_may_mean_either_date() {
         for (entry, date) in evidence.entries.iter_mut().zip(dates) {
             entry.dates = PrintedDates::One(date);
         }
-        findings(&statement(rows()), &evidence)
+        findings(&rows(), &evidence)
     };
 
     assert_eq!(with(transacted), []);
     assert_eq!(with(posted), []);
-    assert_eq!(
-        with(mixed),
-        [
-            RowNotOnStatement { line: 2 },
-            EntryNotInRows { page: 1, line: 10 }
-        ]
-    );
+    assert_eq!(with(mixed), [EntryNotRead { page: 1, line: 10 }]);
 }
 
 #[test]
-fn a_csv_with_one_date_matches_the_same_date_in_the_pdf() {
+fn a_row_with_one_date_matches_the_same_date_in_the_pdf() {
     let rows = vec![
         row(2, EntryDates::Transacted(date(2, 27)), -8_420),
         row(3, EntryDates::Posted(date(3, 6)), -335),
@@ -279,11 +239,11 @@ fn a_csv_with_one_date_matches_the_same_date_in_the_pdf() {
         row(5, EntryDates::Posted(date(3, 20)), 5_000),
     ];
 
-    assert_eq!(findings(&statement(rows), &evidence()), []);
+    assert_eq!(findings(&rows, &evidence()), []);
 }
 
 #[test]
-fn a_transaction_date_in_the_posting_date_column_is_not_proven() {
+fn a_transaction_date_named_as_the_posting_date_is_not_proven() {
     let posted_on = |day| vec![row(2, EntryDates::Posted(day), -8_420)];
     let evidence = StatementEvidence {
         closing_balance: found(AmountOwed::from_cents(18_420)),
@@ -291,8 +251,8 @@ fn a_transaction_date_in_the_posting_date_column_is_not_proven() {
         ..evidence()
     };
 
-    let wrong = reconcile(&statement(posted_on(date(3, 5))), &evidence);
-    let right = reconcile(&statement(posted_on(date(3, 6))), &evidence);
+    let wrong = reconcile(&posted_on(date(3, 5)), &evidence);
+    let right = reconcile(&posted_on(date(3, 6)), &evidence);
 
     assert_eq!((wrong.findings, right.findings), (vec![], vec![]));
     assert_eq!(wrong.unproven_posting_dates, BTreeSet::from([2]));
@@ -308,7 +268,7 @@ fn entries_with_unclear_dates_are_compared_by_amount() {
     }
 
     assert_eq!(
-        findings(&statement(rows()), &evidence),
+        findings(&rows(), &evidence),
         [NotFound(StatementFact::Period)]
     );
 }
@@ -326,13 +286,14 @@ fn every_missing_or_conflicting_fact_is_flagged() {
         text: PrintedText::default(),
     };
     assert_eq!(
-        findings(&statement(rows()), &missing),
+        findings(&rows(), &missing),
         [
             NotFound(StatementFact::Account),
             NotFound(StatementFact::Period),
             NotFound(StatementFact::OpeningBalance),
             NotFound(StatementFact::ClosingBalance),
             NotFound(StatementFact::BalanceDate),
+            NotFound(StatementFact::Currency),
         ]
     );
 
@@ -342,7 +303,7 @@ fn every_missing_or_conflicting_fact_is_flagged() {
         ..evidence()
     };
     assert_eq!(
-        findings(&statement(rows()), &conflicting),
+        findings(&rows(), &conflicting),
         [
             Conflicting(StatementFact::ClosingBalance),
             Conflicting(StatementFact::Currency),
@@ -357,27 +318,7 @@ fn a_balance_date_outside_the_period_is_flagged() {
         ..evidence()
     };
 
-    assert_eq!(
-        findings(&statement(rows()), &evidence),
-        [BalanceDateOutsidePeriod]
-    );
-}
-
-#[test]
-fn a_row_in_another_currency_is_flagged() {
-    let mut rows = rows();
-    rows[1] = row_in(Currency::Usd, 3, both(date(3, 5), date(3, 6)), -335);
-    let unstated = StatementEvidence {
-        currency: Evidence::NotFound,
-        ..evidence()
-    };
-
-    for evidence in [evidence(), unstated] {
-        assert_eq!(
-            findings(&statement(rows.clone()), &evidence),
-            [CurrencyDiffers { line: 3 }]
-        );
-    }
+    assert_eq!(findings(&rows(), &evidence), [BalanceDateOutsidePeriod]);
 }
 
 #[test]
@@ -386,10 +327,10 @@ fn a_row_that_could_not_be_read_is_flagged() {
     rows[0].outcome = Err(RowProblem::InvalidAmount);
 
     assert_eq!(
-        findings(&statement(rows), &evidence()),
+        findings(&rows, &evidence()),
         [
-            UnreadRow { line: 2 },
-            EntryNotInRows { page: 1, line: 10 },
+            RowUnread { row: 2 },
+            EntryNotRead { page: 1, line: 10 },
             BalanceChangeDiffers,
         ]
     );
@@ -403,10 +344,7 @@ fn a_balance_too_large_to_add_up_is_flagged() {
         ..evidence()
     };
 
-    assert_eq!(
-        findings(&statement(rows()), &evidence),
-        [BalanceChangeDiffers]
-    );
+    assert_eq!(findings(&rows(), &evidence), [BalanceChangeDiffers]);
 }
 
 #[test]

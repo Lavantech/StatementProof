@@ -5,13 +5,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use statementproof_application::{
-    AssessmentRules, ConfirmedFacts, DecisionProblem, DecisionStore, EvidenceMemory, ExportFormat,
-    ExportScope, Job, JobId, JobStore, LeftOut, OwnerDecision, RecordedStatement, SourceSet,
-    StatementExport, StatementHistory, StatementIntake, StatementReaders, StatementReview,
-    StoreProblem, TooManyFiles, decide, discard_wrong_reading, export_statements, left_out,
-    review_statements, run_job, start_job, take_back_csv_answers, take_in_statements,
+    AssessmentRules, DecisionProblem, EvidenceMemory, ExportFormat, ExportScope, Job, JobId,
+    JobStore, OwnerDecision, RecordedStatement, StatementExport, StatementHistory, StatementIntake,
+    StatementReview, StoreProblem, TooManyFiles, decide, discard_wrong_reading, export_statements,
+    review_statements, run_job, start_job, take_in_statements,
 };
-use statementproof_csv_statements::CsvStatementReader;
 use statementproof_domain::Fingerprint;
 use statementproof_pdf_statements::PdfStatementReader;
 use statementproof_statement_files::Workspace;
@@ -33,7 +31,7 @@ pub struct LocalWorkspace {
     ai: WorkspaceAi,
     already_read: EvidenceMemory,
     background: Mutex<Option<BackgroundJob>>,
-    other_readings: Mutex<BTreeMap<SourceSet, usize>>,
+    other_readings: Mutex<BTreeMap<Fingerprint, usize>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,17 +66,8 @@ impl LocalWorkspace {
     }
 
     pub fn take_in(&self) -> Result<StatementIntake, ProcessingProblem> {
-        let decisions = self.store.decisions().map_err(ProcessingProblem::Store)?;
-        self.read_files(&decisions.csv_facts())
+        self.read_files()
             .map_err(|TooManyFiles| ProcessingProblem::TooManyFiles)
-    }
-
-    pub fn left_out(&self) -> Result<LeftOut, ProcessingProblem> {
-        let decisions = self.store.decisions().map_err(ProcessingProblem::Store)?;
-        let intake = self
-            .read_files(&decisions.csv_facts())
-            .map_err(|TooManyFiles| ProcessingProblem::TooManyFiles)?;
-        Ok(left_out(&intake, &decisions))
     }
 
     pub fn review(&self) -> Result<StatementReview, ProcessingProblem> {
@@ -87,22 +76,10 @@ impl LocalWorkspace {
     }
 
     pub fn decide(&self, decision: &OwnerDecision) -> Result<(), DecisionProblem> {
-        decide(
-            decision,
-            |csv_facts| self.read_files(csv_facts),
-            &self.rules(),
-            &mut self.store.clone(),
-        )
-    }
-
-    pub fn take_back_csv_answers(&self, sources: &SourceSet) -> Result<(), ProcessingProblem> {
-        take_back_csv_answers(
-            sources,
-            &self.take_in()?,
-            &self.rules(),
-            &mut self.store.clone(),
-        )
-        .map_err(ProcessingProblem::Store)
+        let intake = self
+            .read_files()
+            .map_err(|TooManyFiles| DecisionProblem::TooManyFiles)?;
+        decide(decision, &intake, &self.rules(), &mut self.store.clone())
     }
 
     pub fn statements(&self) -> Result<Vec<RecordedStatement>, ProcessingProblem> {
@@ -150,13 +127,13 @@ impl LocalWorkspace {
 
     pub fn read_again(
         &self,
-        sources: &SourceSet,
+        pdf: &Fingerprint,
         limit: Duration,
     ) -> Result<AnotherReading, ProcessingProblem> {
         if self.still_running_after(limit)?.is_some() {
             return Ok(AnotherReading::StillBusy);
         }
-        if !self.allow_another_reading(sources)? {
+        if !self.allow_another_reading(pdf)? {
             return Ok(AnotherReading::TooMany);
         }
         self.process().map(AnotherReading::Started)
@@ -200,18 +177,18 @@ impl LocalWorkspace {
             .map_err(ProcessingProblem::Store)
     }
 
-    fn allow_another_reading(&self, sources: &SourceSet) -> Result<bool, ProcessingProblem> {
+    fn allow_another_reading(&self, pdf: &Fingerprint) -> Result<bool, ProcessingProblem> {
         let mut readings = self
             .other_readings
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let count = readings.entry(sources.clone()).or_default();
+        let count = readings.entry(*pdf).or_default();
         if *count == MOST_OTHER_READINGS {
             return Ok(false);
         }
         let intake = self.take_in()?;
         let is_discarded =
-            discard_wrong_reading(sources, &intake, &self.rules(), &mut self.store.clone())
+            discard_wrong_reading(pdf, &intake, &self.rules(), &mut self.store.clone())
                 .map_err(ProcessingProblem::Store)?;
         *count = count.saturating_add(usize::from(is_discarded));
         Ok(true)
@@ -221,17 +198,12 @@ impl LocalWorkspace {
         self.ai.rules(self.policy.missing_posting_dates)
     }
 
-    fn read_files(
-        &self,
-        csv_facts: &BTreeMap<Fingerprint, ConfirmedFacts>,
-    ) -> Result<StatementIntake, TooManyFiles> {
-        let readers = StatementReaders {
-            detectors: &[&CsvStatementReader, &PdfStatementReader],
-            csv: &CsvStatementReader,
-            pdf: &PdfStatementReader,
-            already_read: &self.already_read,
-        };
-        take_in_statements(self.folders.statements(), &readers, csv_facts)
+    fn read_files(&self) -> Result<StatementIntake, TooManyFiles> {
+        take_in_statements(
+            self.folders.statements(),
+            &PdfStatementReader,
+            &self.already_read,
+        )
     }
 
     fn stored_job(&self, id: &JobId) -> Result<Option<Job>, ProcessingProblem> {
@@ -242,7 +214,7 @@ impl LocalWorkspace {
         let id = start_job(intake, &mut self.store.clone()).map_err(ProcessingProblem::Store)?;
         Ok(StartedJob {
             id,
-            total: intake.groups.len(),
+            total: intake.statements.len(),
             is_continued: false,
             leaves_out_new_files: false,
         })

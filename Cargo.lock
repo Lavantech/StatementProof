@@ -2540,19 +2540,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "statementproof-csv-statements"
-version = "0.1.0"
-dependencies = [
- "csv",
- "csv-core",
- "statementproof-application",
- "statementproof-domain",
- "statementproof-statement-text",
- "strum",
- "unicode-normalization",
-]
-
-[[package]]
 name = "statementproof-csv-xlsx-export"
 version = "0.1.0"
 dependencies = [
@@ -2595,7 +2582,6 @@ dependencies = [
  "serde_json",
  "statementproof-ai-reading",
  "statementproof-application",
- "statementproof-csv-statements",
  "statementproof-csv-xlsx-export",
  "statementproof-domain",
  "statementproof-language-models",
@@ -2640,7 +2626,6 @@ name = "statementproof-model-measurement"
 version = "0.1.0"
 dependencies = [
  "statementproof-application",
- "statementproof-csv-statements",
  "statementproof-domain",
  "statementproof-pdf-drawing",
  "statementproof-pdf-statements",
@@ -2730,7 +2715,6 @@ dependencies = [
  "comrak",
  "proptest",
  "statementproof-application",
- "statementproof-csv-statements",
  "statementproof-csv-xlsx-export",
  "statementproof-domain",
  "statementproof-ofx-export",

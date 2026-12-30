@@ -8,12 +8,11 @@ use serde_json::json;
 use crate::file_names::file_names;
 use crate::home_server::HomeServer;
 use crate::http_assistant::HttpAssistant;
-use crate::synthetic_statement::{csv_of, pdf_of};
+use crate::synthetic_statement::pdf_of;
 
 fn with_two_statements() -> HomeServer {
     let server = HomeServer::new();
     for month in 0..2 {
-        server.write(&format!("{month}.csv"), csv_of(month));
         server.write(&format!("{month}.pdf"), pdf_of(month));
     }
     server
@@ -31,6 +30,7 @@ fn a_backup_restores_the_history_on_a_new_server() {
     let key = first.make_key();
     let (assistant, _) = first.start(&key);
     assert_eq!(assistant.process()["recorded"], 2);
+    assert_eq!(first.pages_read(), 2);
     let exported = assistant.ask("export_statements", &json!({}));
     assert_eq!(exported["exports"].as_array().unwrap().len(), 2);
     let outbox = first.folder("exports/home");
@@ -55,6 +55,7 @@ fn a_backup_restores_the_history_on_a_new_server() {
         fs::remove_dir_all(second.folder(folder)).unwrap();
         copy(&backup.path().join(folder), &second.folder(folder));
     }
+    second.write_settings();
     let (assistant, _) = second.start(&key);
 
     let status = assistant.process();
@@ -62,6 +63,7 @@ fn a_backup_restores_the_history_on_a_new_server() {
         (&status["unchanged"], &status["recorded"]),
         (&json!(2), &json!(0))
     );
+    assert_eq!(second.pages_read(), 0);
     let exported = assistant.ask("export_statements", &json!({}));
     assert_eq!(exported["exports"], json!([]));
     assistant.ask("export_statements", &json!({ "scope": "everything" }));

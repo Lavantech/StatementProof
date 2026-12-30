@@ -4,18 +4,16 @@ use crate::ReviewCause;
 pub enum Confirmation {
     Direction,
     NoBankIds,
-    AnotherAccount,
 }
 
 impl Confirmation {
-    pub const ALL: [Self; 3] = [Self::Direction, Self::NoBankIds, Self::AnotherAccount];
+    pub const ALL: [Self; 2] = [Self::Direction, Self::NoBankIds];
 
     #[must_use]
     pub fn code(self) -> &'static str {
         match self {
             Self::Direction => "direction",
             Self::NoBankIds => "no_bank_ids",
-            Self::AnotherAccount => "another_account",
         }
     }
 
@@ -31,7 +29,6 @@ impl Confirmation {
         match self {
             Self::Direction => ReviewCause::DirectionUnproven,
             Self::NoBankIds => ReviewCause::BankIdsRepeat,
-            Self::AnotherAccount => ReviewCause::RecordedForAnotherAccount,
         }
     }
 }

@@ -9,6 +9,7 @@ use statementproof_local_processor::{
 };
 
 use crate::assistant_settings::{ClaudeCode, ServerCommand};
+use crate::chosen_model::{WantedModel, missing_models};
 use crate::default_places::{DefaultPlaces, FIRST_WORKSPACE};
 use crate::open_folders;
 use crate::settings::{describe, open_processor, read_configuration};
@@ -23,12 +24,14 @@ pub(crate) struct WantedSetup {
         help = "Where to write the configuration file"
     )]
     config: Option<PathBuf>,
-    #[arg(long, help = "Folder for your CSV and PDF statements")]
+    #[arg(long, help = "Folder for your PDF statements")]
     statements: Option<PathBuf>,
     #[arg(long, help = "Folder for the exported files")]
     exports: Option<PathBuf>,
     #[arg(long, help = "Folder for the database")]
     state: Option<PathBuf>,
+    #[command(flatten)]
+    model: WantedModel,
     #[arg(long, help = "Leave the settings of Claude Code as they are")]
     skip_claude_code: bool,
 }
@@ -37,9 +40,13 @@ pub(crate) fn set_up(wanted: &WantedSetup) -> Result<(), String> {
     let places = DefaultPlaces::find()?;
     let is_elsewhere = wanted.config.is_some();
     let config = place(wanted.config.as_ref(), &places.config)?;
+    let model = wanted.model.settings()?;
     let mut output = io::stdout();
     let configuration = if config.exists() {
         wanted.refuse_folders_for(&config)?;
+        if model.is_some() {
+            return Err(already_exists(&config, "AI model"));
+        }
         let configuration = read_configuration(&config)?;
         open_processor(&configuration)?;
         writeln!(output, "Kept {}", config.display()).map_err(describe)?;
@@ -55,6 +62,7 @@ pub(crate) fn set_up(wanted: &WantedSetup) -> Result<(), String> {
                 statements: &statements,
                 outbox: &exports,
                 state: &state,
+                model: model.as_ref(),
             },
         )?;
         writeln!(
@@ -67,7 +75,8 @@ pub(crate) fn set_up(wanted: &WantedSetup) -> Result<(), String> {
         .map_err(describe)?;
         configuration
     };
-    for warning in open_folders::warnings(&configuration).map_err(describe)? {
+    let warnings = open_folders::warnings(&configuration).map_err(describe)?;
+    for warning in warnings.into_iter().chain(missing_models(&configuration)) {
         writeln!(output, "\n{warning}").map_err(describe)?;
     }
     let command = ServerCommand::new(is_elsewhere.then_some(config.as_path()))?;
@@ -87,13 +96,15 @@ impl WantedSetup {
     fn refuse_folders_for(&self, config: &Path) -> Result<(), String> {
         let folders = [&self.statements, &self.exports, &self.state];
         if folders.into_iter().any(Option::is_some) {
-            return Err(format!(
-                "{} already exists. Change the folders in that file",
-                config.display()
-            ));
+            return Err(already_exists(config, "folders"));
         }
         Ok(())
     }
+}
+
+fn already_exists(config: &Path, unchanged: &str) -> String {
+    let config = config.display();
+    format!("{config} already exists. Change the {unchanged} in that file")
 }
 
 fn create_first_workspace(

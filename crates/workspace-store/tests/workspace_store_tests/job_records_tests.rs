@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::correction::correction;
-use crate::state::{State, cafe, finish, key, record, refund, sources, statement};
+use crate::state::{State, cafe, finish, key, pdf, record, refund, statement};
 use statementproof_application::ItemOutcome::{Corrected, NeedsReview, Recorded, Unchanged};
 use statementproof_application::{
     ItemResult, Job, JobId, JobItem, JobStore, ReviewCause, StatementHistory, StoreProblem,
@@ -11,9 +11,9 @@ use statementproof_application::{
 fn a_job_keeps_every_outcome_after_a_restart() {
     let state = State::new();
     let mut store = state.open();
-    let causes = BTreeSet::from([ReviewCause::PdfMissing, ReviewCause::CurrencyDiffers]);
+    let causes = BTreeSet::from([ReviewCause::PdfUnreadable, ReviewCause::PdfChanged]);
     let march = statement(key("1234", 3), vec![cafe()]);
-    let id = store.start_job(&[1, 2, 3, 4, 5].map(sources)).unwrap();
+    let id = store.start_job(&[1, 2, 3, 4, 5].map(pdf)).unwrap();
     let results = [
         ItemResult::New(march.clone()),
         ItemResult::NeedsReview(causes.clone()),
@@ -32,7 +32,7 @@ fn a_job_keeps_every_outcome_after_a_restart() {
         None,
     ];
     let items = (1..).zip(outcomes).map(|(number, outcome)| JobItem {
-        sources: sources(number),
+        pdf: pdf(number),
         outcome,
     });
     assert_eq!(
@@ -50,7 +50,7 @@ fn the_latest_job_is_the_one_started_last() {
     let mut store = state.open();
     assert_eq!(store.latest_job().unwrap(), None);
 
-    let first = store.start_job(&[sources(1)]).unwrap();
+    let first = store.start_job(&[pdf(1)]).unwrap();
     let second = store.start_job(&[]).unwrap();
 
     assert_ne!(first, second);
@@ -70,7 +70,7 @@ fn a_statement_is_only_recorded_together_with_its_item() {
     let state = State::new();
     let mut store = state.open();
     let march = ItemResult::New(statement(key("1234", 3), vec![cafe()]));
-    let job = store.start_job(&[sources(1)]).unwrap();
+    let job = store.start_job(&[pdf(1)]).unwrap();
     let unknown = JobId::parse("0123456789abcdef0123456789abcdef").unwrap();
 
     for (job, position) in [(&job, 1), (&unknown, 0)] {
@@ -88,7 +88,7 @@ fn a_statement_is_only_recorded_together_with_its_item() {
 fn a_finished_item_stays_finished() {
     let state = State::new();
     let mut store = state.open();
-    let review = ItemResult::NeedsReview(BTreeSet::from([ReviewCause::PdfMissing]));
+    let review = ItemResult::NeedsReview(BTreeSet::from([ReviewCause::PdfUnreadable]));
     let job = finish(&mut store, &review).unwrap();
 
     let march = ItemResult::New(statement(key("1234", 3), vec![cafe()]));
@@ -100,7 +100,7 @@ fn a_finished_item_stays_finished() {
     assert_eq!(store.statements().unwrap(), []);
     assert_eq!(
         store.job(&job).unwrap().unwrap().items[0].outcome,
-        Some(NeedsReview(BTreeSet::from([ReviewCause::PdfMissing])))
+        Some(NeedsReview(BTreeSet::from([ReviewCause::PdfUnreadable])))
     );
 }
 
@@ -126,7 +126,7 @@ fn a_changed_database_is_reported_as_damaged() {
         "UPDATE jobs SET id = 'short'",
     ] {
         let state = State::new();
-        let review = ItemResult::NeedsReview(BTreeSet::from([ReviewCause::PdfMissing]));
+        let review = ItemResult::NeedsReview(BTreeSet::from([ReviewCause::PdfUnreadable]));
         finish(&mut state.open(), &review).unwrap();
         state.raw().execute(change, []).unwrap();
 

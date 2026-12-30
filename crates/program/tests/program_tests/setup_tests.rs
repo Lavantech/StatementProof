@@ -7,11 +7,15 @@ use tempfile::{TempDir, tempdir};
 use tokio::process::Command;
 
 use crate::assistant::{ask, process, start};
+use crate::ollama_server::{ollama_server, transactions};
+use crate::printed_rows::read_rows;
 use crate::program::{PROGRAM, run_at_home};
-use crate::synthetic_statement::{csv_of, pdf_of};
+use crate::synthetic_statement::pdf_of;
 
 const CONFIG: &str = ".config/statementproof/config.toml";
 const DATABASE: &str = ".local/share/statementproof/personal/statementproof.sqlite";
+const OLLAMA: &str = "http://127.0.0.1:11434";
+const WITHOUT_A_MODEL: &str = "No AI model reads the statements in the workspace personal yet";
 const KEEPS_ITS_ARGUMENTS: &str = "#!/bin/sh\necho \"$@\" >\"$HOME/arguments\"\n";
 const REFUSES: &str = "#!/bin/sh\necho 'statementproof already exists' >&2\nexit 1\n";
 
@@ -76,18 +80,21 @@ fn server(output: &str) -> Value {
 #[tokio::test]
 async fn after_the_setup_an_assistant_exports_and_a_second_setup_changes_nothing() {
     let home = Home::new();
-    let output = home.set_up(&[]);
+    let output = home.set_up(&["--local-model", "synthetic"]);
     assert!(output.starts_with(&format!("Created {}\n", home.text(CONFIG))));
-    let statements = home.path("StatementProof/statements");
-    fs::write(statements.join("one.csv"), csv_of(0)).unwrap();
-    fs::write(statements.join("one.pdf"), pdf_of(0)).unwrap();
+    assert!(!output.contains("No AI model"));
+    let ollama = ollama_server(|page| transactions(&read_rows(page)));
+    let configuration = fs::read_to_string(home.path(CONFIG)).unwrap();
+    let configuration = configuration.replace(OLLAMA, &ollama.address());
+    fs::write(home.path(CONFIG), &configuration).unwrap();
+    let statement = home.path("StatementProof/statements/one.pdf");
+    fs::write(&statement, pdf_of(0)).unwrap();
 
     let assistant = start(home.assistant()).await;
     assert_eq!(process(&assistant).await["recorded"], 1);
     let exported = ask(&assistant, "export_statements").await;
     assert_eq!(exported["exports"].as_array().unwrap().len(), 1);
     assistant.cancel().await.unwrap();
-    let configuration = fs::read_to_string(home.path(CONFIG)).unwrap();
 
     let output = home.set_up(&[]);
 
@@ -96,10 +103,7 @@ async fn after_the_setup_an_assistant_exports_and_a_second_setup_changes_nothing
         fs::read_to_string(home.path(CONFIG)).unwrap(),
         configuration
     );
-    assert_eq!(
-        fs::read_to_string(statements.join("one.csv")).unwrap(),
-        csv_of(0)
-    );
+    assert_eq!(fs::read(statement).unwrap(), pdf_of(0));
     let exports = fs::read_dir(home.path("StatementProof/exports")).unwrap();
     assert_eq!(exports.count(), 1);
     let assistant = start(home.assistant()).await;
@@ -248,5 +252,92 @@ fn folders_named_later_are_refused_instead_of_ignored() {
                 home.text(CONFIG)
             )
         );
+    }
+}
+
+#[test]
+fn a_setup_without_a_model_says_that_nothing_can_be_exported_yet() {
+    let home = Home::new();
+
+    for output in [home.set_up(&[]), home.set_up(&[])] {
+        assert_eq!(output.matches(WITHOUT_A_MODEL).count(), 1, "{output}");
+    }
+    let configuration = fs::read_to_string(home.path(CONFIG)).unwrap();
+    assert!(!configuration.contains("ai = ") && !configuration.contains("[ai"));
+}
+
+#[test]
+fn a_cloud_model_is_written_without_its_key() {
+    let home = Home::new();
+    fs::write(home.path("key"), "synthetic-key").unwrap();
+
+    let output = home.set_up(&[
+        "--cloud-model",
+        "synthetic",
+        "--provider",
+        "anthropic",
+        "--key-file",
+        &home.text("key"),
+    ]);
+
+    assert!(!output.contains("No AI model"));
+    let configuration = fs::read_to_string(home.path(CONFIG)).unwrap();
+    for text in [
+        "ai = \"cloud\"\n",
+        "[ai.cloud]\nprovider = \"anthropic\"\nmodel = \"synthetic\"\n",
+        &format!("key_file = {:?}", home.text("key")),
+    ] {
+        assert!(configuration.contains(text), "{configuration}");
+    }
+    assert!(!configuration.contains("synthetic-key") && !output.contains("synthetic-key"));
+}
+
+#[test]
+fn a_cloud_model_without_a_readable_key_is_never_written() {
+    let home = Home::new();
+    let missing = home.text("key");
+    let options = [
+        "--cloud-model",
+        "synthetic",
+        "--provider",
+        "openai",
+        "--key-file",
+    ];
+
+    let problem = home.problem(&[&options[..], &[&missing]].concat());
+
+    let expected = format!("cannot read a key from the file {missing} named under [ai.cloud]");
+    assert!(problem.contains(&expected), "{problem}");
+    assert!(!home.path(CONFIG).exists());
+}
+
+#[test]
+fn a_model_named_later_is_refused_instead_of_ignored() {
+    let home = Home::new();
+    home.set_up(&[]);
+
+    assert_eq!(
+        home.problem(&["--local-model", "synthetic"]),
+        format!(
+            "statementproof: {} already exists. Change the AI model in that file\n",
+            home.text(CONFIG)
+        )
+    );
+}
+
+#[test]
+fn a_half_named_model_is_refused() {
+    let home = Home::new();
+    for options in [
+        &["--cloud-model", "synthetic"][..],
+        &["--provider", "anthropic"],
+        &["--key-file", "key"],
+        &["--cloud-model", "synthetic", "--provider", "anthropic"],
+        &["--local-model", "synthetic", "--cloud-model", "synthetic"],
+    ] {
+        let output = run_at_home(home.folder.path(), &[&["setup"], options].concat());
+
+        assert_eq!(output.status.code(), Some(2), "{options:?}");
+        assert!(!home.path(CONFIG).exists());
     }
 }

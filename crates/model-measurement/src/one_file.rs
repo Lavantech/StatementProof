@@ -5,7 +5,7 @@ use statementproof_application::{
 };
 use statementproof_domain::Fingerprint;
 
-pub(crate) const FINGERPRINT_OF_THE_FILE: [u8; 32] = [0; 32];
+pub(crate) const FINGERPRINT_OF_THE_PDF: [u8; 32] = [0; 32];
 
 pub(crate) struct OneFile {
     pub(crate) bytes: Vec<u8>,
@@ -21,7 +21,7 @@ impl StatementSource for OneFile {
 
     fn read(&self, _: &StatementFile) -> Result<Document, FileProblem> {
         Ok(Document {
-            fingerprint: Fingerprint::from_sha256(FINGERPRINT_OF_THE_FILE),
+            fingerprint: Fingerprint::from_sha256(FINGERPRINT_OF_THE_PDF),
             bytes: self.bytes.clone(),
         })
     }
