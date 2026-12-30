@@ -3,6 +3,8 @@ use std::process::{Command, Output};
 
 use tempfile::{TempDir, tempdir};
 
+use crate::git::git;
+
 const SCRIPT: &str = include_str!("../../../../scripts/check_release.sh");
 const VERSION: &str = "[workspace.package]\nversion = \"1.2.0\"\n";
 const CHANGELOG: &str = "\
@@ -44,18 +46,7 @@ impl Release {
     }
 
     fn git(&self, arguments: &[&str]) {
-        let done = Command::new("git")
-            .args([
-                "-c",
-                "user.name=Synthetic",
-                "-c",
-                "user.email=none@example.com",
-            ])
-            .args(["-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false"])
-            .args(arguments)
-            .current_dir(self.folder.path())
-            .output();
-        assert!(done.unwrap().status.success());
+        git(self.folder.path(), arguments);
     }
 
     fn commit(&self) {

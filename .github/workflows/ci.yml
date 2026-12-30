@@ -91,6 +91,11 @@ jobs:
         env:
           PREK_SKIP: no-commit-to-branch,gitleaks
         run: prek run --all-files --show-diff-on-failure
+      - name: Check that every commit is signed off
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: sh scripts/check_sign_off.sh "$BASE"
       - name: Check the licenses and known flaws of the dependencies
         run: sh scripts/check_dependencies.sh
 
