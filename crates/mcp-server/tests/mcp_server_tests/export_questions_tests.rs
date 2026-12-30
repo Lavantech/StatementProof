@@ -8,12 +8,11 @@ use crate::assistant::{Assistant, Owner, accept, cancel, decline, ways_to_ask};
 use crate::bank_files::BankFiles;
 use crate::fake_ollama::{FakeOllama, Mood, with_unknown_names};
 use crate::shown_forms::{
-    STATEMENT, export, exported, january, message, names, ofx_in, with, with_csv,
+    STATEMENT, export, export_with, exported, january, message, names, ofx_in, with, with_csv,
 };
 use crate::synthetic_statement::{csv_of, pdf_of};
 use statementproof_pdf_drawing::draw_pages;
 
-const IN_WORDS: &str = "[assistant]\nmay_pass_answers = true";
 const PURCHASES_POSITIVE: &str = "\
 Date,Description,Amount
 13/01/2020,SYNTHETIC CAFE,4.25
@@ -71,7 +70,7 @@ async fn a_csv_alone_needs_one_form() {
         ];
         assert_eq!(names(&forms[0]), asked);
         assert_eq!(forms[0]["requestedSchema"]["required"], json!(asked));
-        assert!(message(&forms[0]).starts_with("january.csv\n"));
+        assert!(message(&forms[0]).starts_with("\"january.csv\"\n"));
         assert!(ofx_in(&files).contains("<TRNAMT>-615.50"));
     }
 }
@@ -136,7 +135,7 @@ async fn the_direction_is_asked_only_when_the_balances_do_not_prove_it() {
             assert_eq!(forms.len(), 2);
             assert!(!names(&forms[0]).contains(&"purchase_sign"));
             assert_eq!(names(&forms[1])[5..], ["purchase_sign"]);
-            assert!(message(&forms[1]).contains("- 2020-01-13, SYNTHETIC SHOP, 50.00"));
+            assert!(message(&forms[1]).contains("- 2020-01-13, 50.00, \"SYNTHETIC SHOP\""));
             let ofx = ofx_in(&files);
             let (_, shop) = ofx.split_once("<TRNAMT>").unwrap();
             assert!(shop.starts_with(amount), "{ofx}");
@@ -241,8 +240,8 @@ async fn a_csv_that_may_belong_to_a_pdf_is_understood_first() {
         assert_eq!(forms.len(), 1);
         assert_eq!(names(&forms[0]).len(), 5);
         let shop = &forms[0]["requestedSchema"]["properties"]["column_3"];
-        assert_eq!(shop["title"], "What the column Omschrijving holds");
-        assert_eq!(shop["description"], "For example: SYNTHETIC CAFE");
+        assert_eq!(shop["title"], "What the column \"Omschrijving\" holds");
+        assert_eq!(shop["description"], "For example: \"SYNTHETIC CAFE\"");
         assert_eq!(shop["default"], "not_used");
     }
 }
@@ -264,7 +263,7 @@ async fn a_pdf_that_ai_read_wrong_can_be_read_again() {
         assert_eq!(result["exports"], exported(2));
         assert_eq!(forms.len(), 1);
         assert_eq!(names(&forms[0]), ["read_again"]);
-        assert!(message(&forms[0]).contains("- PDF page 1: 2020-01-16, as printed"));
+        assert!(message(&forms[0]).contains("- PDF page 1: 2020-01-16, 615.50, as printed"));
         assert_eq!(ollama.questions_asked(), 2);
     }
 }
@@ -303,6 +302,25 @@ async fn a_pdf_that_ai_read_wrong_again_is_asked_about_again() {
         assert_eq!(names(&forms[2]), ["closing_balance"]);
         assert_eq!(ollama.questions_asked(), 3);
     }
+}
+
+#[tokio::test]
+async fn a_pdf_that_ai_keeps_reading_wrong_needs_another_model() {
+    let files = BankFiles::new(&["home"]);
+    files.write("home", "january.pdf", pdf_of(0));
+    let ollama = FakeOllama::start(Mood::LeavesOneOut);
+
+    let (result, forms) = export_with(&files, &ollama.settings(), |shown, _| match shown {
+        0..=3 => accept(json!({ "read_again": true })),
+        _ => decline(),
+    })
+    .await;
+
+    assert_eq!(forms.len(), 5);
+    assert!(!message(&forms[3]).contains("Nothing was saved"));
+    assert!(message(&forms[4]).contains("already read again several times"));
+    assert_eq!(ollama.questions_asked(), 4);
+    assert_eq!(result["waiting"][0]["question"], "not_answered");
 }
 
 #[tokio::test]
@@ -373,60 +391,6 @@ async fn an_export_that_takes_long_is_continued_by_the_next_call() {
 }
 
 #[tokio::test]
-async fn questions_are_asked_in_words_only_when_the_owner_allows_it() {
-    let files = with_csv(&csv_of(0));
-    let configuration = files.settings("home", IN_WORDS);
-    let assistant = Assistant::connect(&configuration).await;
-
-    let asked = assistant.ask("export_statements", json!({})).await;
-    let question = &asked["questions"][0];
-    let id = question["question_id"].clone();
-    assert_eq!(asked["waiting"][0]["question"], "open");
-    let names: Vec<&Value> = question["ask_for"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|question| &question["name"])
-        .collect();
-    assert_eq!(names[..2], ["account", "first_day"]);
-
-    let wrong = with(&january(), json!({ "closing_balance": "1.00" }));
-    let answers = json!({ "question_id": id, "answers": wrong });
-    let refused = assistant.ask("answer_questions", answers).await;
-    let again = &refused["questions"][0];
-    assert!(again["about"].as_str().unwrap().contains("do not add up"));
-    assert_eq!(refused["exports"], json!([]));
-
-    let answers = json!({ "question_id": again["question_id"], "answers": january() });
-    let result = assistant.ask("answer_questions", answers).await;
-    assert_eq!(result["exports"], exported(2));
-    assert_eq!(result.get("questions"), None);
-}
-
-#[tokio::test]
-async fn questions_in_words_hold_no_transaction() {
-    let files = with_csv(&with_unknown_names(&csv_of(0)));
-    let february = csv_of(1) + "2020-02-20,soon,SYNTHETIC EXTRA,1.00,\n";
-    files.write("home", "february.csv", february);
-    let configuration = files.settings("home", IN_WORDS);
-    let assistant = Assistant::connect(&configuration).await;
-    let asked = assistant.ask("export_statements", json!({})).await;
-    let days = json!({ "first_day": "2020-02-01", "last_day": "2020-02-28" });
-    let mut results = vec![asked.clone()];
-
-    for question in asked["questions"].as_array().unwrap() {
-        let answers = with(&january(), days.clone());
-        let answers = json!({ "question_id": question["question_id"], "answers": answers });
-        results.push(assistant.ask("answer_questions", answers).await);
-    }
-
-    assert_eq!(results.len(), 3);
-    let seen = json!(results).to_string();
-    assert!(seen.contains("Omschrijving") && seen.contains("cannot be read as a transaction"));
-    assert!(!seen.contains("SYNTHETIC"), "{seen}");
-}
-
-#[tokio::test]
 async fn a_file_that_no_answer_can_fix_is_named_once() {
     for way in ways_to_ask() {
         let files = BankFiles::new(&["home"]);
@@ -441,7 +405,7 @@ async fn a_file_that_no_answer_can_fix_is_named_once() {
         assert_eq!(forms.len(), 1);
         assert_eq!(names(&forms[0]), Vec::<&str>::new());
         assert!(
-            message(&forms[0]).contains("- damaged.pdf: StatementProof cannot read this file.")
+            message(&forms[0]).contains("- \"damaged.pdf\": StatementProof cannot read this file.")
         );
     }
 }
@@ -460,5 +424,5 @@ async fn a_long_list_of_files_that_no_answer_can_fix_is_shortened() {
     assert_eq!(result["waiting"].as_array().unwrap().len(), 25);
     let (_, list) = message(&forms[0]).split_once("\n\n").unwrap();
     assert_eq!(list.lines().count(), 21);
-    assert!(list.ends_with("- and 5 more"));
+    assert!(list.ends_with("- 5 more"));
 }

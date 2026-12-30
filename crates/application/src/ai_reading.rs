@@ -18,20 +18,24 @@ pub fn discard_wrong_reading<S: StatementRecords>(
     intake: &StatementIntake,
     rules: &AssessmentRules<'_>,
     store: &mut S,
-) -> Result<(), StoreProblem> {
+) -> Result<bool, StoreProblem> {
     let decisions = store.decisions()?;
     let pdf_alone = intake
         .groups
         .iter()
         .find(|group| group.plan == ExtractionPlan::PdfOnly && group.source_set() == *sources);
     let (Some(_), Some(group)) = (rules.ai, pdf_alone) else {
-        return Ok(());
+        return Ok(false);
     };
     let assessment = assess_group(group, &decisions, rules, store)?;
-    match (assessment.result, group.pdf()) {
-        (ItemResult::NeedsReview(_), Some((pdf, _))) => store.discard_proposals(pdf),
-        _ => Ok(()),
+    let (ItemResult::NeedsReview(_), Some((pdf, _))) = (assessment.result, group.pdf()) else {
+        return Ok(false);
+    };
+    let is_read = !store.proposals(pdf)?.is_empty();
+    if is_read {
+        store.discard_proposals(pdf)?;
     }
+    Ok(is_read)
 }
 
 pub(crate) fn read_with_ai(

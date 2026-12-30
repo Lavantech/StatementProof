@@ -1,6 +1,5 @@
 use statementproof_domain::Currency;
 
-const LONGEST_TEXT: usize = 120;
 const CURRENCIES: [Currency; 3] = [Currency::Cad, Currency::Usd, Currency::Aud];
 
 #[derive(Clone, PartialEq, Eq)]
@@ -70,26 +69,4 @@ pub(super) fn currencies() -> Kind {
             .map(|currency| Choice::new(currency.code(), currency.code()))
             .to_vec(),
     )
-}
-
-pub(super) fn plain(text: &str) -> String {
-    let printable: String = text
-        .chars()
-        .map(|character| if hides(character) { ' ' } else { character })
-        .take(LONGEST_TEXT)
-        .collect();
-    if text.chars().count() > LONGEST_TEXT {
-        printable + "…"
-    } else {
-        printable
-    }
-}
-
-fn hides(character: char) -> bool {
-    character.is_control()
-        || matches!(character,
-            '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{202E}'
-            | '\u{2060}'..='\u{206F}'
-            | '\u{FEFF}')
 }

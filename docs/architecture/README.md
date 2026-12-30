@@ -80,7 +80,8 @@ Each crate has its own tests in `tests/`. These cover more than one crate.
 | Assistants on other devices | [axum](https://crates.io/crates/axum), [http](https://crates.io/crates/http), [getrandom](https://crates.io/crates/getrandom) for the key |
 | AI models | [ureq](https://crates.io/crates/ureq) |
 | Fingerprints and hashes | [sha2](https://crates.io/crates/sha2), [base16ct](https://crates.io/crates/base16ct) |
-| Command line, configuration and setup | [clap](https://crates.io/crates/clap), [toml](https://crates.io/crates/toml), [etcetera](https://crates.io/crates/etcetera) for the usual folders, [which](https://crates.io/crates/which) to find programs |
+| Command line, configuration and setup | [clap](https://crates.io/crates/clap), [toml](https://crates.io/crates/toml), [etcetera](https://crates.io/crates/etcetera) for the usual folders, [which](https://crates.io/crates/which) to find programs, [shlex](https://crates.io/crates/shlex) for names in a command |
+| Characters that nobody can see | [icu_properties](https://crates.io/crates/icu_properties) |
 | Names of review causes | [strum](https://crates.io/crates/strum) |
 | Drawing made-up statements | [pdf-writer](https://crates.io/crates/pdf-writer) |
 | Tests only | [proptest](https://crates.io/crates/proptest), [tempfile](https://crates.io/crates/tempfile), [ofx-kit](https://crates.io/crates/ofx-kit) as an OFX reader by someone else, [comrak](https://crates.io/crates/comrak) for the links in these documents |

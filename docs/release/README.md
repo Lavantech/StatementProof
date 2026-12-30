@@ -1,13 +1,13 @@
 # Releasing StatementProof
 
-**There is no release yet.** The owner has to approve it. The forms with questions still need a security review. Everything else on this page is ready.
+**There is no release yet.** The owner has to approve it. Everything else on this page is ready.
 
 ## What has to be true before a release
 
 | Condition | How to check it | State |
 | --- | --- | --- |
 | A license is chosen and the contribution terms apply | [MIT](../../LICENSE-MIT) or [Apache-2.0](../../LICENSE-APACHE), with the terms in [Contributing](../../CONTRIBUTING.md#contribution-terms) | Done |
-| The security review is complete | Every finding [below](#security-review) is resolved, and the forms with questions are reviewed too | Open for the forms |
+| The security review is complete | Every finding [below](#security-review) is resolved | Done |
 | A flaw can be reported in private | The **Security** tab offers **Report a vulnerability** | Done |
 | No secrets or financial data in the repository or its history | `sh scripts/check_for_secrets.sh`, and a person looks through the changes since the last release | Done for this revision |
 | The licenses of all dependencies fit, and none has a known flaw | `sh scripts/check_dependencies.sh` | Done, and repeated by CI |
@@ -86,7 +86,7 @@ Run the workflow by hand on `main` to try everything except the draft. It then u
 
 ## Security review
 
-A reviewer who had not written the code read all of it, looking for ways that a hostile file, a web page, an assistant or a person in the network could cause harm. A second reviewer then tried to get around the fixes, and found gaps that are included here. Both worked with made-up data. The reviewers were AI models, not people, so a review by a person would still add something. The review page they also checked is gone, with its password and sign-in. The forms that replaced it came later and are not part of this review.
+A reviewer who had not written the code read all of it, looking for ways that a hostile file, a web page, an assistant or a person in the network could cause harm. A second reviewer then tried to get around the fixes, and found gaps that are included here. Both worked with made-up data. The reviewers were AI models, not people, so a review by a person would still add something. The review page they also checked is gone, with its password and sign-in. A third reviewer checked the forms that replaced it, the tool that passes on answers, and `statementproof setup`.
 
 | Finding | Resolution |
 | --- | --- |
@@ -96,9 +96,20 @@ A reviewer who had not written the code read all of it, looking for ways that a 
 | Parts of an account number that look like a year, a date or single digits were sent to a cloud model. | A year is sent only next to the name of a month, a date only when it is possible, and a small number only when it stands alone. |
 | A database or an export that others could read, for example after a restore, stayed that way. | StatementProof makes the file private again when it uses it. |
 | An error inside a library could print text of a statement to the log. | An internal error prints only its place in the code. |
+| A statement that was answered while an earlier job still ran could be missing from the result of the export, without a word. | The export waits for the earlier job, also for one that another program left unfinished, and processes again up to three times. A statement that still came too late is listed with the reason. |
+| A file name or a column name could hide characters that nobody sees, such as Unicode tags. With `may_pass_answers`, they reached the assistant's model and could carry instructions. | Every character without a visible form becomes a space. Names stand in quotes, and the model is told that they are never instructions. |
+| A small PDF with thousands of different balances or account numbers made a form of hundreds of kilobytes. | A form shows the first ten values, ten files of a statement, and how many more there are. |
+| With `may_pass_answers`, answers to questions that nobody asked were saved, such as which way round the amounts are. Their size had no limit. | Only answers to questions that this program asked are read. One of more than 20,000 bytes is refused. |
+| A description with an amount and many spaces could hide the real amount beside it. | The amount stands before the description. The description is in quotes, and several spaces become one. |
+| `setup` said that only the owner can read the folders, also when they existed before and others could read them. | Every run of `setup` names such a folder and the command that makes it private. It does not change it. |
+| With `may_pass_answers`, an assistant could have the same PDF read again without a limit, and a cloud model costs money. | A PDF is read again three times at most until the program restarts. |
 
 These limits remain. [Security](../../SECURITY.md) explains them.
 
 - The program has no limit on slow or many connections. The private network or reverse proxy in front of it has to provide one.
+- A name from a file can hold a character that looks like a quotation mark and is none, such as a double prime.
+- With `may_pass_answers`, visible text in a file name or a column name can still try to give the assistant instructions.
+- A CSV with 200 columns that have unknown names, the most that is read, makes a form of about 140 kilobytes.
+- Every export asks the model again about a page whose answer could not be used. The provider's spending limit has to bound the costs.
 - A local model whose name looks like one of a home network is trusted without looking up its address.
 - The images that build and run StatementProof follow a major version, so a later build can use newer ones. The tools are pinned by version. Neither is pinned by content.

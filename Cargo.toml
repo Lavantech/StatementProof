@@ -38,6 +38,7 @@ etcetera = "0.11"
 getrandom = "0.4"
 http = "1.6"
 http-body-util = "0.1"
+icu_properties = "2.4"
 jiff = { version = "1.1", default-features = false }
 ofx-kit = { version = "0.3", default-features = false }
 pdf_oxide = { version = "0.3.82", default-features = false, features = ["legacy-crypto"] }
@@ -54,6 +55,7 @@ schemars = "1.2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sha2 = "0.11"
+shlex = "2.0"
 strum = { version = "0.28", features = ["derive"] }
 tempfile = "3.27"
 tokio = { version = "1.55", features = ["io-std", "macros", "net", "rt-multi-thread", "signal", "time"] }

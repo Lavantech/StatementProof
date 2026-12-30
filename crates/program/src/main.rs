@@ -2,6 +2,7 @@ mod assistant_settings;
 mod default_places;
 mod measurement_report;
 mod measuring;
+mod open_folders;
 mod serving;
 mod settings;
 mod setup;

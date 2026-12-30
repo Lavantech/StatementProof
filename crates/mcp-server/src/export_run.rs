@@ -1,18 +1,25 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use statementproof_application::{
     DecisionProblem, ExportFormat, ExportScope, ItemResult, ReviewCause, ReviewItem,
     StatementReview,
 };
-use statementproof_local_processor::{JobState, JobStatus, LocalWorkspace};
+use statementproof_local_processor::{AnotherReading, JobState, JobStatus, LocalWorkspace};
 
+use crate::asked_questions::AskedQuestions;
 use crate::questions::{
     Answers, Form, Problem, Refusal, Showing, form_id, item_form, notice, open_causes,
 };
 use crate::responses::{Asked, ExportList, Waiting};
 use crate::tool_problem::ToolProblem;
+
+const MOST_JOBS: usize = 3;
+const STILL_BUSY: &str = "StatementProof is still working on your statements. \
+    Try again when that is done.";
+const READ_OFTEN_ENOUGH: &str = "The PDF was already read again several times. Choose another model \
+    in the configuration and restart, or add the CSV.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Asking {
@@ -27,6 +34,8 @@ pub(crate) struct Export<'a> {
     pub(crate) scope: ExportScope,
     pub(crate) formats: BTreeSet<ExportFormat>,
     pub(crate) asking: Asking,
+    pub(crate) asked: &'a AskedQuestions,
+    pub(crate) called: Instant,
     pub(crate) longest_wait: Duration,
 }
 
@@ -56,6 +65,12 @@ pub(crate) struct ExportRun {
     refusals: BTreeMap<String, Refusal>,
 }
 
+impl Export<'_> {
+    fn time_left(&self) -> Duration {
+        self.longest_wait.saturating_sub(self.called.elapsed())
+    }
+}
+
 impl ExportRun {
     pub(crate) fn after(state: &str) -> Self {
         Self {
@@ -70,11 +85,11 @@ impl ExportRun {
 
     pub(crate) fn take(
         &mut self,
-        workspace: &LocalWorkspace,
+        export: &Export<'_>,
         replies: Vec<(String, Reply)>,
     ) -> Result<(), ToolProblem> {
         self.refusals.clear();
-        let items = workspace.review()?.items;
+        let items = export.workspace.review()?.items;
         for (id, reply) in replies {
             let item = items.iter().find(|item| form_id(item) == id);
             match (reply, item) {
@@ -83,7 +98,9 @@ impl ExportRun {
                     self.progress.skipped.insert(id);
                 }
                 (Reply::Answered(answers), Some(item)) => {
-                    self.apply(workspace, id, answers, item)?;
+                    if let Some(answers) = export.asked.answers_to(&export.name, &id, answers) {
+                        self.apply(export, id, answers, item)?;
+                    }
                 }
                 (Reply::Skipped | Reply::Answered(_), None) => {}
             }
@@ -93,22 +110,23 @@ impl ExportRun {
 
     fn apply(
         &mut self,
-        workspace: &LocalWorkspace,
+        export: &Export<'_>,
         id: String,
         answers: Answers,
         item: &ReviewItem,
     ) -> Result<(), ToolProblem> {
+        let workspace = export.workspace;
         let sources = &item.next_decision.sources;
         if answers.asks_to_answer_again() {
             return Ok(workspace.take_back_csv_answers(sources)?);
         }
         if answers.asks_to_read_again() {
-            workspace.read_again(sources)?;
-            let refusal = Refusal {
-                answers: answers.without_another_reading(),
-                problem: None,
+            let problem = match workspace.read_again(sources, export.time_left())? {
+                AnotherReading::Started(_) => None,
+                AnotherReading::StillBusy => Some(Problem::Unreadable(STILL_BUSY)),
+                AnotherReading::TooMany => Some(Problem::Unreadable(READ_OFTEN_ENOUGH)),
             };
-            self.refusals.insert(id, refusal);
+            self.ask_again(id, answers.without_another_reading(), problem);
             return Ok(());
         }
         let problem = match answers.read(item) {
@@ -124,16 +142,17 @@ impl ExportRun {
             },
             Err(unreadable) => Problem::Unreadable(unreadable.0),
         };
-        let refusal = Refusal {
-            answers,
-            problem: Some(problem),
-        };
-        self.refusals.insert(id, refusal);
+        self.ask_again(id, answers, Some(problem));
         Ok(())
     }
 
+    fn ask_again(&mut self, id: String, answers: Answers, problem: Option<Problem>) {
+        let answers = answers.without_long_ones();
+        self.refusals.insert(id, Refusal { answers, problem });
+    }
+
     pub(crate) fn start(&mut self, export: Export<'_>) -> Result<Step, ToolProblem> {
-        let status = export.workspace.resume_within(export.longest_wait)?;
+        let status = export.workspace.resume_within(export.time_left())?;
         if status.state == JobState::Finished {
             return self.go_on(export);
         }
@@ -144,13 +163,18 @@ impl ExportRun {
     pub(crate) fn go_on(&mut self, export: Export<'_>) -> Result<Step, ToolProblem> {
         let mut review = export.workspace.review()?;
         let mut forms = self.forms_to_show(&export, &review);
-        if forms.is_empty() && review.items.iter().any(is_ready) {
-            let status = export.workspace.process_within(export.longest_wait)?;
+        let mut needs_a_job: fn(&ReviewItem) -> bool = is_ready;
+        for _ in 0..MOST_JOBS {
+            if !forms.is_empty() || !review.items.iter().any(needs_a_job) {
+                break;
+            }
+            let status = export.workspace.process_within(export.time_left())?;
             review = export.workspace.review()?;
             if status.state != JobState::Finished {
                 return self.finish(export, &review, Some(&status));
             }
             forms = self.forms_to_show(&export, &review);
+            needs_a_job = is_not_recorded;
         }
         if forms.is_empty() {
             forms.extend(self.notice_to_show(&export, &review)?);
@@ -158,6 +182,7 @@ impl ExportRun {
         if forms.is_empty() {
             return self.finish(export, &review, None);
         }
+        export.asked.remember(&export.name, &forms);
         Ok(Step::Ask(forms))
     }
 
@@ -220,7 +245,11 @@ impl ExportRun {
         let mut waiting = Vec::new();
         let mut questions = Vec::new();
         for item in &review.items {
-            if open_causes(item).is_empty() {
+            let mut causes = open_causes(item);
+            if !is_running && is_not_recorded(item) {
+                causes.insert(ReviewCause::SourcesChanged);
+            }
+            if causes.is_empty() {
                 continue;
             }
             let form = self.form(&export, review, item);
@@ -230,9 +259,10 @@ impl ExportRun {
                 (Some(_), Asking::InWords) => Asked::Open,
                 (Some(_), Asking::Impossible) => Asked::NotPossible,
             };
-            waiting.push(Waiting::new(item, asked));
+            waiting.push(Waiting::new(item, &causes, asked));
             questions.extend(form.filter(|_| export.asking == Asking::InWords));
         }
+        export.asked.remember(&export.name, &questions);
         Ok(Step::Done(ExportList::new(
             export.name,
             unfinished,
@@ -246,9 +276,12 @@ impl ExportRun {
 }
 
 fn is_ready(item: &ReviewItem) -> bool {
-    match &item.assessment.result {
-        ItemResult::New(_) | ItemResult::Corrected(_) => true,
-        ItemResult::Unchanged(_) => false,
-        ItemResult::NeedsReview(causes) => causes.contains(&ReviewCause::AiReadingUnfinished),
-    }
+    is_not_recorded(item) || open_causes(item).contains(&ReviewCause::AiReadingUnfinished)
+}
+
+fn is_not_recorded(item: &ReviewItem) -> bool {
+    matches!(
+        item.assessment.result,
+        ItemResult::New(_) | ItemResult::Corrected(_)
+    )
 }

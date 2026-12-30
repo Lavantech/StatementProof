@@ -1,6 +1,7 @@
 use serde_json::json;
 
 use crate::assistant::{accept, decline};
+use crate::bank_files::BankFiles;
 use crate::fake_ollama::with_unknown_names;
 use crate::shown_forms::{
     STATEMENT, export_with, exported, january, message, names, ofx_in, with, with_csv,
@@ -29,7 +30,7 @@ async fn a_form_says_once_what_is_missing() {
 
         let (_, forms) = export_with(&files, "", |_, _| decline()).await;
 
-        let expected = format!("january.csv\n\n{}", reasons.join("\n"));
+        let expected = format!("\"january.csv\"\n\n{}", reasons.join("\n"));
         assert_eq!(message(&forms[0]), expected);
     }
 }
@@ -41,7 +42,7 @@ async fn a_csv_whose_pdf_is_there_is_not_said_to_miss_it() {
 
     let (_, forms) = export_with(&files, "", |_, _| decline()).await;
 
-    let expected = format!("january.csv\n\n{UNKNOWN_NAMES}\n{MISSING}");
+    let expected = format!("\"january.csv\"\n\n{UNKNOWN_NAMES}\n{MISSING}");
     assert_eq!(message(&forms[0]), expected);
 }
 
@@ -61,7 +62,7 @@ async fn a_refused_answer_is_explained_without_the_earlier_reasons() {
 
     assert_eq!(
         message(&forms[1]),
-        "january.csv\n\n\
+        "\"january.csv\"\n\n\
         Nothing was saved, because with these answers:\n\
         - The transactions do not add up to the change between the two balances. \
         Compare the balances and the days with your statement."
@@ -101,7 +102,7 @@ async fn every_choice_for_a_column_is_named_in_plain_words() {
 
 #[tokio::test]
 async fn text_that_just_fits_is_shown_whole() {
-    for (length, end) in [(120, "S"), (121, "…")] {
+    for (length, end) in [(120, "S\""), (121, "…\"")] {
         let csv = csv_of(0).replace("SYNTHETIC CAFE", &"S".repeat(length));
         let files = with_csv(&with_unknown_names(&csv));
 
@@ -117,8 +118,8 @@ async fn text_that_just_fits_is_shown_whole() {
 async fn no_more_than_five_transactions_that_differ_are_listed() {
     let shared = 20;
     for (extra, last) in [
-        (5, "- CSV line 28: 2020-01-20, SYNTHETIC EXTRA, -9.00"),
-        (7, "- and 2 more"),
+        (5, "- CSV line 28: 2020-01-20, -9.00, \"SYNTHETIC EXTRA\""),
+        (7, "- 2 more"),
     ] {
         let files = with_csv(
             &(csv_of(0)
@@ -177,9 +178,54 @@ async fn a_direction_that_rests_on_matched_columns_is_confirmed_with_the_amounts
     assert_eq!(
         amounts,
         " reads the amounts like this:\n\
-        - 2020-01-13, SYNTHETIC SHOP, -50.00, you owe more\n\
-        - 2020-01-20, SYNTHETIC REFUND, 50.00, you owe less"
+        - 2020-01-13, -50.00, you owe more, \"SYNTHETIC SHOP\"\n\
+        - 2020-01-20, 50.00, you owe less, \"SYNTHETIC REFUND\""
     );
     assert_eq!(result["exports"], exported(2));
     assert!(ofx_in(&files).contains("<TRNAMT>-50.00"));
+}
+
+#[tokio::test]
+async fn a_description_cannot_hide_the_amount_beside_it() {
+    let imitation = format!("REFUND, -50.00, you owe less{}more", " ".repeat(90));
+    let files = with_csv(&format!(
+        "Date,Description,Amount (CAD)\n\
+        2020-01-13,\"{imitation}\",50.00\n\
+        2020-01-20,SYNTHETIC REFUND,-50.00\n",
+    ));
+    let answers = with(&january(), json!({ "closing_balance": "80.00" }));
+
+    let (_, forms) = export_with(&files, "", move |shown, _| match shown {
+        0 => accept(answers.clone()),
+        _ => decline(),
+    })
+    .await;
+
+    let line = "- 2020-01-13, 50.00, \"REFUND, -50.00, you owe less more\"";
+    let shown = message(&forms[1]);
+    assert!(shown.contains(line), "{shown}");
+}
+
+#[tokio::test]
+async fn only_the_first_ten_files_of_a_statement_are_named() {
+    let files = BankFiles::new(&["home"]);
+    files.write("home", "january.pdf", pdf_of(0));
+    for number in 10..23 {
+        let shop = format!("SYNTHETIC CAFE {number}");
+        files.write(
+            "home",
+            &format!("{number}.csv"),
+            csv_of(0).replace("SYNTHETIC CAFE", &shop),
+        );
+    }
+
+    let (_, forms) = export_with(&files, "", |_, _| accept(json!({}))).await;
+
+    let named = message(&forms[0]).matches(".csv\"").count();
+    assert_eq!(named, 10, "{}", message(&forms[0]));
+    assert!(
+        message(&forms[0]).contains(" and 4 more: "),
+        "{}",
+        message(&forms[0])
+    );
 }

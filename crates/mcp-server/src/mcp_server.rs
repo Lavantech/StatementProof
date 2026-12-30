@@ -12,6 +12,7 @@ use statementproof_local_processor::{
 };
 use tokio::io::{AsyncRead, AsyncWrite};
 
+use crate::asked_questions::AskedQuestions;
 use crate::export_conversation::{Earlier, ExportConversation};
 use crate::instructions::instructions;
 use crate::requests::{
@@ -29,6 +30,7 @@ const ANSWER_QUESTIONS: &str = "answer_questions";
 #[derive(Clone)]
 pub(crate) struct McpServer {
     workspaces: WorkspaceAccess,
+    asked: AskedQuestions,
     options: AssistantOptions,
     tool_router: ToolRouter<Self>,
 }
@@ -216,6 +218,7 @@ impl McpServer {
         }
         Self {
             workspaces: WorkspaceAccess::new(processor),
+            asked: AskedQuestions::default(),
             options,
             tool_router,
         }
@@ -229,6 +232,7 @@ impl McpServer {
     ) -> Result<CallToolResponse, ToolProblem> {
         let conversation = ExportConversation {
             workspaces: &self.workspaces,
+            asked: &self.asked,
             options: self.options,
             context,
         };

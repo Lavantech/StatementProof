@@ -7,6 +7,7 @@ mod item_message;
 mod notice;
 mod open_item;
 mod question_names;
+mod shown_text;
 mod statement_gaps;
 mod statement_questions;
 mod transactions;

@@ -23,6 +23,7 @@ use crate::workspace_ai::WorkspaceAi;
 use crate::{JobFailure, JobState, JobStatus, StartedJob, WorkspacePolicy};
 
 const PAUSE: Duration = Duration::from_millis(20);
+const MOST_OTHER_READINGS: usize = 3;
 
 #[derive(Debug)]
 pub struct LocalWorkspace {
@@ -32,6 +33,14 @@ pub struct LocalWorkspace {
     ai: WorkspaceAi,
     already_read: EvidenceMemory,
     background: Mutex<Option<BackgroundJob>>,
+    other_readings: Mutex<BTreeMap<SourceSet, usize>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AnotherReading {
+    Started(StartedJob),
+    StillBusy,
+    TooMany,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +63,7 @@ impl LocalWorkspace {
             ai,
             already_read: EvidenceMemory::default(),
             background: Mutex::default(),
+            other_readings: Mutex::default(),
         }
     }
 
@@ -118,8 +128,12 @@ impl LocalWorkspace {
     }
 
     pub fn process_within(&self, limit: Duration) -> Result<JobStatus, ProcessingProblem> {
+        let called = Instant::now();
+        if let Some(busy) = self.still_running_after(limit)? {
+            return Ok(busy);
+        }
         let started = self.process()?;
-        self.await_job(&started.id, limit)
+        self.await_job(&started.id, limit.saturating_sub(called.elapsed()))
     }
 
     pub fn resume_within(&self, limit: Duration) -> Result<JobStatus, ProcessingProblem> {
@@ -134,17 +148,18 @@ impl LocalWorkspace {
         self.ai.is_chosen()
     }
 
-    pub fn read_again(&self, sources: &SourceSet) -> Result<StartedJob, ProcessingProblem> {
-        if self.running_job().is_none() {
-            discard_wrong_reading(
-                sources,
-                &self.take_in()?,
-                &self.rules(),
-                &mut self.store.clone(),
-            )
-            .map_err(ProcessingProblem::Store)?;
+    pub fn read_again(
+        &self,
+        sources: &SourceSet,
+        limit: Duration,
+    ) -> Result<AnotherReading, ProcessingProblem> {
+        if self.still_running_after(limit)?.is_some() {
+            return Ok(AnotherReading::StillBusy);
         }
-        self.process()
+        if !self.allow_another_reading(sources)? {
+            return Ok(AnotherReading::TooMany);
+        }
+        self.process().map(AnotherReading::Started)
     }
 
     pub fn job(&self, id: Option<&JobId>) -> Result<Option<JobStatus>, ProcessingProblem> {
@@ -183,6 +198,23 @@ impl LocalWorkspace {
         let outbox = self.folders.outbox();
         export_statements(scope, &mut self.store.clone(), &tools, outbox)
             .map_err(ProcessingProblem::Store)
+    }
+
+    fn allow_another_reading(&self, sources: &SourceSet) -> Result<bool, ProcessingProblem> {
+        let mut readings = self
+            .other_readings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let count = readings.entry(sources.clone()).or_default();
+        if *count == MOST_OTHER_READINGS {
+            return Ok(false);
+        }
+        let intake = self.take_in()?;
+        let is_discarded =
+            discard_wrong_reading(sources, &intake, &self.rules(), &mut self.store.clone())
+                .map_err(ProcessingProblem::Store)?;
+        *count = count.saturating_add(usize::from(is_discarded));
+        Ok(true)
     }
 
     fn rules(&self) -> AssessmentRules<'_> {
@@ -230,6 +262,14 @@ impl LocalWorkspace {
             )
             .map(drop)
         })
+    }
+
+    fn still_running_after(&self, limit: Duration) -> Result<Option<JobStatus>, ProcessingProblem> {
+        let Some(id) = self.running_job() else {
+            return Ok(None);
+        };
+        let status = self.await_job(&id, limit)?;
+        Ok((status.state == JobState::Running).then_some(status))
     }
 
     fn await_job(&self, id: &JobId, limit: Duration) -> Result<JobStatus, ProcessingProblem> {

@@ -266,7 +266,7 @@ A gap never blocks an export. It is computed from what is recorded each time, so
 | `source_unreadable` | A file is damaged, scanned or protected, a CSV has more than 200,000 lines or 200 columns, or it needs a fact from the owner, such as the order of day and month. |
 | `columns_unknown` | The CSV names its columns in a way StatementProof does not know, and the owner has not matched them yet. |
 | `csv_possibly_not_read` | Another file could not be read. It holds most of the amounts of this PDF, so it may be its CSV. |
-| `sources_changed` | The files changed after the job started. The next job reads them again. |
+| `sources_changed` | The files changed after the job started, or this export could not process them any more. The next job reads them again. |
 | `pdf_missing` | A CSV has no PDF to check it, and the owner has not copied the values yet. |
 | `ai_needed` | A PDF has no CSV. Only AI can read its transactions, and the workspace has not chosen a model. |
 | `ai_reading_unfinished` | AI has not read every page of the PDF, or has not proposed a match for the columns of the CSV yet. |
