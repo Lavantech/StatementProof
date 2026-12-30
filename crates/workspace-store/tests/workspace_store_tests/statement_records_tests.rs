@@ -7,9 +7,9 @@ use crate::exports::{export, not_exported};
 use crate::state::{State, cafe, day, finish, key, record, refund, sources, statement};
 use statementproof_application::{
     ItemResult, JobStore, PostedTransaction, RecordedDetails, RecordedStatement, SourceSet,
-    StatementHistory, StatementRevision, StoreProblem, VerifiedStatement,
+    StatementHistory, StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
 };
-use statementproof_domain::{Currency, MaskedAccount, Money};
+use statementproof_domain::{Currency, MaskedAccount, Money, StatementPeriod};
 
 fn march() -> VerifiedStatement {
     statement(key("1234", 3), vec![cafe(), refund()])
@@ -55,29 +55,64 @@ fn a_statement_reads_back_the_same_after_a_restart() {
 }
 
 #[test]
-fn statements_are_found_by_account_and_currency() {
+fn statements_of_an_account_are_found_by_any_day_they_share() {
     let state = State::new();
     let mut store = state.open();
+    let in_dollars = StatementKey {
+        currency: Currency::Usd,
+        ..key("1234", 3)
+    };
     let other_card = statement(key("9876", 3), vec![cafe()]);
     record(&mut store, &other_card);
     record(&mut store, &statement(key("1234", 4), Vec::new()));
     record(&mut store, &march());
-    let find = |digits, currency| {
+    record(&mut store, &statement(in_dollars.clone(), Vec::new()));
+    let find = |digits, first, last| {
         let account = MaskedAccount::from_printed(digits).unwrap();
-        store.statements_of(&account, currency).unwrap()
+        let period = StatementPeriod::new(first, last).unwrap();
+        let found = store.statements_sharing_days(&account, period).unwrap();
+        let keys = found.into_iter().map(|found| found.revision.key);
+        keys.collect::<Vec<_>>()
     };
 
-    let periods: Vec<_> = find("1234", Currency::Cad)
-        .into_iter()
-        .map(|found| found.revision.key.period.first())
-        .collect();
-    assert_eq!(periods, [day(3, 1), day(4, 1)]);
-    assert_eq!(
-        find("9876", Currency::Cad),
-        [recorded(&other_card, 1, &[0])]
+    let in_march = [key("1234", 3), in_dollars];
+    assert_eq!(find("1234", day(3, 28), day(3, 31)), in_march);
+    assert_eq!(find("1234", day(1, 1), day(3, 1)), in_march);
+    assert_eq!(find("1234", day(4, 28), day(12, 31)), [key("1234", 4)]);
+    assert_eq!(find("1234", day(1, 1), day(2, 28)), []);
+    assert_eq!(find("9876", day(1, 1), day(12, 31)), [key("9876", 3)]);
+    assert_eq!(store.statements().unwrap().len(), 4);
+}
+
+#[test]
+fn bank_ids_of_the_other_statements_of_an_account_are_found() {
+    let state = State::new();
+    let mut store = state.open();
+    let with_id = |id: &str| PostedTransaction {
+        bank_id: Some(id.to_owned()),
+        ..cafe()
+    };
+    let without_id = PostedTransaction {
+        bank_id: None,
+        ..cafe()
+    };
+    let in_dollars = StatementKey {
+        currency: Currency::Usd,
+        ..key("1234", 3)
+    };
+    let march = statement(key("1234", 3), vec![with_id("m1"), without_id]);
+    record(&mut store, &march);
+    record(&mut store, &statement(key("1234", 4), vec![with_id("a1")]));
+    record(
+        &mut store,
+        &statement(key("9876", 3), vec![with_id("other")]),
     );
-    assert_eq!(find("9876", Currency::Usd), []);
-    assert_eq!(store.statements().unwrap().len(), 3);
+    let ids = |statement| store.bank_ids_outside(&statement).unwrap();
+
+    assert_eq!(ids(key("1234", 3)), BTreeSet::from(["a1".to_owned()]));
+    assert_eq!(ids(key("1234", 4)), BTreeSet::from(["m1".to_owned()]));
+    assert_eq!(ids(key("9876", 3)), BTreeSet::new());
+    assert_eq!(ids(in_dollars), BTreeSet::new());
 }
 
 #[test]

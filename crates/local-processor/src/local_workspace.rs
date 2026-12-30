@@ -5,11 +5,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use statementproof_application::{
-    AssessmentRules, ConfirmedFacts, DecisionProblem, DecisionStore, ExportScope, ExportTools, Job,
-    JobId, JobStore, LeftOut, OwnerDecision, RecordedStatement, SourceSet, StatementExport,
-    StatementHistory, StatementIntake, StatementReaders, StatementReview, StoreProblem,
-    TooManyFiles, decide, discard_wrong_reading, export_statements, left_out, review_statements,
-    run_job, start_job, take_back_csv_answers, take_in_statements,
+    AssessmentRules, ConfirmedFacts, DecisionProblem, DecisionStore, EvidenceMemory, ExportScope,
+    ExportTools, Job, JobId, JobStore, LeftOut, OwnerDecision, RecordedStatement, SourceSet,
+    StatementExport, StatementHistory, StatementIntake, StatementReaders, StatementReview,
+    StoreProblem, TooManyFiles, decide, discard_wrong_reading, export_statements, left_out,
+    review_statements, run_job, start_job, take_back_csv_answers, take_in_statements,
 };
 use statementproof_csv_statements::CsvStatementReader;
 use statementproof_domain::Fingerprint;
@@ -30,6 +30,7 @@ pub struct LocalWorkspace {
     store: SharedStore,
     policy: WorkspacePolicy,
     ai: WorkspaceAi,
+    already_read: EvidenceMemory,
     background: Mutex<Option<BackgroundJob>>,
 }
 
@@ -51,6 +52,7 @@ impl LocalWorkspace {
             store,
             policy,
             ai,
+            already_read: EvidenceMemory::default(),
             background: Mutex::default(),
         }
     }
@@ -188,6 +190,7 @@ impl LocalWorkspace {
             detectors: &[&CsvStatementReader, &PdfStatementReader],
             csv: &CsvStatementReader,
             pdf: &PdfStatementReader,
+            already_read: &self.already_read,
         };
         take_in_statements(self.folders.statements(), &readers, csv_facts)
     }

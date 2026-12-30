@@ -6,7 +6,7 @@ use statementproof_application::{
     PublishedFile, RecordedDetails, RecordedStatement, SourceSet, StatementHistory, StatementKey,
     StatementRevision, StoreProblem, VerifiedStatement,
 };
-use statementproof_domain::{Currency, Fingerprint, MaskedAccount};
+use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
 
 pub(crate) const JOB: &str = "0123456789abcdef0123456789abcdef";
 
@@ -48,19 +48,31 @@ impl StatementHistory for InMemoryStore {
         Ok(self.recorded.clone())
     }
 
-    fn statements_of(
+    fn statements_sharing_days(
         &self,
         account: &MaskedAccount,
-        currency: Currency,
+        period: StatementPeriod,
     ) -> Result<Vec<RecordedStatement>, StoreProblem> {
         if let Some(problem) = self.history_problem {
             return Err(problem);
         }
         let mut statements = self.recorded.clone();
         statements.retain(|recorded| {
-            recorded.revision.key.account == *account && recorded.revision.key.currency == currency
+            let key = &recorded.revision.key;
+            key.account == *account && key.period.overlaps(period)
         });
         Ok(statements)
+    }
+
+    fn bank_ids_outside(&self, statement: &StatementKey) -> Result<BTreeSet<String>, StoreProblem> {
+        let ids = self
+            .recorded
+            .iter()
+            .filter(|recorded| recorded.revision.key != *statement)
+            .filter_map(|recorded| recorded.details.as_ref())
+            .flat_map(|details| &details.statement.contents().transactions)
+            .filter_map(|transaction| transaction.bank_id.clone());
+        Ok(ids.collect())
     }
 
     fn recorded_from(&self, sources: &SourceSet) -> Result<Vec<StatementKey>, StoreProblem> {

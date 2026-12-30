@@ -6,7 +6,7 @@ use statementproof_application::{
     OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction, PublishedFile,
     RecordedStatement, SourceSet, StatementHistory, StatementKey, StatementRevision, StoreProblem,
 };
-use statementproof_domain::{Currency, Fingerprint, MaskedAccount};
+use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
 use statementproof_workspace_store::WorkspaceStore;
 
 #[derive(Debug, Clone)]
@@ -54,12 +54,16 @@ impl StatementHistory for SharedStore {
         self.lock().statements()
     }
 
-    fn statements_of(
+    fn statements_sharing_days(
         &self,
         account: &MaskedAccount,
-        currency: Currency,
+        period: StatementPeriod,
     ) -> Result<Vec<RecordedStatement>, StoreProblem> {
-        self.lock().statements_of(account, currency)
+        self.lock().statements_sharing_days(account, period)
+    }
+
+    fn bank_ids_outside(&self, statement: &StatementKey) -> Result<BTreeSet<String>, StoreProblem> {
+        self.lock().bank_ids_outside(statement)
     }
 
     fn recorded_from(&self, sources: &SourceSet) -> Result<Vec<StatementKey>, StoreProblem> {

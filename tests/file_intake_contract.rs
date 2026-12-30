@@ -3,8 +3,8 @@ use std::fs;
 use std::os::unix::fs::symlink;
 
 use statementproof_application::{
-    FileProblem, Finding, Reconciliation, SourceFile, StatementGroup, StatementIntake,
-    StatementReaders, reconcile, take_in_statements,
+    EvidenceMemory, FileProblem, Finding, Reconciliation, SourceFile, StatementGroup,
+    StatementIntake, StatementReaders, reconcile, take_in_statements,
 };
 use statementproof_csv_statements::CsvStatementReader;
 use statementproof_domain::{ExtractionPlan, ReviewReason};
@@ -88,6 +88,7 @@ impl Owner {
             detectors: &[&CsvStatementReader, &PdfStatementReader],
             csv: &CsvStatementReader,
             pdf: &PdfStatementReader,
+            already_read: &EvidenceMemory::default(),
         };
         take_in_statements(
             workspaces.get(workspace).unwrap().statements(),

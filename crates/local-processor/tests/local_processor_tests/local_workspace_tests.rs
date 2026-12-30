@@ -102,6 +102,30 @@ fn without_posting_dates() -> BankFiles {
     files
 }
 
+fn with_the_same_ids_in_two_months() -> BankFiles {
+    let files = BankFiles::new(&["home"]);
+    for month in 0..2 {
+        let csv: String = csv_of(month)
+            .replace("Transaction Date", "Transaction ID,Transaction Date")
+            .replace("\n2020", "\nbank-7,2020")
+            .replacen("bank-7", "", 1);
+        files.write("home", &format!("{month}.csv"), csv);
+        files.write("home", &format!("{month}.pdf"), pdf_of(month));
+    }
+    files
+}
+
+#[test]
+fn a_bank_id_of_a_recorded_statement_blocks_the_next_one() {
+    let home = Home::new(with_the_same_ids_in_two_months(), "");
+
+    let outcomes = home.outcomes();
+
+    let repeated = ItemOutcome::NeedsReview(BTreeSet::from([ReviewCause::BankIdsRepeat]));
+    assert!(matches!(outcomes[0], ItemOutcome::Recorded(_)));
+    assert_eq!(outcomes[1..], [repeated]);
+}
+
 #[test]
 fn a_job_runs_in_the_background_and_its_results_are_exported() {
     let home = Home::new(with_months(2), "");

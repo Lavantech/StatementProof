@@ -93,12 +93,12 @@ pub(crate) fn record(
     history: &impl StatementHistory,
 ) -> Result<Assessment, StoreProblem> {
     let key = &statement.contents().key;
-    let recorded = history.statements_of(&key.account, key.currency)?;
+    let recorded = history.statements_sharing_days(&key.account, key.period)?;
     Ok(match compare_with_history(&statement, &recorded) {
         HistoryComparison::Unchanged => decided(ItemResult::Unchanged(key.clone())),
         HistoryComparison::Conflict(conflict) => blocked(conflict.into()),
         HistoryComparison::New | HistoryComparison::Corrected(_)
-            if repeats_a_bank_id(statement.contents(), &recorded) =>
+            if repeats_a_bank_id(statement.contents(), history)? =>
         {
             blocked(ReviewCause::BankIdsRepeat)
         }

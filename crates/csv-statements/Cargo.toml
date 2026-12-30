@@ -11,6 +11,7 @@ statementproof-domain.workspace = true
 statementproof-application.workspace = true
 statementproof-statement-text.workspace = true
 csv.workspace = true
+csv-core.workspace = true
 strum.workspace = true
 
 [lints]

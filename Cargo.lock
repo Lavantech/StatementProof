@@ -2373,6 +2373,7 @@ name = "statementproof-csv-statements"
 version = "0.1.0"
 dependencies = [
  "csv",
+ "csv-core",
  "statementproof-application",
  "statementproof-domain",
  "statementproof-statement-text",

@@ -5,14 +5,16 @@ use statementproof_domain::Fingerprint;
 use crate::source_content::read_content;
 use crate::statement_groups::group_by_content;
 use crate::{
-    ConfirmedFacts, EvidenceReader, FormatDetector, ParsedStatement, RefusedFile, SourceContent,
-    SourceFile, StatementFile, StatementGroup, StatementParser, StatementSource, TooManyFiles,
+    ConfirmedFacts, EvidenceMemory, EvidenceReader, FormatDetector, ParsedStatement, RefusedFile,
+    SourceContent, SourceFile, StatementFile, StatementGroup, StatementParser, StatementSource,
+    TooManyFiles,
 };
 
 pub struct StatementReaders<'a> {
     pub detectors: &'a [&'a dyn FormatDetector],
     pub csv: &'a dyn StatementParser,
     pub pdf: &'a dyn EvidenceReader,
+    pub already_read: &'a EvidenceMemory,
 }
 
 #[derive(Debug, Clone)]
@@ -68,6 +70,9 @@ pub fn take_in_statements(
         }
         sources.push(source);
     }
+    readers
+        .already_read
+        .forget_unless(|fingerprint| originals.contains_key(fingerprint));
     refused.sort_by(|left, right| left.file.cmp(&right.file));
 
     Ok(StatementIntake {
