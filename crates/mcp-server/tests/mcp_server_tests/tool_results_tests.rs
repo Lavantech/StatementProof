@@ -97,7 +97,8 @@ async fn the_files_are_counted_by_what_can_be_done_with_them() {
                     "refused": 0,
                     "other": 1
                 },
-                "recorded_statements": []
+                "recorded_statements": [],
+                "statement_gaps": []
             },
             {
                 "workspace": "unread",
@@ -110,7 +111,8 @@ async fn the_files_are_counted_by_what_can_be_done_with_them() {
                     "refused": 1,
                     "other": 0
                 },
-                "recorded_statements": []
+                "recorded_statements": [],
+                "statement_gaps": []
             }
         ]})
     );
@@ -172,7 +174,8 @@ async fn a_bulk_job_reports_counts_and_a_blocked_statement_stops_nothing() {
                 waiting(["2020-02-01", "2020-02-28"], "none", &differs),
             ],
             "rows_left_out": [],
-            "files_not_opened": 0
+            "files_not_opened": 0,
+            "statement_gaps": []
         })
     );
     assert_eq!(file_names(&files.folder("home", "outbox")).len(), 1);

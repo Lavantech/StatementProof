@@ -50,6 +50,28 @@ fn days_left_are_counted_up_to_the_last_day() {
 }
 
 #[test]
+fn the_days_between_two_periods_are_a_period_of_their_own() {
+    let period = |first, last| StatementPeriod::new(first, last).unwrap();
+    let march = period(date(3, 1), date(3, 31));
+
+    for (later, between) in [
+        (
+            period(date(5, 1), date(5, 31)),
+            Some((date(4, 1), date(4, 30))),
+        ),
+        (
+            period(date(4, 2), date(4, 30)),
+            Some((date(4, 1), date(4, 1))),
+        ),
+        (period(date(4, 1), date(4, 30)), None),
+        (period(date(3, 31), date(4, 30)), None),
+    ] {
+        let expected = between.map(|(first, last)| period(first, last));
+        assert_eq!(march.days_before(later), expected);
+    }
+}
+
+#[test]
 fn periods_overlap_when_they_share_a_day() {
     let period = |first, last| StatementPeriod::new(first, last).unwrap();
     let march = period(date(3, 1), date(3, 31));

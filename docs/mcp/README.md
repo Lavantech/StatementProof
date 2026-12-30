@@ -79,6 +79,11 @@ Counts the files of every workspace and lists its recorded statements. It takes 
 | `first_day`, `last_day` | Statement period |
 | `transactions` | Number of transactions, or null once their details were forgotten |
 | `not_exported` | How many of them wait for an export, or null |
+| `statement_gaps` | One entry for each two recorded statements that do not follow each other, with the fields below |
+| `reason` | `statement_missing` or `balances_contradict` |
+| `first_day`, `last_day` | The days without a statement. For `balances_contradict`, the last day of the earlier statement and the first day of the next one |
+
+The closing balance of a statement should be the opening balance of the next one. When it is not, and there are days between the two, a statement is probably missing. Without days between them, the two statements contradict each other. Neither holds back an export.
 
 ### `process_statements`
 
@@ -140,6 +145,7 @@ Input: `workspace`, and `scope`. The scope `new_and_corrected`, the default, lea
 | `waiting` | One entry per statement that still waits: its `causes`, as in `list_review_items`, the `first_day` and `last_day` of its transactions or null, and the `question` |
 | `rows_left_out` | One entry per CSV with rows that no statement covers: how many `rows`, and the `first_day` and `last_day` of those rows or null. A CSV often covers more days than its PDF. Add the PDF for the other days, and the rows are used. |
 | `files_not_opened` | Number of files StatementProof cannot open |
+| `statement_gaps` | Statements that do not follow each other, as in [`list_statements`](#list_statements) |
 | `questions` | Only with `may_pass_answers`, and only when the assistant shows no forms. One entry per form, with the fields [below](#answer_questions). |
 
 | Question | Meaning |

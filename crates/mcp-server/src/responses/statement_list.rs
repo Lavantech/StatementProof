@@ -4,6 +4,7 @@ use statementproof_application::{RecordedStatement, StatementIntake};
 use statementproof_domain::ExtractionPlan;
 
 use super::days::days;
+use super::statement_gaps::{Gap, gaps_in};
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub(crate) struct StatementList {
@@ -15,6 +16,7 @@ pub(crate) struct WorkspaceStatements {
     workspace: String,
     files: FileCounts,
     recorded_statements: Vec<RecordedSummary>,
+    statement_gaps: Vec<Gap>,
 }
 
 #[derive(Debug, Default, Serialize, JsonSchema)]
@@ -71,6 +73,7 @@ impl WorkspaceStatements {
             workspace,
             files,
             recorded_statements: recorded.iter().map(RecordedSummary::new).collect(),
+            statement_gaps: gaps_in(recorded),
         }
     }
 }

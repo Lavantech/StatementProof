@@ -240,6 +240,18 @@ Transactions are paired by a bank ID that is unique on both sides, then by equal
 
 The application ports `StatementHistory` and `JobStore` describe the storage, and `WorkspaceStore` implements both with SQLite. The database itself refuses to change a recorded revision. A stored statement is read back through `VerifiedStatement::from_record`, which checks that it still adds up.
 
+### Statements that do not follow each other
+
+`find_gaps` compares the recorded statements of each account and currency in the order of their periods. A `StatementGap` holds two consecutive statements whose balances do not meet, and the days between their periods if there are any.
+
+| Balances | Days between the periods | Result |
+| --- | --- | --- |
+| Meet | Any | No gap |
+| Do not meet | Some | A statement for these days is probably missing. |
+| Do not meet | None | The two statements contradict each other. |
+
+A gap never blocks an export. It is computed from what is recorded each time, so it disappears when the missing statement is recorded. A statement whose transactions were forgotten still counts, because its balances are kept.
+
 ### Running a job
 
 `start_job` saves the list of statement groups as a job with a random ID. `run_job` processes every unfinished one and reports progress after each. A blocked statement goes to review and the next one continues. Each outcome is `Recorded`, `Unchanged`, `Corrected` or `NeedsReview` with a set of `ReviewCause`s. A cause has a stable code, such as `closing_balance_not_found`, and never contains statement data.

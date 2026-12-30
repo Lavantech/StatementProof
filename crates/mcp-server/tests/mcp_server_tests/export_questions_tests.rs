@@ -45,7 +45,8 @@ async fn a_csv_with_its_pdf_is_exported_without_a_question() {
                 "exports": exported(2),
                 "waiting": [],
                 "rows_left_out": [],
-                "files_not_opened": 0
+                "files_not_opened": 0,
+                "statement_gaps": []
             })
         );
     }

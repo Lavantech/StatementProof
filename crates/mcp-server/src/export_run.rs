@@ -151,7 +151,7 @@ impl ExportRun {
             forms = self.forms_to_show(&export, &review);
         }
         if forms.is_empty() {
-            forms.extend(self.notice_to_show(&export, &review));
+            forms.extend(self.notice_to_show(&export, &review)?);
         }
         if forms.is_empty() {
             return self.finish(export, &review, None);
@@ -172,13 +172,19 @@ impl ExportRun {
             .collect()
     }
 
-    fn notice_to_show(&mut self, export: &Export<'_>, review: &StatementReview) -> Option<Form> {
+    fn notice_to_show(
+        &mut self,
+        export: &Export<'_>,
+        review: &StatementReview,
+    ) -> Result<Option<Form>, ToolProblem> {
         let is_done = self.progress.is_stopped || self.progress.is_notice_shown;
         if export.asking != Asking::InForms || is_done {
-            return None;
+            return Ok(None);
         }
         self.progress.is_notice_shown = true;
-        notice(review, |item| self.form(export, review, item).is_some())
+        let recorded = export.workspace.statements()?;
+        let has_a_form = |item: &ReviewItem| self.form(export, review, item).is_some();
+        Ok(notice(review, &recorded, has_a_form))
     }
 
     fn form(
@@ -231,6 +237,7 @@ impl ExportRun {
             &exports,
             waiting,
             &review.left_out,
+            &export.workspace.statements()?,
             questions,
         )))
     }
