@@ -8,7 +8,7 @@ use statementproof_csv_statements::CsvStatementReader;
 use statementproof_domain::ExtractionPlan;
 use statementproof_pdf_statements::PdfStatementReader;
 
-use crate::pdf::statement_pdf;
+use statementproof_pdf_drawing::draw_pages;
 
 const CSV: &str = "\
 Transaction Date,Posting Date,Description,Debit (CAD),Credit (CAD)
@@ -33,7 +33,7 @@ fn check(csv: &str, pdf: &str) -> Reconciliation {
         .parse(csv.as_bytes(), &ConfirmedFacts::default())
         .unwrap();
     let evidence = PdfStatementReader
-        .read_evidence(&statement_pdf(&[pdf]))
+        .read_evidence(&draw_pages(&[pdf]))
         .unwrap();
     reconcile(&statement, &evidence)
 }
@@ -44,7 +44,7 @@ fn findings(csv: &str, pdf: &str) -> Vec<Finding> {
 
 #[test]
 fn a_csv_and_its_pdf_are_planned_together() {
-    let pdf = statement_pdf(&[PDF]);
+    let pdf = draw_pages(&[PDF]);
 
     assert_eq!(
         plan_extraction(&[

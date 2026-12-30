@@ -7,7 +7,7 @@ use statementproof_domain::{
 };
 use statementproof_pdf_statements::PdfStatementReader;
 
-use crate::support::statement_pdf;
+use statementproof_pdf_drawing::draw_pages;
 
 const STATEMENT: &str = "\
 SYNTHETIC credit card statement
@@ -24,7 +24,7 @@ Dec 13|Dec 14|SYNTHETIC SHOP|$100.00";
 
 fn read(pages: &[&str]) -> StatementEvidence {
     PdfStatementReader
-        .read_evidence(&statement_pdf(pages))
+        .read_evidence(&draw_pages(pages))
         .unwrap()
 }
 
@@ -80,7 +80,7 @@ fn amounts(evidence: &StatementEvidence) -> Vec<i64> {
 
 #[test]
 fn a_file_with_a_pdf_header_is_a_pdf() {
-    let pdf = statement_pdf(&[STATEMENT]);
+    let pdf = draw_pages(&[STATEMENT]);
     let with_leading_bytes = [b"\r\n\r\n".as_slice(), &pdf].concat();
 
     assert_eq!(PdfStatementReader.detect(&pdf), SourceFormat::Pdf);
@@ -343,7 +343,7 @@ fn dated_lines_that_are_not_transactions_are_not_entries() {
 
 #[test]
 fn a_pdf_that_is_not_a_credit_card_statement_is_refused() {
-    let invoice = statement_pdf(&["Invoice\nNew balance|$184.75"]);
+    let invoice = draw_pages(&["Invoice\nNew balance|$184.75"]);
 
     assert_eq!(
         PdfStatementReader.read_evidence(&invoice).err(),

@@ -7,7 +7,7 @@ fn the_program_explains_its_commands() {
     assert!(output.status.success());
     let help = String::from_utf8(output.stdout).unwrap();
     assert!(help.contains("Turns bank statements into verified files for your budget program"));
-    for command in ["mcp", "serve", "assistant-key"] {
+    for command in ["mcp", "serve", "assistant-key", "measure-model"] {
         assert!(help.contains(command));
         assert_eq!(run(&[command]).status.code(), Some(2));
     }

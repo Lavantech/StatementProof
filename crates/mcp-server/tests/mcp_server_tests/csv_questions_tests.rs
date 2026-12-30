@@ -4,12 +4,12 @@ use serde_json::{Value, json};
 use crate::assistant::{Assistant, Owner, accept, decline, ways_to_ask};
 use crate::bank_files::BankFiles;
 use crate::fake_ollama::{FakeOllama, Mood, with_unknown_names};
-use crate::pdf::statement_pdf;
 use crate::shown_forms::{
     STATEMENT, export, export_with, exported, january, message, names, ofx_in, suggested, with,
     with_csv,
 };
 use crate::synthetic_statement::{csv_of, pdf_of};
+use statementproof_pdf_drawing::draw_pages;
 
 const RIGHT: [&str; 5] = [
     "transaction_date",
@@ -208,7 +208,7 @@ async fn a_repeated_bank_id_and_a_wrong_account_need_the_word_of_the_user() {
     let assistant = Assistant::connect_for(owner, &configuration, way).await;
 
     let first = assistant.ask("export_statements", json!({})).await;
-    files.write("home", "january.pdf", statement_pdf(&[STATEMENT]));
+    files.write("home", "january.pdf", draw_pages(&[STATEMENT]));
     let second = assistant.ask("export_statements", json!({})).await;
 
     let forms = assistant.forms();

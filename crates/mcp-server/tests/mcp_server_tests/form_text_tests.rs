@@ -2,11 +2,11 @@ use serde_json::json;
 
 use crate::assistant::{accept, decline};
 use crate::fake_ollama::with_unknown_names;
-use crate::pdf::statement_pdf;
 use crate::shown_forms::{
     STATEMENT, export_with, exported, january, message, names, ofx_in, with, with_csv,
 };
 use crate::synthetic_statement::{csv_of, pdf_of};
+use statementproof_pdf_drawing::draw_pages;
 
 const NO_PDF: &str = "- There is no PDF to check this CSV. Copy a few values from your statement, \
     or skip this and add the PDF to the folder.";
@@ -127,7 +127,7 @@ async fn no_more_than_five_transactions_that_differ_are_listed() {
         );
         let printed = STATEMENT.replace("699.75", "719.75")
             + &"\nJan 10|Jan 10|SYNTHETIC KIOSK|$1.00".repeat(shared);
-        files.write("home", "january.pdf", statement_pdf(&[&printed]));
+        files.write("home", "january.pdf", draw_pages(&[&printed]));
 
         let (_, forms) = export_with(&files, "", |_, _| accept(json!({}))).await;
 

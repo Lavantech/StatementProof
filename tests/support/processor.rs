@@ -15,7 +15,7 @@ use statementproof_pdf_statements::PdfStatementReader;
 use statementproof_statement_files::{DeclaredFolders, Workspace, Workspaces};
 use statementproof_workspace_store::{Retention, WorkspaceStore};
 
-use crate::pdf::statement_pdf;
+use statementproof_pdf_drawing::draw_pages;
 
 const WORKSPACE: &str = "home";
 
@@ -55,7 +55,7 @@ impl Processor {
 
     pub(crate) fn add_pdf(&self, name: &str, pdf: &str) {
         let file = self.root.join("statements").join(format!("{name}.pdf"));
-        fs::write(file, statement_pdf(&[pdf])).unwrap();
+        fs::write(file, draw_pages(&[pdf])).unwrap();
     }
 
     fn workspace(&self) -> &Workspace {

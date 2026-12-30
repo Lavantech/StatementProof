@@ -15,8 +15,6 @@ mod file_names;
 mod form_text_tests;
 #[path = "../../../local-processor/tests/support/full_disk.rs"]
 mod full_disk;
-#[path = "../../../pdf-statements/tests/support/mod.rs"]
-mod pdf;
 mod private_data_tests;
 mod refused_calls_tests;
 mod shown_forms;

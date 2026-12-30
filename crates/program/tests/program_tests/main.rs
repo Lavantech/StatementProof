@@ -15,8 +15,8 @@ mod file_names;
 mod home_server_tests;
 #[path = "../support/http_assistant.rs"]
 mod http_assistant;
-#[path = "../../../pdf-statements/tests/support/mod.rs"]
-mod pdf;
+mod measure_model_tests;
+mod perfect_ollama;
 mod program;
 #[path = "../../../local-processor/tests/support/synthetic_statement.rs"]
 mod synthetic_statement;

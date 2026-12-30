@@ -1,4 +1,4 @@
-use crate::pdf::statement_pdf;
+use statementproof_pdf_drawing::draw_pages;
 
 const MONTH_NAMES: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -20,7 +20,7 @@ pub(crate) fn pdf_of(month: usize) -> Vec<u8> {
     let (year, name) = (2020 + month / 12, MONTH_NAMES[month % 12]);
     let opening = printed(OPENING_CENTS + month * SPENT_CENTS);
     let closing = printed(OPENING_CENTS + (month + 1) * SPENT_CENTS);
-    statement_pdf(&[&format!(
+    draw_pages(&[&format!(
         "\
 Statement period: {name} 1, {year} – {name} 28, {year}
 Account number: **** **** **** 1234

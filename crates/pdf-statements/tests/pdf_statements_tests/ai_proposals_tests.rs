@@ -5,7 +5,7 @@ use statementproof_application::{
 use statementproof_domain::{Currency, Date, Transaction};
 use statementproof_pdf_statements::PdfStatementReader;
 
-use crate::support::statement_pdf;
+use statementproof_pdf_drawing::draw_pages;
 
 const TITLE: &str = "Your credit limit is unchanged";
 const SUMMARY: &str = "\
@@ -20,7 +20,7 @@ type Row = Result<Transaction, RowProblem>;
 
 fn evidence(pages: &[&str]) -> StatementEvidence {
     PdfStatementReader
-        .read_evidence(&statement_pdf(&[&[TITLE], pages].concat()))
+        .read_evidence(&draw_pages(&[&[TITLE], pages].concat()))
         .unwrap()
 }
 

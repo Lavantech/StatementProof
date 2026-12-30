@@ -23,8 +23,8 @@ strum.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+statementproof-pdf-drawing.workspace = true
 http-body-util.workspace = true
-pdf-writer.workspace = true
 rmcp = { workspace = true, features = ["client"] }
 rusqlite.workspace = true
 tempfile.workspace = true

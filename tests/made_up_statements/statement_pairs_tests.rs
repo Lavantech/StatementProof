@@ -10,8 +10,8 @@ use statementproof_application::{ItemOutcome, OwnerDecisions, left_out};
 use crate::made_up_statement::{
     Exported, MadeUpStatement, Row, csv_of, exported_in, same_statements_every_time, statement,
 };
-use crate::pdf::statement_pdf;
 use crate::processor::Processor;
+use statementproof_pdf_drawing::draw_pages;
 
 #[derive(Debug, Clone, Copy)]
 enum Mistake {
@@ -188,7 +188,7 @@ proptest! {
         processor.add("january", &first.csv(), &first.pdf());
         processor.add("february", &second.csv(), &second.pdf());
         let mut damaged = if ending == "pdf" {
-            statement_pdf(&[&broken.pdf()])
+            draw_pages(&[&broken.pdf()])
         } else {
             broken.csv().replace("Posting Date", "Column").into_bytes()
         };

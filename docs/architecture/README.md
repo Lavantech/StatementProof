@@ -6,10 +6,12 @@ StatementProof is a Rust Cargo workspace. The first supported workflow will conv
 
 ```text
 statementproof-program (the command statementproof)
-    └── statementproof-mcp-server (serve_assistant, assistant_router, AssistantKey)
-          └── depends on local-processor
+    ├── statementproof-mcp-server (serve_assistant, assistant_router, AssistantKey)
+    │     └── depends on local-processor
+    └── statementproof-model-measurement (MADE_UP_STATEMENTS, measure, Score, Verdict)
+          └── depends on the two readers, workspace-store and pdf-drawing
 
-statementproof-local-processor (Configuration, LocalProcessor, LocalWorkspace)
+statementproof-local-processor (Configuration, LocalProcessor, LocalWorkspace, ModelReaders)
     └── puts together every crate below
 
 tests/ (contract tests across crates)
