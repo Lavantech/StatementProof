@@ -1,21 +1,7 @@
-#[path = "support/bank_files.rs"]
-mod bank_files;
-#[path = "support/file_names.rs"]
-mod file_names;
-#[path = "support/full_disk.rs"]
-mod full_disk;
-#[path = "../../pdf-statements/tests/support/mod.rs"]
-mod pdf;
-#[path = "support/synthetic_statement.rs"]
-mod synthetic_statement;
-
 use std::collections::BTreeSet;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bank_files::BankFiles;
-use file_names::file_names;
-use full_disk::{accept_results, refuse_results};
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
 use statementproof_application::{
     ConfirmedStatement, DecisionProblem, ExportBlocker, Finding, ItemOutcome, ItemResult, JobId,
@@ -29,10 +15,14 @@ use statementproof_local_processor::{
     ProcessingProblem,
 };
 use statementproof_workspace_store::{Retention, WorkspaceStore};
-use synthetic_statement::{csv_of, pdf_of};
+
+use crate::bank_files::BankFiles;
+use crate::fake_ollama::{FakeOllama, Mood};
+use crate::file_names::file_names;
+use crate::full_disk::{accept_results, refuse_results};
+use crate::synthetic_statement::{csv_of, pdf_of};
 
 const LONGEST_JOB: Duration = Duration::from_secs(20);
-const MANY_MONTHS: usize = 60;
 const MORE_FILES_THAN_ALLOWED: usize = 10_001;
 
 struct Home {
@@ -88,6 +78,12 @@ fn with_months(months: usize) -> BankFiles {
     files
 }
 
+fn with_a_pdf_alone() -> BankFiles {
+    let files = BankFiles::new(&["home"]);
+    files.write("home", "january.pdf", pdf_of(0));
+    files
+}
+
 fn january(day: i8) -> Date {
     Date::new(2020, 1, day).unwrap()
 }
@@ -134,17 +130,20 @@ fn the_same_files_again_change_nothing() {
 
 #[test]
 fn a_second_call_joins_the_running_job() {
-    let home = Home::new(with_months(MANY_MONTHS), "");
+    let ollama = FakeOllama::start(Mood::Right);
+    let home = Home::new(with_a_pdf_alone(), &ollama.settings());
+    let unanswered = ollama.hold_answers();
 
     let first = home.workspace().process().unwrap();
     let running = home.workspace().job(Some(&first.id)).unwrap().unwrap();
     let second = home.workspace().process().unwrap();
+    drop(unanswered);
 
     assert_eq!(running.state, JobState::Running);
     assert!(!first.leaves_out_new_files);
     assert!(!second.leaves_out_new_files);
-    assert_eq!((first.total, first.is_continued), (MANY_MONTHS, false));
-    assert_eq!((second.total, second.is_continued), (MANY_MONTHS, true));
+    assert_eq!((first.total, first.is_continued), (1, false));
+    assert_eq!((second.total, second.is_continued), (1, true));
     assert_eq!(second.id, first.id);
     assert_eq!(home.wait().state, JobState::Finished);
     let third = home.workspace().process().unwrap();
@@ -155,23 +154,29 @@ fn a_second_call_joins_the_running_job() {
 
 #[test]
 fn a_running_job_says_that_it_leaves_out_new_files() {
-    let home = Home::new(with_months(MANY_MONTHS), "");
+    let ollama = FakeOllama::start(Mood::Right);
+    let home = Home::new(with_a_pdf_alone(), &ollama.settings());
+    let unanswered = ollama.hold_answers();
     let first = home.workspace().process().unwrap();
-    home.files.add_month("home", MANY_MONTHS);
+    home.files.add_month("home", 1);
 
     let second = home.workspace().process().unwrap();
+    drop(unanswered);
 
     assert_eq!(second.id, first.id);
     assert!(second.leaves_out_new_files);
     home.wait();
-    assert_eq!(home.outcomes().len(), MANY_MONTHS + 1);
+    assert_eq!(home.outcomes().len(), 2);
 }
 
 #[test]
 fn a_wait_ends_at_its_limit_and_the_next_one_goes_on_with_the_same_job() {
-    let home = Home::new(with_months(MANY_MONTHS), "");
+    let ollama = FakeOllama::start(Mood::Right);
+    let home = Home::new(with_a_pdf_alone(), &ollama.settings());
+    let unanswered = ollama.hold_answers();
 
     let first = home.workspace().resume_within(Duration::ZERO).unwrap();
+    drop(unanswered);
     let second = home.workspace().resume_within(LONGEST_JOB).unwrap();
     let third = home.workspace().resume_within(LONGEST_JOB).unwrap();
 

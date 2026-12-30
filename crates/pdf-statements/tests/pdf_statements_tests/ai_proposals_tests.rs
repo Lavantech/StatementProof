@@ -1,12 +1,11 @@
-mod support;
-
 use statementproof_application::{
     DateOrder, Direction, EvidenceReader, PrintedPage, ProposalReader, ProposedTransaction,
     RowProblem, StatementEvidence,
 };
 use statementproof_domain::{Currency, Date, Transaction};
 use statementproof_pdf_statements::PdfStatementReader;
-use support::statement_pdf;
+
+use crate::support::statement_pdf;
 
 const TITLE: &str = "Your credit limit is unchanged";
 const SUMMARY: &str = "\

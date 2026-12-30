@@ -1,6 +1,3 @@
-#[path = "../crates/pdf-statements/tests/support/mod.rs"]
-mod support;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -13,8 +10,9 @@ use statementproof_csv_statements::CsvStatementReader;
 use statementproof_domain::{ExtractionPlan, ReviewReason};
 use statementproof_pdf_statements::PdfStatementReader;
 use statementproof_statement_files::{DeclaredFolders, Workspaces};
-use support::statement_pdf;
 use tempfile::TempDir;
+
+use crate::pdf::statement_pdf;
 
 const CSV: &str = "\
 Transaction Date,Posting Date,Description,Debit (CAD),Credit (CAD)

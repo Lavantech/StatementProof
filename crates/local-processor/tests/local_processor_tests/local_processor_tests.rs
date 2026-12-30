@@ -1,20 +1,12 @@
-#[path = "support/bank_files.rs"]
-mod bank_files;
-#[path = "support/file_names.rs"]
-mod file_names;
-#[path = "../../pdf-statements/tests/support/mod.rs"]
-mod pdf;
-#[path = "support/synthetic_statement.rs"]
-mod synthetic_statement;
-
 use std::fs;
 use std::path::PathBuf;
 
-use bank_files::BankFiles;
-use file_names::file_names;
 use statementproof_local_processor::{AiSetupProblem, Configuration, LocalProcessor, SetupProblem};
 use statementproof_statement_files::WorkspaceProblem;
 use statementproof_workspace_store::OpenProblem;
+
+use crate::bank_files::BankFiles;
+use crate::file_names::file_names;
 
 fn open(text: &str) -> Result<LocalProcessor, SetupProblem> {
     LocalProcessor::open(&Configuration::parse(text).unwrap())

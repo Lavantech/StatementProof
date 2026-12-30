@@ -1,11 +1,9 @@
-#[path = "../../application/tests/support/agreeing_pair.rs"]
-mod agreeing_pair;
-
-use agreeing_pair::{Entry, agreeing_pair, march};
 use ofx_kit::types::TransactionType;
 use statementproof_application::{ExportWriter, MissingPostingDates, VerifiedStatement};
 use statementproof_domain::EntryDates::{Both, Posted};
 use statementproof_ofx_export::OfxWriter;
+
+use crate::agreeing_pair::{Entry, agreeing_pair, march};
 
 const EXPECTED: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <?OFX OFXHEADER="200" VERSION="211" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>

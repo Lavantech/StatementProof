@@ -62,7 +62,9 @@ impl FakeServer {
                     return;
                 }
                 let mut stream = stream.unwrap();
-                let request = read_request(&stream);
+                let Some(request) = read_request(&stream) else {
+                    continue;
+                };
                 let reply = answer(&request);
                 requests.lock().unwrap().push(request);
                 let Reply {
@@ -105,11 +107,11 @@ impl Drop for FakeServer {
     }
 }
 
-fn read_request(stream: &TcpStream) -> Request {
+fn read_request(stream: &TcpStream) -> Option<Request> {
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
     reader.read_line(&mut line).unwrap();
-    let path = line.split(' ').nth(1).unwrap().to_owned();
+    let path = line.split(' ').nth(1)?.to_owned();
     let mut headers = Vec::new();
     loop {
         let mut line = String::new();
@@ -128,5 +130,5 @@ fn read_request(stream: &TcpStream) -> Request {
     let mut body = vec![0; length];
     reader.read_exact(&mut body).unwrap();
     request.body = serde_json::from_slice(&body).unwrap();
-    request
+    Some(request)
 }

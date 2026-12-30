@@ -20,32 +20,8 @@ proptest.workspace = true
 tempfile.workspace = true
 
 [[test]]
-name = "source_selection_contract"
-path = "source_selection_contract.rs"
-
-[[test]]
-name = "csv_statement_contract"
-path = "csv_statement_contract.rs"
-
-[[test]]
-name = "pdf_evidence_contract"
-path = "pdf_evidence_contract.rs"
-
-[[test]]
-name = "file_intake_contract"
-path = "file_intake_contract.rs"
-
-[[test]]
-name = "ofx_export_contract"
-path = "ofx_export_contract.rs"
-
-[[test]]
-name = "persistence_contract"
-path = "persistence_contract.rs"
-
-[[test]]
-name = "made_up_statements_contract"
-path = "made_up_statements_contract.rs"
+name = "contracts"
+path = "main.rs"
 
 [lints]
 workspace = true

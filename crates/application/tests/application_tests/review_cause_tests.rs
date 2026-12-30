@@ -7,7 +7,7 @@ use statementproof_application::{Finding, HistoryConflict, ReviewCause, Statemen
 use statementproof_domain::ReviewReason;
 use strum::IntoEnumIterator;
 
-const DOCUMENTED: &str = include_str!("../../../docs/domain/README.md");
+const DOCUMENTED: &str = include_str!("../../../../docs/domain/README.md");
 
 #[test]
 fn every_cause_is_documented() {

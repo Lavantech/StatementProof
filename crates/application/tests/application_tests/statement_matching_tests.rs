@@ -1,12 +1,11 @@
-mod support;
-
 use statementproof_application::MatchCertainty::{Alone, MostEntriesShared, Unclear};
 use statementproof_application::{
     Evidence, MatchCertainty, ParsedStatement, PrintedDates, RowProblem, StatementEvidence,
     match_statements,
 };
 use statementproof_domain::StatementPeriod;
-use support::{Purchase, csv_with, march, pdf_between, pdf_with};
+
+use crate::support::{Purchase, csv_with, march, pdf_between, pdf_with};
 
 const FIRST_CARD: [Purchase; 4] = [(3, 1_250), (9, 335), (9, 335), (20, 8_400)];
 const SECOND_CARD: [Purchase; 4] = [(2, 999), (11, 4_500), (15, 335), (28, 12_000)];

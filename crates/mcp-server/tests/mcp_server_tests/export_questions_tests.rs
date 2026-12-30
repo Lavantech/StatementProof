@@ -358,7 +358,9 @@ async fn an_export_that_takes_long_is_continued_by_the_next_call() {
     let configuration = files.settings("home", &ollama.settings());
     let assistant = Assistant::connect_impatiently(&configuration).await;
 
+    let unanswered = ollama.hold_answers();
     let first = assistant.ask("export_ofx", json!({})).await;
+    drop(unanswered);
     assistant.finish_job().await;
     let second = assistant.ask("export_ofx", json!({})).await;
 

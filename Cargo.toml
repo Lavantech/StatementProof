@@ -78,3 +78,7 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[profile.dev.package.pdf_oxide]
+debug = false
+opt-level = 2
