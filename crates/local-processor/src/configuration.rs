@@ -8,9 +8,8 @@ use statementproof_application::{ExportFormat, MissingPostingDates};
 use statementproof_statement_files::DeclaredFolders;
 use statementproof_workspace_store::Retention;
 
-use crate::ai_settings::{WrittenAi, WrittenAiChoice};
 use crate::server_settings::WrittenServer;
-use crate::{AiSettings, HomeAddress, ServerSettings};
+use crate::{AiChoice, AiModels, AiSettings, HomeAddress, ServerSettings};
 
 const LONGEST_NAME: usize = 64;
 
@@ -19,6 +18,7 @@ pub struct Configuration {
     pub workspaces: BTreeMap<String, WorkspaceSettings>,
     pub server: Option<ServerSettings>,
     pub assistant: AssistantSettings,
+    pub models: AiModels,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -64,7 +64,7 @@ struct WrittenConfiguration {
     #[serde(default)]
     assistant: AssistantSettings,
     #[serde(default)]
-    ai: WrittenAi,
+    ai: AiModels,
 }
 
 #[derive(Deserialize)]
@@ -79,7 +79,7 @@ struct WrittenWorkspace {
     missing_posting_dates: WrittenPostingDates,
     #[serde(default = "only_ofx")]
     export_formats: Vec<WrittenFormat>,
-    ai: Option<WrittenAiChoice>,
+    ai: Option<AiChoice>,
 }
 
 #[derive(Deserialize, Default)]
@@ -145,12 +145,13 @@ impl Configuration {
             workspaces,
             server,
             assistant: written.assistant,
+            models: ai,
         })
     }
 }
 
 impl WrittenWorkspace {
-    fn read(self, name: &str, ai: &WrittenAi) -> Result<WorkspaceSettings, ConfigurationProblem> {
+    fn read(self, name: &str, ai: &AiModels) -> Result<WorkspaceSettings, ConfigurationProblem> {
         let statements = self.statements.into_iter().map(full_path);
         let folders = DeclaredFolders {
             statements: statements.collect::<Result<_, _>>()?,

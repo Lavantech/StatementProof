@@ -12,7 +12,7 @@ use statementproof_pdf_statements::PdfStatementReader;
 use statementproof_statement_files::{DeclaredFolders, Workspaces};
 use tempfile::TempDir;
 
-use crate::pdf::statement_pdf;
+use statementproof_pdf_drawing::draw_pages;
 
 const CSV: &str = "\
 Transaction Date,Posting Date,Description,Debit (CAD),Credit (CAD)
@@ -122,11 +122,8 @@ fn check(group: &StatementGroup) -> Reconciliation {
 fn a_csv_is_paired_with_its_pdf_by_content_and_not_by_name() {
     let owner = Owner::new();
     owner.write("personal/december.csv", CSV.as_bytes());
-    owner.write(
-        "personal/december.pdf",
-        &statement_pdf(&[PDF_OF_ANOTHER_CARD]),
-    );
-    owner.write("personal/document-7.pdf", &statement_pdf(&[PDF]));
+    owner.write("personal/december.pdf", &draw_pages(&[PDF_OF_ANOTHER_CARD]));
+    owner.write("personal/document-7.pdf", &draw_pages(&[PDF]));
 
     let intake = owner.take_in("personal");
 
@@ -148,8 +145,8 @@ fn a_csv_over_two_statements_is_checked_against_both_pdfs() {
          2027-01-16,2027-01-17,SYNTHETIC LAUNDRY,8.00,\n"
     );
     owner.write("personal/both.csv", longer.as_bytes());
-    owner.write("personal/december.pdf", &statement_pdf(&[PDF]));
-    owner.write("personal/january.pdf", &statement_pdf(&[NEXT_PDF]));
+    owner.write("personal/december.pdf", &draw_pages(&[PDF]));
+    owner.write("personal/january.pdf", &draw_pages(&[NEXT_PDF]));
 
     let intake = owner.take_in("personal");
 
@@ -176,7 +173,7 @@ fn a_csv_over_two_statements_is_checked_against_both_pdfs() {
 fn a_contradiction_is_reported_and_does_not_break_the_pair() {
     let owner = Owner::new();
     owner.write("personal/a.csv", CSV.replace("84.75", "84.57").as_bytes());
-    owner.write("personal/a.pdf", &statement_pdf(&[PDF]));
+    owner.write("personal/a.pdf", &draw_pages(&[PDF]));
 
     let intake = owner.take_in("personal");
 
@@ -188,8 +185,8 @@ fn a_contradiction_is_reported_and_does_not_break_the_pair() {
 #[test]
 fn a_pdf_downloaded_twice_with_different_bytes_goes_to_review() {
     let owner = Owner::new();
-    let first_download = statement_pdf(&[PDF]);
-    let second_download = statement_pdf(&[PDF, "Page 2 of 2"]);
+    let first_download = draw_pages(&[PDF]);
+    let second_download = draw_pages(&[PDF, "Page 2 of 2"]);
     assert_ne!(first_download, second_download);
     owner.write("personal/a.csv", CSV.as_bytes());
     owner.write("personal/a.pdf", &first_download);
@@ -209,7 +206,7 @@ fn an_exact_copy_is_set_aside() {
     let owner = Owner::new();
     owner.write("personal/a.csv", CSV.as_bytes());
     owner.write("personal/a (1).csv", CSV.as_bytes());
-    owner.write("personal/a.pdf", &statement_pdf(&[PDF]));
+    owner.write("personal/a.pdf", &draw_pages(&[PDF]));
 
     let intake = owner.take_in("personal");
 
@@ -237,7 +234,7 @@ fn a_missing_pdf_leaves_a_csv_without_evidence() {
 fn a_csv_is_never_paired_with_a_pdf_of_another_workspace() {
     let owner = Owner::new();
     owner.write("personal/a.csv", CSV.as_bytes());
-    owner.write("business/a.pdf", &statement_pdf(&[PDF]));
+    owner.write("business/a.pdf", &draw_pages(&[PDF]));
     symlink(
         "../business/a.pdf",
         owner.root.path().join("personal/a.pdf"),
@@ -258,7 +255,7 @@ fn a_changed_csv_layout_never_turns_its_pdf_into_a_pdf_only_statement() {
         "personal/a.csv",
         CSV.replace("Description", "Text").as_bytes(),
     );
-    owner.write("personal/a.pdf", &statement_pdf(&[PDF]));
+    owner.write("personal/a.pdf", &draw_pages(&[PDF]));
 
     assert_eq!(
         plans(&owner.take_in("personal")),

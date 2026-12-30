@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use serde::Deserialize;
+use strum::{EnumString, VariantNames};
 
 const OLLAMA: &str = "http://127.0.0.1:11434";
 
@@ -30,14 +31,14 @@ pub enum CloudProvider {
     OpenAi,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct WrittenAi {
+pub struct AiModels {
     local: Option<WrittenLocalModel>,
     cloud: Option<WrittenCloudModel>,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WrittenLocalModel {
     #[serde(default = "ollama")]
@@ -45,7 +46,7 @@ struct WrittenLocalModel {
     model: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WrittenCloudModel {
     provider: CloudProvider,
@@ -53,22 +54,24 @@ struct WrittenCloudModel {
     key_file: PathBuf,
 }
 
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, EnumString, VariantNames)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum WrittenAiChoice {
+#[strum(serialize_all = "snake_case")]
+pub enum AiChoice {
     Local,
     Cloud,
     CloudWithFullText,
 }
 
-impl WrittenAi {
-    pub(crate) fn chosen(&self, choice: WrittenAiChoice) -> Option<AiSettings> {
+impl AiModels {
+    #[must_use]
+    pub fn chosen(&self, choice: AiChoice) -> Option<AiSettings> {
         let model = match choice {
-            WrittenAiChoice::Local => self.local.as_ref().map(|local| ModelSettings::Local {
+            AiChoice::Local => self.local.as_ref().map(|local| ModelSettings::Local {
                 address: local.address.clone(),
                 name: local.model.clone(),
             }),
-            WrittenAiChoice::Cloud | WrittenAiChoice::CloudWithFullText => {
+            AiChoice::Cloud | AiChoice::CloudWithFullText => {
                 self.cloud.as_ref().map(|cloud| ModelSettings::Cloud {
                     provider: cloud.provider,
                     name: cloud.model.clone(),
@@ -78,7 +81,7 @@ impl WrittenAi {
         };
         Some(AiSettings {
             model: model?,
-            may_send_full_text: choice != WrittenAiChoice::Cloud,
+            may_send_full_text: choice != AiChoice::Cloud,
         })
     }
 
@@ -87,8 +90,9 @@ impl WrittenAi {
     }
 }
 
-impl WrittenAiChoice {
-    pub(crate) fn table(self) -> &'static str {
+impl AiChoice {
+    #[must_use]
+    pub fn table(self) -> &'static str {
         match self {
             Self::Local => "[ai.local]",
             Self::Cloud | Self::CloudWithFullText => "[ai.cloud]",

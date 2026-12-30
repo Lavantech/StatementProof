@@ -19,11 +19,12 @@ statementproof-ai-reading.workspace = true
 statementproof-language-models.workspace = true
 http.workspace = true
 serde.workspace = true
+strum.workspace = true
 tempfile.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
-pdf-writer.workspace = true
+statementproof-pdf-drawing.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true
 

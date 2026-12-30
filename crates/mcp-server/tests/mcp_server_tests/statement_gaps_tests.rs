@@ -2,9 +2,9 @@ use serde_json::json;
 
 use crate::assistant::{Assistant, Owner, accept, ways_to_ask};
 use crate::bank_files::BankFiles;
-use crate::pdf::statement_pdf;
 use crate::shown_forms::{STATEMENT, export_with, message, names};
 use crate::synthetic_statement::csv_of;
+use statementproof_pdf_drawing::draw_pages;
 
 fn january_and_march() -> BankFiles {
     let files = BankFiles::new(&["home"]);
@@ -61,7 +61,7 @@ async fn statements_that_contradict_each_other_are_reported_with_the_days_they_m
         .replace("\nJan ", "\nFeb ")
         .replace("|Jan ", "|Feb ");
     files.write("home", "february.csv", csv_of(1));
-    files.write("home", "february.pdf", statement_pdf(&[&february]));
+    files.write("home", "february.pdf", draw_pages(&[&february]));
 
     let (result, forms) = export_with(&files, "", |_, _| accept(json!({}))).await;
 

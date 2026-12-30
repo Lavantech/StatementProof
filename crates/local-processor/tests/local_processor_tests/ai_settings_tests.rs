@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use statementproof_local_processor::{
-    AiSettings, CloudProvider, Configuration, ConfigurationProblem, ModelSettings,
+    AiChoice, AiSettings, CloudProvider, Configuration, ConfigurationProblem, ModelSettings,
 };
 
 const FOLDERS: &str = "statements = [\"/in\"]\noutbox = \"/out\"\nstate = \"/state\"\n";
@@ -110,4 +110,17 @@ fn anything_unknown_about_ai_is_refused() {
             "{choice} {tables}"
         );
     }
+}
+
+#[test]
+fn a_model_can_be_chosen_although_no_workspace_uses_it() {
+    let text = format!("[workspaces.home]\n{FOLDERS}{CLOUD}");
+    let models = Configuration::parse(&text).unwrap().models;
+
+    assert_eq!(models.chosen(AiChoice::Local), None);
+    assert_eq!(models.chosen(AiChoice::Cloud), Some(in_the_cloud(false)));
+    assert_eq!(
+        models.chosen(AiChoice::CloudWithFullText),
+        Some(in_the_cloud(true))
+    );
 }

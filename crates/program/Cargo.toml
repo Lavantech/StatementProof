@@ -11,14 +11,17 @@ name = "statementproof"
 path = "src/main.rs"
 
 [dependencies]
+statementproof-application.workspace = true
 statementproof-local-processor.workspace = true
+statementproof-model-measurement.workspace = true
 statementproof-mcp-server.workspace = true
 axum.workspace = true
 clap.workspace = true
+strum.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
-pdf-writer.workspace = true
+statementproof-pdf-drawing.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-child-process"] }
 serde_json.workspace = true
 tempfile.workspace = true

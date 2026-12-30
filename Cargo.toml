@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/domain", "crates/application", "crates/statement-text", "crates/csv-statements", "crates/pdf-statements", "crates/statement-files", "crates/ofx-export", "crates/csv-xlsx-export", "crates/workspace-store", "crates/ai-reading", "crates/language-models", "crates/local-processor", "crates/mcp-server", "crates/program", "tests"]
+members = ["crates/domain", "crates/application", "crates/statement-text", "crates/csv-statements", "crates/pdf-statements", "crates/statement-files", "crates/ofx-export", "crates/csv-xlsx-export", "crates/workspace-store", "crates/ai-reading", "crates/language-models", "crates/pdf-drawing", "crates/model-measurement", "crates/local-processor", "crates/mcp-server", "crates/program", "tests"]
 resolver = "3"
 
 [workspace.package]
@@ -21,6 +21,8 @@ statementproof-csv-xlsx-export = { path = "crates/csv-xlsx-export" }
 statementproof-workspace-store = { path = "crates/workspace-store" }
 statementproof-ai-reading = { path = "crates/ai-reading" }
 statementproof-language-models = { path = "crates/language-models" }
+statementproof-pdf-drawing = { path = "crates/pdf-drawing" }
+statementproof-model-measurement = { path = "crates/model-measurement" }
 statementproof-local-processor = { path = "crates/local-processor" }
 statementproof-mcp-server = { path = "crates/mcp-server" }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }

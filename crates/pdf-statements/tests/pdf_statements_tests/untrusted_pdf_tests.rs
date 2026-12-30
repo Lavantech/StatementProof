@@ -8,7 +8,7 @@ use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str};
 use statementproof_application::{EvidenceProblem, EvidenceReader, StatementEvidence};
 use statementproof_pdf_statements::PdfStatementReader;
 
-use crate::support::statement_pdf;
+use statementproof_pdf_drawing::draw_pages;
 
 const FONT: Name<'static> = Name(b"F1");
 const FORM: Name<'static> = Name(b"X");
@@ -91,7 +91,7 @@ fn repeated_drawing_pdf(
 }
 
 fn with_pages(count: usize, page: &[u8]) -> Vec<u8> {
-    let mut pdf = DocumentEditor::from_bytes(statement_pdf(&[STATEMENT])).unwrap();
+    let mut pdf = DocumentEditor::from_bytes(draw_pages(&[STATEMENT])).unwrap();
     for _ in 0..count {
         pdf.merge_from_bytes(page).unwrap();
     }
@@ -148,7 +148,7 @@ fn show_in_size(content: &mut Content, size: f32, x: f32, y: f32, text: &str) {
 }
 
 fn protected(user_password: &str, algorithm: EncryptionAlgorithm) -> Vec<u8> {
-    DocumentEditor::from_bytes(statement_pdf(&[STATEMENT]))
+    DocumentEditor::from_bytes(draw_pages(&[STATEMENT]))
         .unwrap()
         .save_to_bytes_with_options(SaveOptions::with_encryption(EncryptionConfig {
             user_password: user_password.to_owned(),
@@ -162,7 +162,7 @@ fn protected(user_password: &str, algorithm: EncryptionAlgorithm) -> Vec<u8> {
 
 #[test]
 fn a_file_over_the_size_limit_is_refused() {
-    let mut pdf = statement_pdf(&[STATEMENT]);
+    let mut pdf = draw_pages(&[STATEMENT]);
     pdf.resize(20 * 1024 * 1024 + 1, b' ');
 
     assert_eq!(problem(&pdf), Some(EvidenceProblem::TooLarge));
@@ -173,9 +173,9 @@ fn a_file_over_the_page_limit_is_refused() {
     let most = [STATEMENT; 100];
     let too_many = [STATEMENT; 101];
 
-    assert_eq!(closing_cents(&statement_pdf(&most)), Some(184_75));
+    assert_eq!(closing_cents(&draw_pages(&most)), Some(184_75));
     assert_eq!(
-        problem(&statement_pdf(&too_many)),
+        problem(&draw_pages(&too_many)),
         Some(EvidenceProblem::TooManyPages)
     );
 }
@@ -230,7 +230,7 @@ fn a_long_statement_with_full_pages_is_read() {
     let page = format!("{STATEMENT}\n{}", vec![row; 48].join("\n"));
     let pages = vec![page.as_str(); 100];
 
-    assert_eq!(closing_cents(&statement_pdf(&pages)), Some(184_75));
+    assert_eq!(closing_cents(&draw_pages(&pages)), Some(184_75));
 }
 
 #[test]
@@ -352,7 +352,7 @@ fn a_font_shared_by_many_drawings_is_counted_once() {
 
 #[test]
 fn a_pdf_that_takes_too_long_is_refused() {
-    let pdf = statement_pdf(&[STATEMENT]);
+    let pdf = draw_pages(&[STATEMENT]);
 
     let read = PdfStatementReader.read_evidence_within(&pdf, Duration::ZERO);
 
@@ -497,7 +497,7 @@ fn a_pdf_that_opens_without_a_password_is_read() {
 #[test]
 fn a_pdf_without_text_is_refused() {
     assert_eq!(
-        problem(&statement_pdf(&[""])),
+        problem(&draw_pages(&[""])),
         Some(EvidenceProblem::NoReadableText)
     );
 }
@@ -511,7 +511,7 @@ fn a_file_that_is_not_a_pdf_inside_is_damaged() {
 
 #[test]
 fn a_file_cut_short_anywhere_is_refused() {
-    let pdf = statement_pdf(&[STATEMENT]);
+    let pdf = draw_pages(&[STATEMENT]);
     let end_marker = pdf.len() - b"%%EOF".len();
 
     for length in (0..end_marker).step_by(7) {
@@ -525,7 +525,7 @@ fn a_page_that_unpacks_only_in_part_is_refused() {
         compress: true,
         ..SaveOptions::full_rewrite()
     };
-    let mut pdf = DocumentEditor::from_bytes(statement_pdf(&[STATEMENT]))
+    let mut pdf = DocumentEditor::from_bytes(draw_pages(&[STATEMENT]))
         .unwrap()
         .save_to_bytes_with_options(options)
         .unwrap();
@@ -543,7 +543,7 @@ fn a_page_that_unpacks_only_in_part_is_refused() {
 
 #[test]
 fn a_changed_byte_never_stops_the_program() {
-    let pdf = statement_pdf(&[STATEMENT]);
+    let pdf = draw_pages(&[STATEMENT]);
 
     for position in (0..pdf.len()).step_by(3) {
         let mut changed = pdf.clone();

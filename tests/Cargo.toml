@@ -16,8 +16,8 @@ statementproof-statement-files.workspace = true
 statementproof-ofx-export.workspace = true
 statementproof-csv-xlsx-export.workspace = true
 statementproof-workspace-store.workspace = true
+statementproof-pdf-drawing.workspace = true
 calamine.workspace = true
-pdf-writer.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 

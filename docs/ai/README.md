@@ -38,7 +38,7 @@ model = "name-of-a-downloaded-model"
 | `model` | Name of a model that you downloaded with Ollama. A model that Ollama runs in the cloud is refused. |
 | `address` | Where Ollama listens, `http://127.0.0.1:11434` by default. It must be this computer, a private network address, or a name that only exists in a home network, such as `ollama` or `nas.lan`. |
 
-Small models make more mistakes. A mistake does not get into an export, but the statement then waits for you.
+Small models make more mistakes. A mistake that the checks notice does not get into an export, but the statement then waits for you. [Measure a model](#measure-a-model) before you use it.
 
 ### In the cloud
 
@@ -83,6 +83,35 @@ StatementProof puts the printed words back on your computer. The provider still 
 `ai = "cloud_with_full_text"` sends the pages as they are, with your name, address and merchants. Choose it only if you accept that.
 
 OpenAI is told not to store the request. Every provider can still keep what it receives for a limited time under its own terms. Read them first.
+
+## Measure a model
+
+This command asks a model about nine made-up statements and compares its answers with the right ones.
+
+```sh
+statementproof measure-model --config /Users/you/.config/statementproof.toml --ai local
+```
+
+It needs the table of the model in the configuration file. It never opens your folders, so no real statement can reach the model. `--ai` takes the same values as the setting of a workspace, and a cloud provider bills you as usual. Every statement is read three times. `--times 1` gives a first impression.
+
+The report has one line for each statement. These are example values.
+
+```text
+Reading 1 of 3             Found Missed Added Wrong dates  amounts  directions  texts   Seconds  Result
+Two printed dates              6      0     0           0        0           0      0       9.8  right
+Payments with a sign           5      1     0           0        0           0      0      10.4  waits: balance_change_differs, pdf_entry_not_read_by_ai
+Payments without a sign        5      0     0           0        0           2      0       8.7  WRONG, but passes every check
+```
+
+| Column | Meaning |
+| --- | --- |
+| Found, Missed, Added | Transactions the model read, left out and made up. For a CSV, these are columns. |
+| Wrong dates, amounts, directions, texts | Mistakes in the transactions it found |
+| Result | `right`, or `waits` with the [reasons](../domain/README.md#review-causes) why such a statement would wait for you. `WRONG, but passes every check` is the worst result: such a mistake would get into an export. |
+
+A model is good enough when it reads every statement right three times in a row. The made-up statements cover one and two printed dates, payments with and without a sign, foreign amounts, several pages, a page without transactions, and Dutch and German column names. Your bank can print something they do not cover, so still look at the first statements a new model reads.
+
+No results of real models are listed here yet. [Issue 29](https://github.com/Lavantech/StatementProof/issues/29) collects them, with the version of the model and the computer.
 
 ## What happens to an answer about a PDF
 

@@ -38,12 +38,10 @@ pub enum OpenProblem {
 
 impl WorkspaceStore {
     pub fn open(state_folder: &Path, retention: Retention) -> Result<Self, OpenProblem> {
-        let mut connection = match retention {
-            Retention::Stateless => {
-                Connection::open_in_memory().map_err(|_| OpenProblem::Unavailable)
-            }
-            Retention::Persistent | Retention::Hybrid { .. } => open_file(state_folder),
-        }?;
+        if retention == Retention::Stateless {
+            return Self::in_memory();
+        }
+        let mut connection = open_file(state_folder)?;
         prepare(&mut connection)?;
         let mut store = Self {
             connection,
@@ -53,6 +51,15 @@ impl WorkspaceStore {
             .forget_old_details()
             .map_err(|_| OpenProblem::Unavailable)?;
         Ok(store)
+    }
+
+    pub fn in_memory() -> Result<Self, OpenProblem> {
+        let mut connection = Connection::open_in_memory().map_err(|_| OpenProblem::Unavailable)?;
+        prepare(&mut connection)?;
+        Ok(Self {
+            connection,
+            retention: Retention::Stateless,
+        })
     }
 
     pub(crate) fn forget_old_details(&mut self) -> rusqlite::Result<()> {

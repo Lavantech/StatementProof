@@ -7,11 +7,11 @@ use serde_json::{Value, json};
 use crate::assistant::{Assistant, Owner, accept, cancel, decline, ways_to_ask};
 use crate::bank_files::BankFiles;
 use crate::fake_ollama::{FakeOllama, Mood, with_unknown_names};
-use crate::pdf::statement_pdf;
 use crate::shown_forms::{
     STATEMENT, export, exported, january, message, names, ofx_in, with, with_csv,
 };
 use crate::synthetic_statement::{csv_of, pdf_of};
+use statementproof_pdf_drawing::draw_pages;
 
 const IN_WORDS: &str = "[assistant]\nmay_pass_answers = true";
 const PURCHASES_POSITIVE: &str = "\
@@ -276,7 +276,7 @@ async fn a_pdf_that_ai_read_wrong_again_is_asked_about_again() {
             .replace("|New balance", "")
             .replace("|$699.75", "");
         let files = BankFiles::new(&["home"]);
-        files.write("home", "january.pdf", statement_pdf(&[&printed]));
+        files.write("home", "january.pdf", draw_pages(&[&printed]));
         let ollama = Arc::new(FakeOllama::start(Mood::LeavesOneOut));
         let model = Arc::clone(&ollama);
 

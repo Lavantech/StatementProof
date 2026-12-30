@@ -13,8 +13,6 @@ mod file_names;
 mod full_disk;
 mod local_processor_tests;
 mod local_workspace_tests;
-#[path = "../../../pdf-statements/tests/support/mod.rs"]
-mod pdf;
 mod private_file_tests;
 mod private_panics_tests;
 mod server_settings_tests;

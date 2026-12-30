@@ -3,15 +3,15 @@ use serde_json::json;
 use crate::assistant::{accept, decline};
 use crate::bank_files::BankFiles;
 use crate::fake_ollama::{FakeOllama, Mood};
-use crate::pdf::statement_pdf;
 use crate::shown_forms::{
     STATEMENT, export_with, exported, january, message, names, with, with_csv,
 };
 use crate::synthetic_statement::csv_of;
+use statementproof_pdf_drawing::draw_pages;
 
 fn with_pdf(pages: &[&str]) -> BankFiles {
     let files = BankFiles::new(&["home"]);
-    files.write("home", "january.pdf", statement_pdf(pages));
+    files.write("home", "january.pdf", draw_pages(pages));
     files
 }
 
