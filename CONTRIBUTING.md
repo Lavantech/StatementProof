@@ -56,7 +56,8 @@ The owner reviews and merges. CI has to pass first.
 
 - Keep business rules deterministic and free of I/O. Put external SDKs, formats and storage behind application-owned interfaces. Add modules when an actual use case requires them.
 - Build for statements from any bank. Never name a financial institution in code, tests, docs or commit messages.
-- Before writing general-purpose code, look for a maintained library and test it against the project's rules. Consider its upkeep, license and extra dependencies. When none fits, say why in the pull request.
+- Before writing general-purpose code, look for a maintained library and test it against the project's rules. Consider its upkeep, license and extra dependencies. When none fits, say why in the pull request, without naming the ones you did not choose.
+- Name another project only when StatementProof uses it or a user needs it, never as an origin, a comparison or an alternative.
 - Name source files after what they contain, and keep each `lib.rs` as a short index of modules and public exports.
 - Comments are banned, doc comments included. Say it with a name, a type or a test, or put it in `docs/`. When code is unsafe to change without a comment, write `// !!! COMMENT EXCEPTION: <reason>` on its own line, with `#`, `--` or `/*` where the language needs it. Every check run prints it.
 - Use typed outcomes for uncertainty and typed errors for failures. Keep sensitive input out of diagnostics. Unsafe code is forbidden.

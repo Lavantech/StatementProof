@@ -21,6 +21,7 @@ The owner has had to repeat the rules below. Only the comment ban has a check, s
 - "StatementProof" is one word. Crates are named `statementproof-*`.
 - Name the source format, such as CSV, instead of a general word.
 - Never name a financial institution. Code must work for statements from any bank.
+- Name another project only when StatementProof uses it or a user needs it. Never name one as an origin, a comparison or an alternative, in files, issues, pull requests or commit messages.
 - Tests live in `tests/`, never in `src/`.
 - Test file names say what they cover.
 - Never credit an AI assistant in a commit message, even when your tool adds it by default.
