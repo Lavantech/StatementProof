@@ -221,6 +221,24 @@ fn foreign_details_are_added_and_never_lost() {
 }
 
 #[test]
+fn equal_purchases_of_one_day_gain_foreign_details_in_their_order() {
+    let abroad = |rate: &str| PostedTransaction {
+        foreign: ForeignDetails {
+            exchange_rate: Some(rate.to_owned()),
+            ..ForeignDetails::default()
+        },
+        ..cafe(None)
+    };
+    let detailed = vec![abroad("1.50333"), abroad("1.50442")];
+
+    let added = corrected(compare(vec![cafe(None), cafe(None)], detailed.clone()));
+
+    assert_eq!(added.changed, BTreeSet::from([0, 1]));
+    assert_eq!(added.statement.contents().transactions, detailed);
+    assert_eq!(compare(detailed, vec![cafe(None), cafe(None)]), Unchanged);
+}
+
+#[test]
 fn two_purchases_of_one_amount_on_one_day_are_never_guessed_apart() {
     let shop = |name| purchase(None, day(3, 5), name, 450);
 
