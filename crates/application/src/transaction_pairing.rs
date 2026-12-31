@@ -45,7 +45,8 @@ fn pair_transactions(
         recorded_position_of: BTreeMap::new(),
     };
     let same_bank_id = pairing.unique_pairs(|transaction| transaction.bank_id.clone());
-    pairing.pair_equal();
+    pairing.pair_matching(|recorded, incoming| recorded == incoming);
+    pairing.pair_matching(differs_only_in_details);
     if same_bank_id.iter().any(|pair| pairing.has_moved(*pair)) {
         return None;
     }
@@ -54,6 +55,22 @@ fn pair_transactions(
         pairing.unique_pairs(|transaction| Some((transaction.posted, transaction.amount.cents())));
     pairing.pair_all(same_day_and_amount);
     Some(pairing.recorded_position_of)
+}
+
+fn differs_only_in_details(one: &PostedTransaction, other: &PostedTransaction) -> bool {
+    let PostedTransaction {
+        posted,
+        transacted,
+        amount,
+        description,
+        foreign: _,
+        bank_id,
+    } = one;
+    *posted == other.posted
+        && *transacted == other.transacted
+        && *amount == other.amount
+        && *description == other.description
+        && *bank_id == other.bank_id
 }
 
 fn resemblance(one: &PostedTransaction, other: &PostedTransaction) -> usize {
@@ -101,16 +118,16 @@ impl Pairing<'_> {
         }
     }
 
-    fn pair_equal(&mut self) {
+    fn pair_matching(&mut self, is_match: fn(&PostedTransaction, &PostedTransaction) -> bool) {
         for incoming in 0..self.incoming.len() {
             let Some(Some(transaction)) = self.incoming.get(incoming).copied() else {
                 continue;
             };
-            let equal = self
+            let matching = self
                 .recorded
                 .iter()
-                .position(|recorded| *recorded == Some(transaction));
-            if let Some(recorded) = equal {
+                .position(|recorded| recorded.is_some_and(|other| is_match(other, transaction)));
+            if let Some(recorded) = matching {
                 self.pair(recorded, incoming);
             }
         }
