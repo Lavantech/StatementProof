@@ -51,6 +51,9 @@ break_code() {
 }
 
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target/broken-code}"
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+home_for_broken_code="$work/home"
+mkdir "$home_for_broken_code"
 cargo test --workspace --locked --no-run $(for crate in $crates; do tests_of "" "$crate"; done)
 
 workers=
@@ -61,7 +64,7 @@ while [ "$job" -lt "$jobs" ]; do
     git ls-files -z | tar --null -T - -cf - | tar -xpf - -C "$copy"
     cp -Rpc "$CARGO_TARGET_DIR" "$copy/target" 2>/dev/null || cp -Rp "$CARGO_TARGET_DIR/." "$copy/target"
     build_tests_again_with_the_paths_of "$copy"
-    CARGO_TARGET_DIR="$copy/target" break_code "$copy" "$((${part%/*} * jobs + job))/$((${part#*/} * jobs))" &
+    HOME="$home_for_broken_code" CARGO_TARGET_DIR="$copy/target" break_code "$copy" "$((${part%/*} * jobs + job))/$((${part#*/} * jobs))" &
     workers="$workers $!"
     job=$((job + 1))
 done

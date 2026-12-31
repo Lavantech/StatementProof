@@ -16,6 +16,7 @@ pub struct WantedFolder {
 pub enum FolderProblem {
     NonePermitted,
     NotPermitted,
+    NoneForExports,
     InTheWay,
     Unusable(UnusableFolder),
     Store(StoreProblem),
@@ -38,7 +39,7 @@ impl LocalWorkspace {
 
     pub fn find_folder(&self, folder: &Path) -> Result<WantedFolder, FolderProblem> {
         let real_path = find_folder(folder)?;
-        if !self.may_read(&real_path) {
+        if !self.may_use(&real_path) {
             return Err(FolderProblem::InTheWay);
         }
         Ok(WantedFolder {

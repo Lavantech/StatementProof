@@ -19,6 +19,7 @@ const MAX_ENTRIES: usize = 10_000;
 pub struct StatementFolders {
     opened: Vec<OpenedFolder>,
     refused: Vec<RefusedFile>,
+    exported: BTreeSet<String>,
 }
 
 #[derive(Debug)]
@@ -31,12 +32,12 @@ enum Entry {
     Folder,
     Statement,
     Other,
-    Hidden,
+    Ignored,
 }
 
 impl StatementFolders {
     #[must_use]
-    pub fn open(real_paths: &BTreeSet<PathBuf>) -> Self {
+    pub fn open(real_paths: &BTreeSet<PathBuf>, exported: BTreeSet<String>) -> Self {
         let is_inside_another = |folder: &PathBuf| {
             let mut others = real_paths.iter().filter(|other| *other != folder);
             others.any(|other| folder.starts_with(other))
@@ -44,6 +45,7 @@ impl StatementFolders {
         let mut folders = Self {
             opened: Vec::new(),
             refused: Vec::new(),
+            exported,
         };
         for folder in real_paths {
             if is_inside_another(folder) {
@@ -69,7 +71,7 @@ impl StatementSource for StatementFolders {
         };
         let mut entries_left = MAX_ENTRIES;
         for folder in &self.opened {
-            folder.add_to(&mut listing, &mut entries_left)?;
+            folder.add_to(&mut listing, &mut entries_left, &self.exported)?;
         }
         Ok(listing)
     }
@@ -105,6 +107,7 @@ impl OpenedFolder {
         &self,
         listing: &mut FileListing,
         entries_left: &mut usize,
+        exported: &BTreeSet<String>,
     ) -> Result<(), TooManyFiles> {
         let mut unvisited = vec![PathBuf::new()];
         while let Some(subfolder) = unvisited.pop() {
@@ -121,13 +124,13 @@ impl OpenedFolder {
                     Ok(entry) => subfolder.join(entry.file_name()),
                     Err(_) => subfolder.clone(),
                 };
-                match entry.and_then(|entry| self.classify(&entry, &path)) {
+                match entry.and_then(|entry| self.classify(&entry, &path, exported)) {
                     Ok(Entry::Folder) => unvisited.push(path),
                     Ok(Entry::Statement) => listing.files.push(self.file(path)),
                     Ok(Entry::Other) => {
                         listing.other_files = listing.other_files.saturating_add(1);
                     }
-                    Ok(Entry::Hidden) => {}
+                    Ok(Entry::Ignored) => {}
                     Err(error) => listing.refused.push(self.refuse(path, &error)),
                 }
             }
@@ -144,9 +147,15 @@ impl OpenedFolder {
         Ok(entries?.take(MAX_ENTRIES.saturating_add(1)).collect())
     }
 
-    fn classify(&self, entry: &DirEntry, path: &Path) -> io::Result<Entry> {
-        if entry.file_name().as_encoded_bytes().starts_with(b".") {
-            return Ok(Entry::Hidden);
+    fn classify(
+        &self,
+        entry: &DirEntry,
+        path: &Path,
+        exported: &BTreeSet<String>,
+    ) -> io::Result<Entry> {
+        let name = entry.file_name();
+        if name.as_encoded_bytes().starts_with(b".") {
+            return Ok(Entry::Ignored);
         }
         let file_type = entry.file_type()?;
         if file_type.is_dir() {
@@ -156,6 +165,8 @@ impl OpenedFolder {
             || (file_type.is_symlink() && self.directory.metadata(path)?.is_file());
         Ok(if is_file && has_statement_extension(path) {
             Entry::Statement
+        } else if name.to_str().is_some_and(|name| exported.contains(name)) {
+            Entry::Ignored
         } else {
             Entry::Other
         })

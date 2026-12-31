@@ -29,6 +29,13 @@ pub enum ExportProblem {
     NotRecorded,
 }
 
+#[derive(Debug, Clone)]
+struct WantedExport<'a> {
+    recorded: &'a RecordedStatement,
+    format: ExportFormat,
+    positions: BTreeSet<usize>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatementExport {
     pub key: StatementKey,
@@ -71,15 +78,21 @@ impl<'a> VerifiedExport<'a> {
     }
 }
 
-pub fn export_statements(
+#[must_use]
+pub fn has_something_to_export(
     scope: ExportScope,
     recorded: &[RecordedStatement],
-    history: &mut impl StatementHistory,
     formats: &BTreeSet<ExportFormat>,
-    files: &dyn ExportFiles,
-    outbox: &dyn Outbox,
-) -> Vec<StatementExport> {
-    let mut chosen = Vec::new();
+) -> bool {
+    !wanted_exports(scope, recorded, formats).is_empty()
+}
+
+fn wanted_exports<'a>(
+    scope: ExportScope,
+    recorded: &'a [RecordedStatement],
+    formats: &BTreeSet<ExportFormat>,
+) -> Vec<WantedExport<'a>> {
+    let mut wanted = Vec::new();
     for recorded in recorded {
         for &format in formats {
             let positions = match scope {
@@ -89,32 +102,46 @@ pub fn export_statements(
             if scope == ExportScope::NewAndCorrected && positions.is_empty() {
                 continue;
             }
-            chosen.push((recorded, format, positions));
+            wanted.push(WantedExport {
+                recorded,
+                format,
+                positions,
+            });
         }
     }
-    let write = |(recorded, format, positions)| {
-        let written = export_recorded(recorded, &positions, format, files, outbox);
-        (recorded, format, positions, written)
-    };
-    let written: Vec<_> = chosen.into_par_iter().map(write).collect();
+    wanted
+}
+
+pub fn export_statements(
+    scope: ExportScope,
+    recorded: &[RecordedStatement],
+    history: &mut impl StatementHistory,
+    formats: &BTreeSet<ExportFormat>,
+    files: &dyn ExportFiles,
+    outbox: &dyn Outbox,
+) -> Vec<StatementExport> {
+    let written: Vec<_> = wanted_exports(scope, recorded, formats)
+        .into_par_iter()
+        .map(|wanted| (export_recorded(&wanted, files, outbox), wanted))
+        .collect();
     let kept = outbox
         .keep_published_files()
         .map_err(ExportProblem::NotPublished);
 
     written
         .into_iter()
-        .map(|(recorded, format, positions, written)| {
-            let revision = &recorded.revision;
+        .map(|(written, wanted)| {
+            let revision = &wanted.recorded.revision;
             let result = written.and_then(|exported| {
                 kept?;
                 history
-                    .record_export(revision, format, &positions, &exported.file)
+                    .record_export(revision, wanted.format, &wanted.positions, &exported.file)
                     .map(|()| exported)
                     .map_err(|_| ExportProblem::NotRecorded)
             });
             StatementExport {
                 key: revision.key.clone(),
-                format,
+                format: wanted.format,
                 result,
             }
         })
@@ -122,18 +149,21 @@ pub fn export_statements(
 }
 
 fn export_recorded(
-    recorded: &RecordedStatement,
-    positions: &BTreeSet<usize>,
-    format: ExportFormat,
+    wanted: &WantedExport<'_>,
     files: &dyn ExportFiles,
     outbox: &dyn Outbox,
 ) -> Result<ExportedFile, ExportProblem> {
+    let WantedExport {
+        recorded,
+        format,
+        positions,
+    } = wanted;
     let statement = recorded
         .details
         .as_ref()
         .ok_or(ExportProblem::DetailsForgotten)?;
     let export = statement.export_only(positions);
-    let file = write_checked(&export, format, files)?;
+    let file = write_checked(&export, *format, files)?;
     let key = &recorded.revision.key;
     let name = format!(
         "card-{}-{}",

@@ -24,6 +24,7 @@ fn process_and_export(configuration: &Configuration, start: &Barrier) -> BTreeSe
     let recorded = workspace.statements().unwrap();
     let exports = workspace.export(NewAndCorrected, &recorded, &BTreeSet::new());
     let files = exports
+        .unwrap()
         .into_iter()
         .map(|export| export.result.unwrap().file.name);
     files.collect()

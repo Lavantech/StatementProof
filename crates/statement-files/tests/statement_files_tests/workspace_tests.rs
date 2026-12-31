@@ -30,7 +30,7 @@ impl Owner {
 
 fn open(statements: &[&Path], outbox: &Path, state: &Path) -> Result<Workspace, WorkspaceProblem> {
     let statements: Vec<PathBuf> = statements.iter().copied().map(Path::to_path_buf).collect();
-    Workspace::open(&statements, outbox, state)
+    Workspace::open(&statements, Some(outbox), state)
 }
 
 #[test]
@@ -51,7 +51,7 @@ fn a_workspace_knows_the_real_paths_of_its_folders() {
 }
 
 #[test]
-fn an_outbox_or_state_folder_never_overlaps_another_folder() {
+fn the_state_folder_never_overlaps_another_folder() {
     let owner = Owner::with_folders(&["cards/inside/deeper", "out", "state"]);
     let [cards, inside, deeper] =
         ["cards", "cards/inside", "cards/inside/deeper"].map(|name| owner.path(name));
@@ -60,12 +60,11 @@ fn an_outbox_or_state_folder_never_overlaps_another_folder() {
     symlink(&inside, &link).unwrap();
 
     for statements in [&cards, &inside, &deeper, &link] {
-        for (outbox, state) in [(&inside, &state), (&out, &inside)] {
-            assert_eq!(
-                open(&[statements], outbox, state).unwrap_err(),
-                WorkspaceProblem::FoldersOverlap(statements.clone(), inside.clone())
-            );
-        }
+        assert_eq!(
+            open(&[statements], &out, &inside).unwrap_err(),
+            WorkspaceProblem::FoldersOverlap(statements.clone(), inside.clone())
+        );
+        assert!(open(&[statements], &inside, &state).is_ok());
     }
     for (outbox, state) in [(&out, &out), (&inside, &deeper), (&deeper, &inside)] {
         assert_eq!(
@@ -98,15 +97,26 @@ fn a_folder_that_cannot_be_opened_is_named() {
 }
 
 #[test]
-fn a_workspace_may_read_everything_but_its_outbox_and_state() {
-    let owner = Owner::with_folders(&["cards/old", "out/old", "out-old", "state", "new"]);
+fn a_workspace_may_use_every_folder_but_its_state() {
+    let owner = Owner::with_folders(&["cards/old", "out/old", "state/old", "state-old", "new"]);
     let [cards, out, state] = ["cards", "out", "state"].map(|name| owner.path(name));
     let workspace = open(&[&cards], &out, &state).unwrap();
 
-    for folder in ["new", "cards", "cards/old", "out-old"] {
-        assert!(workspace.may_read(&owner.real_path(folder)), "{folder}");
+    for folder in ["new", "cards", "cards/old", "out", "out/old", "state-old"] {
+        assert!(workspace.may_use(&owner.real_path(folder)), "{folder}");
     }
-    for folder in ["", "out", "out/old", "state"] {
-        assert!(!workspace.may_read(&owner.real_path(folder)), "{folder}");
+    for folder in ["", "state", "state/old"] {
+        assert!(!workspace.may_use(&owner.real_path(folder)), "{folder}");
     }
+}
+
+#[test]
+fn a_workspace_without_an_outbox_opens() {
+    let owner = Owner::with_folders(&["out", "state"]);
+
+    let without = Workspace::open(&[], None, &owner.path("state")).unwrap();
+    let with = open(&[], &owner.path("out"), &owner.path("state")).unwrap();
+
+    assert!(without.outbox().is_none());
+    assert!(with.outbox().is_some());
 }

@@ -10,6 +10,7 @@ pub enum UnusableFolder {
     NotAFullPath,
     NotFound,
     Unreadable,
+    Unwritable,
 }
 
 pub fn find_folder(named: &Path) -> Result<PathBuf, UnusableFolder> {
@@ -20,7 +21,7 @@ pub fn find_folder(named: &Path) -> Result<PathBuf, UnusableFolder> {
         .map_err(|error| problem_of(&error))
 }
 
-fn from_home(named: &Path) -> Option<PathBuf> {
+pub(crate) fn from_home(named: &Path) -> Option<PathBuf> {
     let path = match named.strip_prefix(HOME) {
         Ok(inside) => home_dir()?.join(inside),
         Err(_) => named.to_path_buf(),

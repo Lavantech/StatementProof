@@ -4,11 +4,10 @@ use std::path::Path;
 
 use serde_json::{Deserializer, Value, json};
 
-use crate::assistant::{ask_with, start};
+use crate::assistant::start;
 use crate::home::{CONFIG, Home};
 use crate::program::PROGRAM;
-use crate::reading_assistant::export;
-use crate::synthetic_statement::pdf_of;
+use crate::reading_assistant::{agree, export};
 
 const DATABASE: &str = ".local/share/statementproof/statementproof.sqlite";
 const KEEPS_ITS_ARGUMENTS: &str = "echo \"$@\" >\"$HOME/arguments\"";
@@ -25,27 +24,22 @@ fn server(output: &str) -> Value {
 }
 
 #[tokio::test]
-async fn the_first_use_needs_no_configuration_and_a_restart_remembers_the_folder() {
+async fn the_first_use_needs_no_configuration_and_a_restart_remembers_the_folders() {
     let home = Home::new();
     home.output("setup", &[]);
-    let downloads = home.path("Downloads/statements");
-    fs::create_dir_all(&downloads).unwrap();
-    fs::write(downloads.join("one.pdf"), pdf_of(0)).unwrap();
-    let named = json!({ "folder": "~/Downloads/statements", "user_agreed": true });
-    let named = named.as_object().unwrap();
+    home.add_statement();
 
     let first = start(home.assistant()).await;
-    let question = ask_with(&first, "ask_for_folder", named.clone()).await;
-    let answer = ask_with(&first, "ask_for_folder", named.clone()).await;
+    agree(&first, "ask_for_folder", Some("~/Downloads/statements")).await;
+    agree(&first, "ask_where_to_save", None).await;
     first.cancel().await.unwrap();
     let second = start(home.assistant()).await;
     let exported = export(&second).await;
 
-    assert_eq!(question["permission"], "ask_the_user");
-    assert_eq!(answer["permission"], "given");
     assert_eq!(exported["exports"].as_array().unwrap().len(), 1);
-    let exports = fs::read_dir(home.path("StatementProof/exports")).unwrap();
-    assert_eq!(exports.count(), 1);
+    let exports = home.path("StatementProof/exports");
+    assert_eq!(mode(&exports), 0o700);
+    assert_eq!(fs::read_dir(exports).unwrap().count(), 1);
     assert!(!home.path(CONFIG).exists());
 }
 
@@ -55,12 +49,10 @@ fn only_the_owner_can_read_what_the_first_use_creates() {
 
     let output = home.output("setup", &[]);
 
-    let exports = home.path("StatementProof/exports");
-    assert!(output.contains(&format!("Exported files appear in {}\n", exports.display())));
+    assert!(output.contains("The first export asks you where to save the files.\n"));
     assert_eq!(mode(&home.path(DATABASE)), 0o600);
-    for folder in [".local/share/statementproof", "StatementProof/exports"] {
-        assert_eq!(mode(&home.path(folder)), 0o700, "{folder}");
-    }
+    assert_eq!(mode(&home.path(".local/share/statementproof")), 0o700);
+    assert!(!home.path("StatementProof").exists());
 }
 
 #[test]

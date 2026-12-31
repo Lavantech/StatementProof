@@ -1,5 +1,8 @@
+use std::fs::{self, DirBuilder};
 use std::io::{self, Write};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
+use std::sync::Arc;
 
 use cap_std::ambient_authority;
 use cap_std::fs::{Dir, Permissions, PermissionsExt};
@@ -9,18 +12,33 @@ use statementproof_application::{Outbox, OutboxProblem, PublishedFile};
 use crate::file_fingerprint::fingerprint;
 
 const OWNER_ONLY: u32 = 0o600;
+const OWNER_ONLY_FOLDER: u32 = 0o700;
 const FINGERPRINT_BYTES_IN_THE_NAME: usize = 4;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct OutboxFolder {
-    directory: Dir,
+    directory: Arc<Dir>,
 }
 
 impl OutboxFolder {
-    pub(crate) fn open(real_path: &Path) -> io::Result<Self> {
+    pub fn open(real_path: &Path) -> io::Result<Self> {
+        if fs::canonicalize(real_path)? != real_path {
+            return Err(io::ErrorKind::NotADirectory.into());
+        }
+        let directory = Dir::open_ambient_dir(real_path, ambient_authority())?;
         Ok(Self {
-            directory: Dir::open_ambient_dir(real_path, ambient_authority())?,
+            directory: Arc::new(directory),
         })
+    }
+
+    pub fn create(real_path: &Path) -> io::Result<Self> {
+        DirBuilder::new()
+            .recursive(true)
+            .mode(OWNER_ONLY_FOLDER)
+            .create(real_path)?;
+        let folder = Self::open(real_path)?;
+        TempFile::new(&folder.directory).map(drop)?;
+        Ok(folder)
     }
 
     fn write_atomically(&self, name: &str, content: &[u8]) -> io::Result<()> {

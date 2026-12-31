@@ -2,6 +2,7 @@ mod assistant_reading_tests;
 #[path = "../support/bank_files.rs"]
 mod bank_files;
 mod configuration_tests;
+mod export_folder_tests;
 #[path = "../support/file_names.rs"]
 mod file_names;
 mod folder_permission_tests;

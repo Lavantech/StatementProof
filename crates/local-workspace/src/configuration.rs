@@ -16,8 +16,8 @@ use crate::ServerSettings;
 pub struct Configuration {
     #[serde(default, deserialize_with = "full_paths")]
     pub statements: Vec<PathBuf>,
-    #[serde(deserialize_with = "full_path")]
-    pub outbox: PathBuf,
+    #[serde(default, deserialize_with = "some_full_path")]
+    pub outbox: Option<PathBuf>,
     #[serde(deserialize_with = "full_path")]
     pub state: PathBuf,
     #[serde(default)]
@@ -54,10 +54,10 @@ impl Configuration {
     }
 
     #[must_use]
-    pub fn with_folders(outbox: PathBuf, state: PathBuf) -> Self {
+    pub fn with_state(state: PathBuf) -> Self {
         Self {
             statements: Vec::new(),
-            outbox,
+            outbox: None,
             state,
             retention: Retention::default(),
             missing_posting_dates: MissingPostingDates::default(),
@@ -82,6 +82,10 @@ pub(crate) fn full_path<'de, D: Deserializer<'de>>(from: D) -> Result<PathBuf, D
         return Err(D::Error::custom(problem));
     }
     Ok(path)
+}
+
+fn some_full_path<'de, D: Deserializer<'de>>(from: D) -> Result<Option<PathBuf>, D::Error> {
+    full_path(from).map(Some)
 }
 
 fn full_paths<'de, D: Deserializer<'de>>(from: D) -> Result<Vec<PathBuf>, D::Error> {

@@ -66,7 +66,7 @@ My bank already gives me a PDF that holds all of it. So StatementProof needs no 
 
    > Process all the statements in ~/Downloads/statements
 
-   You permit the folder once. The files for your budget program appear in `~/StatementProof/exports`.
+   You permit the folder once. The first export asks where to save the files for your budget program, or you [name a folder](docs/exports/README.md#where-the-files-go) right away.
 
 The two ways to install work from the first release on. Until then, [build it from source](docs/setup/README.md#build-it-from-source).
 

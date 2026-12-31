@@ -40,7 +40,8 @@ impl Home {
 
     fn export(&self, scope: ExportScope) -> Vec<StatementExport> {
         let recorded = self.workspace.statements().unwrap();
-        self.workspace.export(scope, &recorded, &BTreeSet::new())
+        let exports = self.workspace.export(scope, &recorded, &BTreeSet::new());
+        exports.unwrap()
     }
 
     fn process(&self) -> Vec<ItemResult> {

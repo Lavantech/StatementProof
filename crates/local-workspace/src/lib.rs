@@ -1,5 +1,6 @@
 mod assistant_reading;
 mod configuration;
+mod export_folder;
 mod folder_permission;
 mod local_workspace;
 mod page_to_read;
@@ -17,4 +18,4 @@ pub use private_file::write_private_file;
 pub use private_panics::hide_panic_messages;
 pub use server_settings::{HomeAddress, ServerSettings, known_hosts};
 pub use setup_problem::SetupProblem;
-pub use statementproof_statement_files::UnusableFolder;
+pub use statementproof_statement_files::{PlannedFolder, UnusableFolder};

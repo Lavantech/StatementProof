@@ -141,7 +141,7 @@ async fn a_folder_that_cannot_be_used_gets_a_clear_answer() {
         (Path::new("statements"), "full_path_required"),
         (&folder.join("missing"), "folder_not_found"),
         (&private, "folder_not_readable"),
-        (&files.folder("outbox"), "folder_in_the_way"),
+        (&files.folder("state"), "folder_in_the_way"),
         (&files.folder(""), "folder_in_the_way"),
     ] {
         assert_eq!(

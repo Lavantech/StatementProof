@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs::{self, File, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::os::unix::net::UnixListener;
@@ -27,7 +28,7 @@ struct Owner {
 
 fn open(folders: &[&Path]) -> StatementFolders {
     let folders = folders.iter().map(|folder| folder.to_path_buf());
-    StatementFolders::open(&folders.collect())
+    StatementFolders::open(&folders.collect(), BTreeSet::new())
 }
 
 impl Owner {
@@ -408,4 +409,20 @@ fn a_folder_that_is_gone_or_became_a_link_is_reported_and_the_others_are_listed(
             refused(&link, FileProblem::OutsideFolder),
         ]
     );
+}
+
+#[test]
+fn a_file_that_was_exported_into_the_folder_is_not_counted() {
+    let owner = Owner::new();
+    let names = ["march.pdf", "exports/card.ofx", "card.csv", "notes.csv"];
+    for name in names {
+        owner.write(name, "synthetic");
+    }
+    let exported = ["march.pdf", "card.ofx", "card.csv"].map(str::to_owned);
+    let folders = StatementFolders::open(&[owner.inbox.clone()].into(), exported.into());
+
+    let listing = folders.list().unwrap();
+
+    assert_eq!(listing.files, [owner.file("march.pdf")]);
+    assert_eq!(listing.other_files, 1);
 }

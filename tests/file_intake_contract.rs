@@ -38,7 +38,7 @@ impl Owner {
     fn take_in(&self) -> StatementIntake {
         let folder = fs::canonicalize(self.root.path().join("statements")).unwrap();
         take_in_statements(
-            &StatementFolders::open(&BTreeSet::from([folder])),
+            &StatementFolders::open(&BTreeSet::from([folder]), BTreeSet::new()),
             &PdfStatementReader,
             &EvidenceMemory::default(),
             &BTreeMap::new(),

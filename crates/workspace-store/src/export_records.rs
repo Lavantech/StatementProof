@@ -1,10 +1,24 @@
 use std::collections::BTreeSet;
 
-use rusqlite::{Transaction, params};
+use rusqlite::{Connection, Transaction, params};
 use statementproof_application::{ExportFormat, PublishedFile, StatementRevision, StoreProblem};
 
+use crate::WorkspaceStore;
 use crate::statement_changes::find_statement;
 use crate::workspace_store::store_problem;
+
+impl WorkspaceStore {
+    pub fn exported_files(&self) -> Result<BTreeSet<String>, StoreProblem> {
+        read_file_names(&self.connection()).map_err(store_problem)
+    }
+}
+
+fn read_file_names(connection: &Connection) -> rusqlite::Result<BTreeSet<String>> {
+    connection
+        .prepare_cached("SELECT file_name FROM exports")?
+        .query_map([], |row| row.get("file_name"))?
+        .collect()
+}
 
 pub(crate) fn insert_export(
     transaction: &Transaction<'_>,

@@ -1,6 +1,7 @@
 mod ai_records_tests;
 mod correction;
 mod decision_records_tests;
+mod export_folder_tests;
 mod exports;
 mod folder_permission_tests;
 mod opening_tests;

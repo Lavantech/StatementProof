@@ -1,6 +1,18 @@
 # Exports
 
-Ask your assistant to export your statements, and name a format if you want, such as "export my statements as XLSX". Without a name, StatementProof writes the formats in the setting [`export_formats`](../settings/README.md#folders-and-exports). The files appear in your export folder.
+Ask your assistant to export your statements, and name a format if you want, such as "export my statements as XLSX". Without a name, StatementProof writes the formats in the setting [`export_formats`](../settings/README.md#folders-and-exports).
+
+## Where the files go
+
+The first export asks you where to save the files, in a form or in the conversation when your assistant shows no forms. It suggests `~/StatementProof/exports`, and you can type any other folder. StatementProof creates it when it does not exist yet and uses it from then on.
+
+You can also name the folder right away, or choose another one later. You confirm it once.
+
+> Process all the statements in ~/Downloads/statements and save the exports in ~/Documents/budget
+
+Files that were exported before stay where they are. To have them in the new folder too, ask the assistant to export everything again. `statementproof folders` shows the folder you chose. A [configuration file](../settings/README.md#folders-and-exports) can set it for good, and then nothing asks.
+
+## Formats
 
 | Format | Use it for |
 | --- | --- |

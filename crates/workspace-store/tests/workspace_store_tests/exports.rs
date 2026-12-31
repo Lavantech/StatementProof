@@ -28,7 +28,7 @@ pub(crate) fn export_as(
         revision,
     };
     let file = PublishedFile {
-        name: "card-1234.ofx".to_owned(),
+        name: format!("card-1234.{}", format.code()),
         fingerprint: Fingerprint::from_sha256([7; 32]),
     };
     let positions = positions.iter().copied().collect();

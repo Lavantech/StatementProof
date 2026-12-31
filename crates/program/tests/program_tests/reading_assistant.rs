@@ -7,6 +7,15 @@ use crate::written_reading::written_reading;
 
 const MOST_PAGES: usize = 1_000;
 
+pub(crate) async fn agree(assistant: &Assistant, tool: &'static str, folder: Option<&str>) {
+    let request = json!({ "folder": folder, "user_agreed": true });
+    let request = request.as_object().unwrap();
+    for permission in ["ask_the_user", "given"] {
+        let answer = ask_with(assistant, tool, request.clone()).await;
+        assert_eq!(answer["permission"], permission, "{answer}");
+    }
+}
+
 pub(crate) async fn read_pages(assistant: &Assistant, readings: &Value) -> Value {
     let arguments: Map<String, Value> = readings.as_object().unwrap().clone();
     ask_with(assistant, "read_pages", arguments).await

@@ -2,14 +2,16 @@ use std::collections::BTreeSet;
 
 use crate::assistant::Assistant;
 use crate::bank_files::BankFiles;
+use crate::shown_forms::without_outbox;
 use serde_json::Value;
 use statementproof_local_workspace::{Configuration, LocalWorkspace};
 use statementproof_mcp_server::{ServerStopped, serve_assistant};
 
 const DOCUMENTED: &str = include_str!("../../../../docs/mcp/README.md");
 const IN_WORDS: &str = "[assistant]\nmay_pass_answers = true";
-const TOOLS: [&str; 4] = [
+const TOOLS: [&str; 5] = [
     "ask_for_folder",
+    "ask_where_to_save",
     "export_statements",
     "list_statements",
     "read_pages",
@@ -48,7 +50,10 @@ fn names_in(schema: &Value, names: &mut BTreeSet<String>) {
 #[tokio::test]
 async fn no_tool_can_approve_or_change_a_transaction() {
     let files = BankFiles::new();
-    let tools = assistant(&files).await.tools().await;
+    let tools = Assistant::connect(&without_outbox(&files, ""))
+        .await
+        .tools()
+        .await;
 
     let mut names: Vec<&str> = tools.iter().map(|tool| tool.name.as_ref()).collect();
     names.sort_unstable();
@@ -114,7 +119,7 @@ async fn each_tool_says_whether_it_changes_anything() {
 async fn every_tool_field_and_code_is_documented() {
     let files = BankFiles::new();
 
-    let assistant = Assistant::connect(&files.settings(IN_WORDS)).await;
+    let assistant = Assistant::connect(&without_outbox(&files, IN_WORDS)).await;
     for tool in assistant.tools().await {
         let mut names = BTreeSet::from([tool.name.to_string()]);
         names_in(&tool.schema_as_json_value(), &mut names);
@@ -144,7 +149,7 @@ async fn the_assistant_is_told_that_it_cannot_approve_anything() {
 #[tokio::test]
 async fn the_tool_that_passes_answers_exists_only_when_the_owner_allows_it() {
     let files = BankFiles::new();
-    let assistant = Assistant::connect(&files.settings(IN_WORDS)).await;
+    let assistant = Assistant::connect(&without_outbox(&files, IN_WORDS)).await;
 
     let tools = assistant.tools().await;
     let tool = tools.iter().find(|tool| tool.name == "answer_questions");
@@ -172,7 +177,7 @@ async fn the_tool_that_passes_answers_exists_only_when_the_owner_allows_it() {
 #[tokio::test]
 async fn an_assistant_that_cuts_long_texts_still_gets_all_of_them() {
     let files = BankFiles::new();
-    let assistant = Assistant::connect(&files.settings(IN_WORDS)).await;
+    let assistant = Assistant::connect(&without_outbox(&files, IN_WORDS)).await;
 
     let introduction = assistant.introduction();
     let instructions = introduction["instructions"].as_str().unwrap();

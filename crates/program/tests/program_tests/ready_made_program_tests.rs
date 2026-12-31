@@ -2,14 +2,12 @@ use std::env;
 use std::fs;
 use std::process::Command;
 
-use serde_json::json;
 use tokio::process::Command as AssistantCommand;
 use toml_edit::DocumentMut;
 
-use crate::assistant::{ask_with, start};
+use crate::assistant::start;
 use crate::home::Home;
-use crate::reading_assistant::export;
-use crate::synthetic_statement::pdf_of;
+use crate::reading_assistant::{agree, export};
 
 const INSTALLER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/install.sh");
 const RELEASE: &str = "STATEMENTPROOF_RELEASE";
@@ -20,9 +18,7 @@ async fn a_new_user_installs_connects_and_exports_a_statement() {
     let release = env::var(RELEASE).unwrap();
     let home = Home::new();
     fs::create_dir(home.path(".codex")).unwrap();
-    let downloads = home.path("Downloads/statements");
-    fs::create_dir_all(&downloads).unwrap();
-    fs::write(downloads.join("one.pdf"), pdf_of(0)).unwrap();
+    home.add_statement();
 
     let mut install = Command::new("sh");
     install.arg(INSTALLER).env("HOME", home.folder());
@@ -39,15 +35,8 @@ async fn a_new_user_installs_connects_and_exports_a_statement() {
     program.args(arguments.map(|argument| argument.as_str().unwrap()));
     program.env_clear().env("HOME", home.folder());
     let assistant = start(program).await;
-    let named = json!({ "folder": "~/Downloads/statements", "user_agreed": true });
-    for _ in ["the question", "the answer"] {
-        ask_with(
-            &assistant,
-            "ask_for_folder",
-            named.as_object().unwrap().clone(),
-        )
-        .await;
-    }
+    agree(&assistant, "ask_for_folder", Some("~/Downloads/statements")).await;
+    agree(&assistant, "ask_where_to_save", None).await;
     let exported = export(&assistant).await;
     assistant.cancel().await.unwrap();
 

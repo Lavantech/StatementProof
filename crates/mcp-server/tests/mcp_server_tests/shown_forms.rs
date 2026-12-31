@@ -59,6 +59,11 @@ pub(crate) fn without_facts(month: usize) -> String {
     format!("Minimum payment\n$10.00\n{below_the_facts}")
 }
 
+pub(crate) fn without_outbox(files: &BankFiles, more: &str) -> String {
+    let outbox = format!("outbox = {:?}\n", files.folder("outbox"));
+    files.settings(more).replace(&outbox, "")
+}
+
 pub(crate) fn ofx_in(files: &BankFiles) -> String {
     let outbox = files.folder("outbox");
     let names = file_names(&outbox);

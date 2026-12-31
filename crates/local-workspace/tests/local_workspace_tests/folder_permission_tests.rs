@@ -114,7 +114,7 @@ fn a_folder_that_the_program_uses_itself_is_in_the_way() {
     let (files, first, _) = with_two_folders();
     let workspace = open(&files.without_statements(""));
 
-    for folder in ["outbox", "state", ""] {
+    for folder in ["state", ""] {
         assert_eq!(
             workspace.find_folder(&files.folder(folder)),
             Err(FolderProblem::InTheWay),
@@ -125,18 +125,19 @@ fn a_folder_that_the_program_uses_itself_is_in_the_way() {
 }
 
 #[test]
-fn the_configuration_counts_more_than_an_earlier_permission() {
+fn a_permission_ends_when_the_database_moves_into_the_folder() {
     let (files, first, _) = with_two_folders();
     let workspace = open(&files.without_statements(""));
     permit(&workspace, &first);
     drop(workspace);
 
     let settings = files.without_statements("");
-    let outbox = files.folder("outbox");
-    let inside = first.join("2026/outbox");
-    fs::create_dir(&inside).unwrap();
-    let workspace = open(&settings.replace(&format!("{outbox:?}"), &format!("{inside:?}")));
+    let state = files.folder("state");
+    let inside = first.join("2026/state");
+    fs::rename(&state, &inside).unwrap();
+    let workspace = open(&settings.replace(&format!("{state:?}"), &format!("{inside:?}")));
 
+    assert_eq!(workspace.permissions().unwrap().len(), 1);
     assert_eq!(
         statements_in(&workspace, Some(&first)),
         Err(FolderProblem::NotPermitted)

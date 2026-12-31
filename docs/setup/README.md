@@ -47,26 +47,26 @@ Then start a new conversation and name the folder with your PDF statements.
 
 > Process all the statements in ~/Downloads/statements
 
-StatementProof asks you once whether it may read that folder. The files appear in `~/StatementProof/exports`. Your assistant [reads the statements](../ai/README.md) with the model that you chose there. StatementProof needs no API key and no model of its own.
+StatementProof asks you once whether it may read that folder, and once [where to save the files](../exports/README.md#where-the-files-go). Your assistant [reads the statements](../ai/README.md) with the model that you chose there. StatementProof needs no API key and no model of its own.
 
 ## Your folders
 
-StatementProof needs no configuration file. It creates two folders on the first use.
+StatementProof needs no configuration file. It uses two folders of its own and creates them when they are missing.
 
 | What | Where |
 | --- | --- |
-| Exported files | `~/StatementProof/exports` |
+| Exported files | Where you choose at the first export. It suggests `~/StatementProof/exports`. |
 | Database | `~/.local/share/statementproof`, or in the folder of the variable `XDG_DATA_HOME` |
 
-Only you can read them. Statements stay where they are, and nothing in their folder is changed.
+Only you can read what it creates. Statements stay where they are, and none of them is changed.
 
-A permission counts for the folder and everything in it, and is remembered. This command lists the folders you permitted. Add `--forget` and the path of a folder to take a permission back.
+A permission counts for the folder and everything in it, and is remembered. This command lists the folders you permitted and shows where the exports go. Add `--forget` and the path of a folder to take a permission back.
 
 ```sh
 statementproof folders
 ```
 
-Write a [configuration file](../settings/README.md) when you want other places or another export format.
+Write a [configuration file](../settings/README.md) when you want another place for the database or another export format.
 
 Running `setup` again changes no statement and no database. When others can read a folder from your configuration file, `setup` leaves it as it is, and every run says so.
 

@@ -13,7 +13,7 @@ pub(crate) fn read_configuration(named: Option<&Path>) -> Result<Configuration, 
     if places.config.exists() {
         return Configuration::read(&places.config).map_err(describe);
     }
-    places.create_folders()?;
+    places.create_state_folder()?;
     Ok(places.configuration())
 }
 

@@ -29,7 +29,7 @@ You need Docker 28 or newer with Compose on Linux or macOS, about 4 GB of free d
    echo "STATEMENTPROOF_USER=$(id -u):$(id -g)" >> .env
    ```
 
-4. Write `~/statementproof/settings/statementproof.toml`. The paths are the ones inside the container. Leave out `address` until you have [an encrypted address](#reach-it-from-other-devices).
+4. Write `~/statementproof/settings/statementproof.toml`. The paths are the ones inside the container. Keep `outbox`, because the container has no other place for the files. Leave out `address` until you have [an encrypted address](#reach-it-from-other-devices).
 
    ```toml
    statements = ["/statements"]

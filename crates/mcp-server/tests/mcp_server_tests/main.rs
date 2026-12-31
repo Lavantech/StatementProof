@@ -3,6 +3,7 @@ mod assistant_key_tests;
 mod assistant_over_http_tests;
 #[path = "../../../local-workspace/tests/support/bank_files.rs"]
 mod bank_files;
+mod export_folder_tests;
 mod export_formats_tests;
 mod export_questions_tests;
 #[path = "../../../local-workspace/tests/support/file_names.rs"]

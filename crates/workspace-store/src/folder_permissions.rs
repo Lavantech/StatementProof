@@ -1,12 +1,12 @@
 use std::collections::BTreeSet;
-use std::ffi::OsString;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
 use statementproof_application::StoreProblem;
 
 use crate::WorkspaceStore;
+use crate::stored_values::Stored;
 use crate::workspace_store::store_problem;
 
 impl WorkspaceStore {
@@ -39,8 +39,7 @@ fn read_folders(connection: &Connection) -> rusqlite::Result<BTreeSet<PathBuf>> 
     connection
         .prepare_cached("SELECT real_path FROM permitted_folders")?
         .query_map([], |row| {
-            let real_path = OsString::from_vec(row.get("real_path")?);
-            Ok(PathBuf::from(real_path))
+            row.get("real_path").map(|Stored(real_path)| real_path)
         })?
         .collect()
 }

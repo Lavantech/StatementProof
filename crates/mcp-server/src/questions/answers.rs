@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use serde_json::Value;
 use statementproof_application::{Confirmation, ConfirmedStatement, OwnerDecision, ReviewItem};
@@ -6,8 +7,8 @@ use statementproof_domain::parse_cents;
 use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
 
 use super::question_names::{
-    ACCOUNT, BALANCE_DATE, CLOSING_BALANCE, CURRENCY, FIRST_DAY, LAST_DAY, OPENING_BALANCE,
-    READ_AGAIN, confirmation_question,
+    ACCOUNT, BALANCE_DATE, CLOSING_BALANCE, CURRENCY, EXPORT_FOLDER, FIRST_DAY, LAST_DAY,
+    OPENING_BALANCE, READ_AGAIN, confirmation_question,
 };
 
 const ACCOUNT_DIGITS: usize = 4;
@@ -51,6 +52,11 @@ impl From<Value> for Answers {
 impl Answers {
     pub(crate) fn asks_to_read_again(&self) -> bool {
         self.is_yes(READ_AGAIN)
+    }
+
+    pub(crate) fn export_folder(&self) -> Option<&Path> {
+        self.has(EXPORT_FOLDER)
+            .then(|| Path::new(self.get(EXPORT_FOLDER)))
     }
 
     pub(crate) fn limited_to(mut self, asked: &BTreeSet<String>) -> Self {

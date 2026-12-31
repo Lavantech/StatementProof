@@ -14,7 +14,7 @@ mod transactions;
 mod wording;
 
 pub(crate) use answers::Answers;
-pub(crate) use folder_form::folder_form;
+pub(crate) use folder_form::{WHERE_TO_SAVE_FORM, reading_form, saving_form, where_to_save_form};
 pub(crate) use form::{Choice, Form, Kind, Question};
 pub(crate) use item_form::item_form;
 pub(crate) use notice::notice;

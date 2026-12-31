@@ -1,10 +1,10 @@
 use serde_json::{Value, json};
 use statementproof_made_up_statements::draw_pages;
 
-use crate::assistant::Assistant;
+use crate::assistant::{Assistant, Owner, accept, ways_to_ask};
 use crate::bank_files::BankFiles;
 use crate::mood::Mood;
-use crate::shown_forms::without_facts;
+use crate::shown_forms::{without_facts, without_outbox};
 use crate::synthetic_statement::text_of;
 use crate::written_reading::written_reading;
 
@@ -122,5 +122,30 @@ async fn no_other_answer_contains_statement_data_file_names_or_folders() {
     for answer in answers {
         assert_hides(&answer, &PRINTED);
         assert_hides(&answer, &NAMES_OF_FILES);
+    }
+}
+
+#[tokio::test]
+async fn no_answer_names_the_folder_that_the_user_typed() {
+    let files = with_every_kind_of_statement();
+    let folder = files.folder("budget");
+    let owner = Owner::answering(move |shown, _| match shown {
+        0 => accept(json!({ "folder": folder })),
+        _ => accept(json!({ "folder": "budget" })),
+    });
+    let [way, _] = ways_to_ask();
+    let assistant = Assistant::connect_for(owner, &without_outbox(&files, ""), way).await;
+    assistant.read_pages(Mood::Careful).await;
+
+    for (tool, error) in [
+        ("export_statements", json!("export_folder_required")),
+        ("ask_where_to_save", Value::Null),
+        ("export_statements", Value::Null),
+        ("ask_where_to_save", json!("full_path_required")),
+        ("list_statements", Value::Null),
+    ] {
+        let answer = assistant.call(tool, json!({})).await;
+        assert_eq!(answer["structuredContent"]["error"], error);
+        assert_hides(&answer, &["budget"]);
     }
 }
