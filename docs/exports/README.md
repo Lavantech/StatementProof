@@ -23,9 +23,9 @@ Every transaction has a type: `Purchase`, `Cash advance`, `Interest`, `Fee`, `Ot
 A category is only there when your statement prints one, and it is exported exactly as printed. StatementProof never chooses a category. Your finance program does that better, because it knows your other accounts.
 
 - **CSV and XLSX** have a `Type` and a `Category` column.
-- **OFX** has its own list of types. A cash advance is `CASH`, interest is `INT`, a fee is `FEE` and a payment is `PAYMENT`. Every other charge is `DEBIT` and every other credit is `CREDIT`, because OFX has no better word for them. OFX has no field for a category, so the note of the transaction names it, such as `Category Restaurants`.
+- **OFX** has its own list of types. A cash advance is `CASH`, interest is `INT`, a fee is `FEE` and a payment is `PAYMENT`. Every other charge is `DEBIT` and every other credit is `CREDIT`, because OFX has no better word for them. The note of the transaction always names the exact type and the category, such as `Purchase | Category Restaurants`.
 
-Many finance programs show the note of an OFX transaction but not its type. If you want to see the types there, import the CSV file and choose what its `Type` column means.
+Many finance programs ignore the type of an OFX transaction but show its note, so you see the exact type there too. Whether you owe more or less always follows from the sign of the amount.
 
 ## Purchases in another currency
 
@@ -34,7 +34,7 @@ Many finance programs show the note of an OFX transaction but not its type. If y
 - **CSV and XLSX** have a column for each of the three. They are empty for a purchase in the currency of your card.
 - **OFX** has a note that finance programs show with the transaction, such as `Foreign amount 20.00 USD, exchange rate 1.36950`. The file also has the rate in the field that OFX has for it, when the foreign amount times the rate gives the charge.
 
-A statement that is already recorded is not read again, so it stays without these details.
+A statement that an older version recorded is not read again, so it stays without a type, a category and these details.
 
 ## Look at the transactions yourself
 

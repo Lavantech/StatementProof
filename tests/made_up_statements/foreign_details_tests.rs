@@ -182,8 +182,9 @@ proptest! {
         prop_assert_eq!(in_csv(&exported_as(Csv)), &expected);
         prop_assert_eq!(in_xlsx(&exported_as(XlsxFormat)), &expected);
         let ofx = String::from_utf8(exported_as(Ofx)).unwrap();
-        let memo = format!("<MEMO>Foreign amount {amount} {currency}, exchange rate {rate}</MEMO>");
-        prop_assert_eq!(ofx.matches("<MEMO>").count(), 1);
+        let memo =
+            format!("<MEMO>Purchase | Foreign amount {amount} {currency}, exchange rate {rate}</MEMO>");
+        prop_assert_eq!(ofx.matches("Foreign").count(), 1);
         prop_assert!(ofx.contains(&memo), "{ofx}");
     }
 

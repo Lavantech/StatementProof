@@ -72,7 +72,21 @@ fn an_ofx_library_by_someone_else_reads_the_types() {
 }
 
 #[test]
-fn an_ofx_file_reads_back_the_types_that_its_format_has() {
+fn an_ofx_file_names_every_type_in_its_memo() {
+    let file = write_text(Ofx, &one_of_each());
+
+    let memos: Vec<Option<&str>> = file
+        .split("</STMTTRN>")
+        .take(KINDS.len())
+        .map(|entry| Some(entry.split_once("<MEMO>")?.1.split_once("</MEMO>")?.0))
+        .collect();
+
+    let names = KINDS.map(|(kind, name, _)| kind.map(|_| name));
+    assert_eq!(memos, names);
+}
+
+#[test]
+fn an_ofx_file_reads_back_every_type() {
     let file = write_text(Ofx, &one_of_each());
 
     let Some(ExportedContents::Statement(statement)) = OfxCsvXlsx.read(Ofx, file.as_bytes()) else {
@@ -84,8 +98,20 @@ fn an_ofx_file_reads_back_the_types_that_its_format_has() {
         .iter()
         .map(|transaction| transaction.kind)
         .collect();
-    let without_a_type_in_ofx = [Purchase, OtherCharge, Refund, OtherCredit];
-    let expected =
-        KINDS.map(|(kind, _, _)| kind.filter(|kind| !without_a_type_in_ofx.contains(kind)));
-    assert_eq!(kinds, expected);
+    assert_eq!(kinds, KINDS.map(|(kind, _, _)| kind));
+}
+
+#[test]
+fn an_ofx_file_whose_memo_and_type_disagree_is_refused() {
+    let file = write_text(Ofx, &one_of_each());
+    for (from, to) in [
+        ("<MEMO>Fee<", "<MEMO>Interest<"),
+        ("<MEMO>Purchase<", "<MEMO>Cash advance<"),
+        ("<MEMO>Refund<", "<MEMO>Payment<"),
+        ("<MEMO>Payment</MEMO>\n", ""),
+    ] {
+        let changed = file.replacen(from, to, 1);
+        assert_ne!(changed, file, "{from}");
+        assert!(OfxCsvXlsx.read(Ofx, changed.as_bytes()).is_none(), "{from}");
+    }
 }
