@@ -62,7 +62,7 @@ jobs:
           docker build --tag statementproof --build-context build=built .
           docker run --rm statementproof --version
       - name: Test access, recovery and performance in Docker
-        run: cargo test --locked --package statementproof-program --test container_tests -- --ignored --nocapture
+        run: cargo test --locked --release --package statementproof-program --test container_tests -- --ignored --nocapture
 
   dependencies-and-secrets:
     runs-on: ubuntu-latest

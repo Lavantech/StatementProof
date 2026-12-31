@@ -7,10 +7,10 @@ use crate::{
     StatementRecords, StoreProblem, assess_pdf,
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnreadPage {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnreadPage<'a> {
     pub pdf: Fingerprint,
-    pub page: PrintedPage,
+    pub page: &'a PrintedPage,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,45 +19,44 @@ pub enum ReadingProblem {
     Store(StoreProblem),
 }
 
-pub fn unread_pages(
-    intake: &StatementIntake,
+pub fn unread_pages<'a>(
+    statements: impl IntoIterator<Item = &'a StatementPdf>,
     rules: &AssessmentRules<'_>,
     records: &impl StatementRecords,
-) -> Result<Vec<UnreadPage>, StoreProblem> {
+) -> Result<Vec<UnreadPage<'a>>, StoreProblem> {
     let decisions = records.decisions()?;
     let mut unread = Vec::new();
-    for statement in &intake.statements {
+    for statement in statements {
+        let pages = pages_without_a_reading(statement, records)?;
+        if pages.is_empty() {
+            continue;
+        }
         let assessment = assess_pdf(statement, &decisions, rules, records)?;
-        unread.extend(unread_pages_of(statement, &assessment.result, records)?);
+        if waits_for_a_reading(&assessment.result) {
+            unread.extend(pages);
+        }
     }
     Ok(unread)
 }
 
-pub fn unread_pages_of(
-    statement: &StatementPdf,
+pub fn unread_pages_of<'a>(
+    statement: &'a StatementPdf,
     result: &ItemResult,
     proposals: &impl ProposalStore,
-) -> Result<Vec<UnreadPage>, StoreProblem> {
-    let (true, Ok(evidence)) = (waits_for_a_reading(result), &statement.evidence) else {
-        return Ok(Vec::new());
-    };
-    let known = proposals.proposals(&statement.fingerprint)?;
-    let pages = evidence.text.pages.iter();
-    Ok(pages
-        .filter(|page| !known.contains_key(&page.number))
-        .map(|page| UnreadPage {
-            pdf: statement.fingerprint,
-            page: page.clone(),
-        })
-        .collect())
+) -> Result<Vec<UnreadPage<'a>>, StoreProblem> {
+    if waits_for_a_reading(result) {
+        pages_without_a_reading(statement, proposals)
+    } else {
+        Ok(Vec::new())
+    }
 }
 
 pub fn record_reading(
-    unread: &UnreadPage,
+    unread: &UnreadPage<'_>,
     proposals: &[ProposedTransaction],
     store: &mut impl ProposalStore,
 ) -> Result<(), ReadingProblem> {
-    let misreadings = misreadings_of_a_page(proposals, &unread.page);
+    let misreadings = misreadings_of_a_page(proposals, unread.page);
     if !misreadings.is_empty() {
         return Err(ReadingProblem::Misread(misreadings));
     }
@@ -104,6 +103,22 @@ pub(crate) fn proposals_of_every_page(
     let numbers = pages.iter().map(|page| page.number);
     Ok(numbers
         .map(|number| Some((number, known.remove(&number)?)))
+        .collect())
+}
+
+fn pages_without_a_reading<'a>(
+    statement: &'a StatementPdf,
+    proposals: &impl ProposalStore,
+) -> Result<Vec<UnreadPage<'a>>, StoreProblem> {
+    let Ok(evidence) = &statement.evidence else {
+        return Ok(Vec::new());
+    };
+    let pdf = statement.fingerprint;
+    let read = proposals.pages_read(&pdf)?;
+    let pages = evidence.text.pages.iter();
+    Ok(pages
+        .filter(|page| !read.contains(&page.number))
+        .map(|page| UnreadPage { pdf, page })
         .collect())
 }
 

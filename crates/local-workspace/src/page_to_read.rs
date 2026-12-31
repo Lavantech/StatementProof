@@ -58,15 +58,18 @@ impl PageMistake {
 }
 
 pub(crate) fn page_id(pdf: Fingerprint, page: usize) -> String {
-    let pdf: String = pdf.to_string().chars().take(PDF_DIGITS_IN_AN_ID).collect();
-    format!("{pdf}-{page}")
+    format!("{}-{page}", pdf_id(pdf))
 }
 
-pub(crate) fn next_pages(unread: &[UnreadPage]) -> Vec<PageToRead> {
+pub(crate) fn pdf_id(pdf: Fingerprint) -> String {
+    pdf.to_string().chars().take(PDF_DIGITS_IN_AN_ID).collect()
+}
+
+pub(crate) fn next_pages(unread: &[UnreadPage<'_>]) -> Vec<PageToRead> {
     let mut pages = Vec::new();
     let mut room = MOST_CHARACTERS_AT_ONCE;
     for unread in unread {
-        let lines = HiddenPage::of(&unread.page).into_lines();
+        let lines = HiddenPage::of(unread.page).into_lines();
         let left = room.checked_sub(lines.iter().map(String::len).sum());
         if left.is_none() && !pages.is_empty() {
             break;

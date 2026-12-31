@@ -1,14 +1,17 @@
-use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use statementproof_application::{
     Document, DuplicateFile, EvidenceMemory, EvidenceProblem, EvidenceReader, FileListing,
-    FileProblem, RefusedFile, StatementEvidence, StatementFile, StatementIntake, StatementPdf,
-    StatementSource, TooManyFiles, take_in_statements,
+    FileProblem, NoEvidence, RefusedFile, StatementEvidence, StatementFile, StatementIntake,
+    StatementPdf, StatementSource, TooManyFiles, take_in_statements,
 };
 use statementproof_domain::{EntryDates, Fingerprint};
 
 use crate::agreeing_statement::{Entry, agreeing_statement, march};
+use crate::pdfs::key;
 
 struct InMemoryFiles<'a>(&'a [(&'a str, &'a str)]);
 
@@ -16,7 +19,7 @@ struct FullFolder;
 
 #[derive(Default)]
 struct CentsOnlyReader {
-    readings: Cell<usize>,
+    readings: AtomicUsize,
 }
 
 fn file(name: &str) -> StatementFile {
@@ -78,7 +81,7 @@ impl StatementSource for FullFolder {
 
 impl EvidenceReader for CentsOnlyReader {
     fn read_evidence(&self, document: &[u8]) -> Result<StatementEvidence, EvidenceProblem> {
-        self.readings.update(|readings| readings + 1);
+        self.readings.fetch_add(1, Ordering::Relaxed);
         match str::from_utf8(document).unwrap() {
             "slow" => Err(EvidenceProblem::TookTooLong),
             "damaged" => Err(EvidenceProblem::Damaged),
@@ -101,7 +104,7 @@ fn read(name: &str, cents: &str) -> StatementPdf {
     StatementPdf {
         file: file(name),
         fingerprint: fingerprint(cents),
-        evidence: Ok(statement_of(cents.parse().unwrap())),
+        evidence: Ok(Arc::new(statement_of(cents.parse().unwrap()))),
     }
 }
 
@@ -110,6 +113,7 @@ fn take_in(files: &[(&str, &str)]) -> StatementIntake {
         &InMemoryFiles(files),
         &CentsOnlyReader::default(),
         &EvidenceMemory::default(),
+        &BTreeMap::new(),
     )
     .unwrap()
 }
@@ -135,7 +139,7 @@ fn a_pdf_that_cannot_be_read_does_not_stop_the_others() {
             StatementPdf {
                 file: file("a.pdf"),
                 fingerprint: fingerprint("damaged"),
-                evidence: Err(EvidenceProblem::Damaged),
+                evidence: Err(NoEvidence::Problem(EvidenceProblem::Damaged)),
             },
             read("b.pdf", "-1250"),
         ]
@@ -191,6 +195,7 @@ fn a_folder_with_too_many_files_is_not_read() {
         &FullFolder,
         &CentsOnlyReader::default(),
         &EvidenceMemory::default(),
+        &BTreeMap::new(),
     );
 
     assert_eq!(taken.unwrap_err(), TooManyFiles);
@@ -213,8 +218,16 @@ fn read_in_turn(visits: &[&[(&str, &str)]]) -> Vec<(usize, Vec<StatementPdf>)> {
     let reader = CentsOnlyReader::default();
     let already_read = EvidenceMemory::default();
     let visit = |files: &&[(&str, &str)]| {
-        let intake = take_in_statements(&InMemoryFiles(files), &reader, &already_read);
-        (reader.readings.take(), intake.unwrap().statements)
+        let intake = take_in_statements(
+            &InMemoryFiles(files),
+            &reader,
+            &already_read,
+            &BTreeMap::new(),
+        );
+        (
+            reader.readings.swap(0, Ordering::Relaxed),
+            intake.unwrap().statements,
+        )
     };
     visits.iter().map(visit).collect()
 }
@@ -236,6 +249,34 @@ fn a_pdf_is_read_once_while_it_stays_in_the_folder() {
     assert_eq!(readings, [2, 0, 1, 1]);
     assert_eq!(visits[1].1, visits[0].1);
     assert_ne!(visits[2].1, visits[0].1);
+}
+
+#[test]
+fn a_recorded_pdf_is_counted_but_never_read_again() {
+    let files = [("april.pdf", "-777"), ("march.pdf", "-1250")];
+    let reader = CentsOnlyReader::default();
+    let recorded = key("1234");
+
+    let intake = take_in_statements(
+        &InMemoryFiles(&files),
+        &reader,
+        &EvidenceMemory::default(),
+        &BTreeMap::from([(fingerprint("-1250"), recorded.clone())]),
+    )
+    .unwrap();
+
+    assert_eq!(reader.readings.into_inner(), 1);
+    assert_eq!(
+        intake.statements,
+        [
+            read("april.pdf", "-777"),
+            StatementPdf {
+                file: file("march.pdf"),
+                fingerprint: fingerprint("-1250"),
+                evidence: Err(NoEvidence::AlreadyRecorded(recorded)),
+            },
+        ]
+    );
 }
 
 #[test]

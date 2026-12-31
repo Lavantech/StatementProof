@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use statementproof_domain::{Fingerprint, private_debug};
 
-pub trait StatementSource {
+pub trait StatementSource: Sync {
     fn list(&self) -> Result<FileListing, TooManyFiles>;
 
     fn read(&self, file: &StatementFile) -> Result<Document, FileProblem>;

@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use statementproof_application::ItemResult::{Corrected, NeedsReview, New, Unchanged};
 use statementproof_application::{
-    Evidence, EvidenceProblem, ItemResult, ReviewCause, StatementIntake, StatementPdf,
+    Evidence, EvidenceProblem, ItemResult, NoEvidence, ReviewCause, StatementIntake, StatementPdf,
     StoreProblem, process_statements,
 };
 use statementproof_domain::AmountOwed;
@@ -61,10 +61,24 @@ fn a_statement_is_recorded_once_and_corrected_later() {
 }
 
 #[test]
+fn a_pdf_that_is_already_recorded_is_not_recorded_again() {
+    let mut known = pdf(1, "CAFE", |_| {});
+    known.evidence = Err(NoEvidence::AlreadyRecorded(key("1234")));
+    let mut store = InMemoryStore {
+        fails_at: Some(known.fingerprint),
+        ..InMemoryStore::default()
+    };
+
+    let review = process_statements(intake(vec![known]), &RULES, &mut store).unwrap();
+
+    assert_eq!(review.items[0].assessment.result, Unchanged(key("1234")));
+}
+
+#[test]
 fn a_blocked_statement_does_not_stop_the_next_one() {
     let mut store = InMemoryStore::default();
     let mut damaged = pdf(2, "CAFE", |_| {});
-    damaged.evidence = Err(EvidenceProblem::Damaged);
+    damaged.evidence = Err(NoEvidence::Problem(EvidenceProblem::Damaged));
 
     let results = process(
         &mut store,

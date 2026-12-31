@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use statementproof_application::{
     AssessmentRules, EvidenceMemory, MissingPostingDates, ProposalStore, ProposedTransaction,
     process_statements, record_reading, take_in_statements, unread_pages,
@@ -27,9 +29,14 @@ pub(crate) fn measure_with(
     let file = OneFile {
         bytes: statement.pdf(),
     };
-    let intake =
-        take_in_statements(&file, &PdfStatementReader, &EvidenceMemory::default()).unwrap();
-    for unread in unread_pages(&intake, &rules, &store).unwrap() {
+    let intake = take_in_statements(
+        &file,
+        &PdfStatementReader,
+        &EvidenceMemory::default(),
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    for unread in unread_pages(&intake.statements, &rules, &store).unwrap() {
         let mut answer = right_answer(statement.pages[unread.page.number - 1]);
         mistake(unread.page.number, &mut answer);
         if record_reading(&unread, &answer, &mut store).is_err() {

@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use statementproof_application::{
     ConfirmedStatement, Evidence, OwnerDecision, OwnerDecisions, ProposalStore, StatementEvidence,
@@ -49,7 +50,7 @@ pub(crate) fn pdf_listing(
     StatementPdf {
         file: StatementFile::new(PathBuf::from("inbox"), PathBuf::from("file")),
         fingerprint: Fingerprint::from_sha256([fingerprint; 32]),
-        evidence: Ok(evidence),
+        evidence: Ok(Arc::new(evidence)),
     }
 }
 

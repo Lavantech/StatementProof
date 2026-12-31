@@ -67,6 +67,7 @@ Each crate has its own tests in `tests/`. These cover more than one crate.
 | --- | --- |
 | Dates and exact amounts | [jiff](https://crates.io/crates/jiff), [rust_decimal](https://crates.io/crates/rust_decimal) |
 | Reading PDF | [pdf_oxide](https://crates.io/crates/pdf_oxide) |
+| Reading and writing several files at the same time | [rayon](https://crates.io/crates/rayon) |
 | Staying inside permitted folders and publishing a file in one step | [cap-std](https://crates.io/crates/cap-std), [cap-tempfile](https://crates.io/crates/cap-tempfile) |
 | Writing OFX and reading it back | [quick-xml](https://crates.io/crates/quick-xml), [roxmltree](https://crates.io/crates/roxmltree) |
 | Writing CSV and reading it back | [csv](https://crates.io/crates/csv) |
@@ -94,7 +95,7 @@ A workspace is what one configuration file names: the folders, the outbox, and a
 
 Old details are forgotten when the store is opened and each time statements are processed. The days count from the first export of each transaction, so exporting everything again postpones nothing. Switching from Persistent to Hybrid forgets right away what is already old enough, and that cannot be undone. Switching back keeps new details from then on.
 
-Each statement is recorded in a database transaction of its own, so an interruption leaves it complete or not at all. The next export processes every statement again, and a recorded one is unchanged. This takes a moment, because the slow part, the reading, happens before it.
+Each statement is recorded in a database transaction of its own, so an interruption leaves it complete or not at all. The next export recognizes the PDF of a recorded statement by its fingerprint and does not read it again.
 
 Each page that the assistant read is checked and saved at once. When the assistant stops in the middle, the next one starts at the first page that was not read. In a stateless workspace the readings are lost with the program.
 

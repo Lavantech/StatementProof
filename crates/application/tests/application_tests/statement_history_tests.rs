@@ -22,10 +22,10 @@ fn compare(before: Vec<PostedTransaction>, after: Vec<PostedTransaction>) -> His
 }
 
 fn corrected(comparison: HistoryComparison) -> Correction {
-    match comparison {
-        Corrected(correction) => correction,
-        other => panic!("expected a correction and got {other:?}"),
-    }
+    let Corrected(correction) = comparison else {
+        panic!("the comparison finds no correction");
+    };
+    correction
 }
 
 fn cafe(id: Option<&str>) -> PostedTransaction {

@@ -29,8 +29,7 @@ impl OutboxFolder {
             .set_permissions(Permissions::from_mode(OWNER_ONLY))?;
         file.write_all(content)?;
         file.as_file().sync_all()?;
-        file.replace(name)?;
-        self.directory.open(".")?.sync_all()
+        file.replace(name)
     }
 }
 
@@ -61,5 +60,12 @@ impl Outbox for OutboxFolder {
             Err(_) => return Err(OutboxProblem::Unwritable),
         }
         Ok(PublishedFile { name, fingerprint })
+    }
+
+    fn keep_published_files(&self) -> Result<(), OutboxProblem> {
+        let directory = self.directory.open(".");
+        directory
+            .and_then(|directory| directory.sync_all())
+            .map_err(|_| OutboxProblem::Unwritable)
     }
 }

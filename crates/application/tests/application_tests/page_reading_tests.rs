@@ -5,7 +5,7 @@ use statementproof_application::{
     Misreading, Mistake, OwnerDecisions, PrintedDates, ProposalStore, ProposedTransaction,
     ReadingProblem, ReviewCause, StatementEntry, StatementEvidence, StatementPdf, StoreProblem,
     assess_pdf, discard_wrong_reading, find_misreadings, process_statements, record_reading,
-    unread_pages,
+    unread_pages, unread_pages_of,
 };
 use statementproof_domain::{AmountOwed, Currency, Date, StatementPeriod};
 
@@ -33,7 +33,7 @@ fn right_answer() -> Vec<ProposedTransaction> {
 }
 
 fn unread(store: &InMemoryStore, pdfs: &[StatementPdf]) -> Vec<(u8, usize)> {
-    let unread = unread_pages(&intake(pdfs.to_vec()), &RULES, store).unwrap();
+    let unread = unread_pages(pdfs, &RULES, store).unwrap();
     unread
         .into_iter()
         .map(|unread| (unread.pdf.sha256()[0], unread.page.number))
@@ -45,7 +45,7 @@ fn read_next_page(
     pdf: &StatementPdf,
     answer: &[ProposedTransaction],
 ) -> Result<(), ReadingProblem> {
-    let unread = unread_pages(&intake(vec![pdf.clone()]), &RULES, store).unwrap();
+    let unread = unread_pages([pdf], &RULES, store).unwrap();
     record_reading(&unread[0], answer, store)
 }
 
@@ -147,6 +147,21 @@ fn an_interrupted_reading_continues_with_the_missing_page() {
         process(&mut store, &pdfs[..1])[..],
         [ItemResult::New(_)]
     ));
+}
+
+#[test]
+fn only_a_result_that_waits_for_the_pages_names_them() {
+    let pdf = pdf_printing(1, &[PAGE, EMPTY_PAGE], |_| {});
+    let mut store = InMemoryStore::default();
+    read_next_page(&mut store, &pdf, &right_answer()).unwrap();
+    let unread_after = |result: &ItemResult| {
+        let unread = unread_pages_of(&pdf, result, &store).unwrap();
+        let numbers = unread.iter().map(|unread| unread.page.number);
+        numbers.collect::<Vec<_>>()
+    };
+
+    assert_eq!(unread_after(&review([ReviewCause::PagesNotRead])), [2]);
+    assert_eq!(unread_after(&ItemResult::Unchanged(key("1234"))), []);
 }
 
 #[test]

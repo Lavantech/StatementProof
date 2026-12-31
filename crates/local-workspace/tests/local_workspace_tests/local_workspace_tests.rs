@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
 use statementproof_application::{
-    ConfirmedStatement, DecisionProblem, Finding, ItemResult, ReviewCause, StoreProblem,
+    ConfirmedStatement, DecisionProblem, ExportScope, Finding, ItemResult, ReviewCause,
+    StatementExport, StoreProblem,
 };
 use statementproof_domain::{AmountOwed, MaskedAccount};
 use statementproof_local_workspace::{Configuration, LocalWorkspace, ProcessingProblem};
@@ -35,6 +36,11 @@ impl Home {
             files,
             workspace: LocalWorkspace::open(configuration).unwrap(),
         }
+    }
+
+    fn export(&self, scope: ExportScope) -> Vec<StatementExport> {
+        let recorded = self.workspace.statements().unwrap();
+        self.workspace.export(scope, &recorded, &BTreeSet::new())
     }
 
     fn process(&self) -> Vec<ItemResult> {
@@ -77,24 +83,9 @@ fn proven_statements_are_recorded_and_can_be_exported() {
         [ItemResult::New(_), ItemResult::New(_)]
     ));
     assert_eq!(home.workspace.statements().unwrap().len(), 2);
-    assert_eq!(
-        home.workspace
-            .export(NewAndCorrected, &BTreeSet::new())
-            .unwrap()
-            .len(),
-        2
-    );
-    assert_eq!(
-        home.workspace.export(NewAndCorrected, &BTreeSet::new()),
-        Ok(vec![])
-    );
-    assert_eq!(
-        home.workspace
-            .export(Everything, &BTreeSet::new())
-            .unwrap()
-            .len(),
-        2
-    );
+    assert_eq!(home.export(NewAndCorrected).len(), 2);
+    assert_eq!(home.export(NewAndCorrected), []);
+    assert_eq!(home.export(Everything).len(), 2);
     assert_eq!(file_names(&home.files.folder("outbox")).len(), 2);
 }
 
@@ -111,8 +102,7 @@ fn processing_forgets_the_details_of_an_old_export() {
     let settings = "retention = { hybrid = { days_after_export = 0 } }";
     let home = Home::new(with_months(1), settings);
     home.process();
-    let everything = BTreeSet::new();
-    home.workspace.export(NewAndCorrected, &everything).unwrap();
+    home.export(NewAndCorrected);
     let has_details = || home.workspace.statements().unwrap()[0].details.is_some();
     assert!(has_details());
 
@@ -147,8 +137,8 @@ fn a_pdf_that_cannot_be_read_stops_nothing_else() {
     let unreadable = ItemResult::NeedsReview(BTreeSet::from([ReviewCause::PdfUnreadable]));
     assert_eq!(results.len(), 2);
     assert!(results.contains(&unreadable));
-    let exports = home.workspace.export(NewAndCorrected, &BTreeSet::new());
-    assert_eq!(exports.unwrap().len(), 1);
+    let exports = home.export(NewAndCorrected);
+    assert_eq!(exports.len(), 1);
 }
 
 #[test]
@@ -212,13 +202,7 @@ fn a_stateless_workspace_exports_while_it_runs() {
 
     home.process();
 
-    assert_eq!(
-        home.workspace
-            .export(NewAndCorrected, &BTreeSet::new())
-            .unwrap()
-            .len(),
-        1
-    );
+    assert_eq!(home.export(NewAndCorrected).len(), 1);
 }
 
 #[test]

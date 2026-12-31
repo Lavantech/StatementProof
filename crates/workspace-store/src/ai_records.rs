@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, Row, params};
 use statementproof_application::{
@@ -14,6 +16,17 @@ const REDUCES_DEBT: &str = "reduces_debt";
 impl ProposalStore for WorkspaceStore {
     fn proposals(&self, pdf: &Fingerprint) -> Result<ProposedPages, StoreProblem> {
         read_pages(&self.connection(), pdf).map_err(store_problem)
+    }
+
+    fn pages_read(&self, pdf: &Fingerprint) -> Result<BTreeSet<usize>, StoreProblem> {
+        self.connection()
+            .prepare_cached("SELECT page FROM ai_page_readings WHERE pdf_sha256 = ?1")
+            .and_then(|mut query| {
+                query
+                    .query_map([pdf.sha256().as_slice()], |row| row.get("page"))?
+                    .collect()
+            })
+            .map_err(store_problem)
     }
 
     fn record_proposals(

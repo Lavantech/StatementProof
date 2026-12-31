@@ -1,6 +1,9 @@
-use crate::statement_words::{is_listed, is_number};
+use std::sync::LazyLock;
 
-const MONTHS: &str = include_str!("month_names.txt");
+use crate::statement_words::{WordList, is_number};
+
+static MONTHS: LazyLock<WordList> =
+    LazyLock::new(|| WordList::new(include_str!("month_names.txt")));
 const LONGEST_MONTH_OR_DAY: usize = 2;
 const LENGTH_OF_A_YEAR: usize = 4;
 const LENGTH_OF_A_SHORT_YEAR: usize = 2;
@@ -9,7 +12,7 @@ const MOST_DAYS_IN_A_MONTH: u8 = 31;
 
 pub(crate) fn is_a_month(word: &str) -> bool {
     let word = word.trim_matches(|letter: char| !letter.is_alphanumeric());
-    is_listed(MONTHS, word)
+    MONTHS.has(word)
 }
 
 pub(crate) fn is_beside_a_number(before: &[&str], after: &[&str]) -> bool {

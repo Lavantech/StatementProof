@@ -6,7 +6,7 @@ use statementproof_domain::{
 
 use crate::PrintedText;
 
-pub trait EvidenceReader {
+pub trait EvidenceReader: Sync {
     fn read_evidence(&self, document: &[u8]) -> Result<StatementEvidence, EvidenceProblem>;
 }
 

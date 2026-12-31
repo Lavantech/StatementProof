@@ -349,6 +349,6 @@ fn debug_output_hides_what_the_statement_says() {
     );
 
     for private in ["1234", "118475", "1,184", "8475", "GROCER", "2026"] {
-        assert!(!output.contains(private), "{output}");
+        assert!(!output.contains(private), "{private}");
     }
 }

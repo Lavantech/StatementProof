@@ -16,6 +16,14 @@ pub trait StatementHistory {
         period: StatementPeriod,
     ) -> Result<Vec<RecordedStatement>, StoreProblem>;
 
+    fn balances_sharing_days(
+        &self,
+        account: &MaskedAccount,
+        period: StatementPeriod,
+    ) -> Result<Vec<RecordedBalances>, StoreProblem>;
+
+    fn recorded_pdfs(&self) -> Result<BTreeMap<Fingerprint, StatementKey>, StoreProblem>;
+
     fn bank_ids_outside(&self, statement: &StatementKey) -> Result<BTreeSet<String>, StoreProblem>;
 
     fn record_result(&mut self, pdf: &Fingerprint, result: &ItemResult)
@@ -41,6 +49,14 @@ pub enum StoreProblem {
 pub struct StatementRevision {
     pub key: StatementKey,
     pub revision: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordedBalances {
+    pub key: StatementKey,
+    pub opening_balance: AmountOwed,
+    pub closing_balance: AmountOwed,
+    pub is_forgotten: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

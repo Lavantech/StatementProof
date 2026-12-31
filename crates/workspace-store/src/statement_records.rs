@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, Row, params};
 use statementproof_application::{
-    ExportFormat, ItemResult, PostedTransaction, PublishedFile, RecordedStatement,
-    StatementContents, StatementHistory, StatementKey, StatementRevision, StoreProblem,
-    VerifiedStatement,
+    ExportFormat, ItemResult, PostedTransaction, PublishedFile, RecordedBalances,
+    RecordedStatement, StatementContents, StatementHistory, StatementKey, StatementRevision,
+    StoreProblem, VerifiedStatement,
 };
 use statementproof_domain::{AmountOwed, Date, Fingerprint, MaskedAccount, Money, StatementPeriod};
 
@@ -23,6 +23,11 @@ const STATEMENTS: &str = "
         AND (?2 IS NULL OR last_day >= ?2)
         AND (?3 IS NULL OR first_day <= ?3)
     ORDER BY account_digits, currency, first_day, last_day";
+const RECORDED_PDFS: &str = "
+    SELECT DISTINCT pdf_sha256, account_digits, currency, first_day, last_day
+    FROM ai_page_readings
+    JOIN statements ON statements.id = ai_page_readings.statement
+    WHERE details_forgotten = 0";
 const BANK_IDS_OUTSIDE: &str = "
     SELECT bank_id
     FROM current_transactions
@@ -61,6 +66,40 @@ impl StatementHistory for WorkspaceStore {
             Some(period.first()),
             Some(period.last()),
         )
+    }
+
+    fn balances_sharing_days(
+        &self,
+        account: &MaskedAccount,
+        period: StatementPeriod,
+    ) -> Result<Vec<RecordedBalances>, StoreProblem> {
+        let rows = read_rows(
+            &self.connection(),
+            Some(account.last_digits()),
+            Some(period.first()),
+            Some(period.last()),
+        )?;
+        let balances = rows.into_iter().map(|row| RecordedBalances {
+            key: row.revision.key,
+            opening_balance: row.opening_balance,
+            closing_balance: row.closing_balance,
+            is_forgotten: row.is_forgotten,
+        });
+        Ok(balances.collect())
+    }
+
+    fn recorded_pdfs(&self) -> Result<BTreeMap<Fingerprint, StatementKey>, StoreProblem> {
+        self.connection()
+            .prepare_cached(RECORDED_PDFS)
+            .and_then(|mut query| {
+                query
+                    .query_map([], |row| {
+                        let pdf = Fingerprint::from_sha256(row.get("pdf_sha256")?);
+                        Ok((pdf, statement_key(row)?))
+                    })?
+                    .collect()
+            })
+            .map_err(store_problem)
     }
 
     fn bank_ids_outside(&self, statement: &StatementKey) -> Result<BTreeSet<String>, StoreProblem> {
@@ -124,21 +163,8 @@ fn read_statements(
     from: Option<Date>,
     until: Option<Date>,
 ) -> Result<Vec<RecordedStatement>, StoreProblem> {
-    let mut query = connection
-        .prepare_cached(STATEMENTS)
-        .map_err(store_problem)?;
-    let rows: Vec<StatementRow> = query
-        .query_map(
-            params![
-                account_digits,
-                from.map(|day| day.to_string()),
-                until.map(|day| day.to_string()),
-            ],
-            statement_row,
-        )
-        .and_then(Iterator::collect)
-        .map_err(store_problem)?;
-    rows.into_iter()
+    read_rows(connection, account_digits, from, until)?
+        .into_iter()
         .map(|row| {
             let details = if row.is_forgotten {
                 None
@@ -156,21 +182,48 @@ fn read_statements(
         .collect()
 }
 
-fn statement_row(row: &Row<'_>) -> rusqlite::Result<StatementRow> {
+fn read_rows(
+    connection: &Connection,
+    account_digits: Option<&str>,
+    from: Option<Date>,
+    until: Option<Date>,
+) -> Result<Vec<StatementRow>, StoreProblem> {
+    connection
+        .prepare_cached(STATEMENTS)
+        .and_then(|mut query| {
+            query
+                .query_map(
+                    params![
+                        account_digits,
+                        from.map(|day| day.to_string()),
+                        until.map(|day| day.to_string()),
+                    ],
+                    statement_row,
+                )?
+                .collect()
+        })
+        .map_err(store_problem)
+}
+
+fn statement_key(row: &Row<'_>) -> rusqlite::Result<StatementKey> {
     let Stored(first): Stored<Date> = row.get("first_day")?;
     let Stored(last): Stored<Date> = row.get("last_day")?;
     let Stored(account) = row.get("account_digits")?;
     let Stored(currency) = row.get("currency")?;
-    let Stored(balance_date) = row.get("balance_date")?;
     let period = StatementPeriod::new(first, last).ok_or(FromSqlError::InvalidType)?;
+    Ok(StatementKey {
+        account,
+        currency,
+        period,
+    })
+}
+
+fn statement_row(row: &Row<'_>) -> rusqlite::Result<StatementRow> {
+    let Stored(balance_date) = row.get("balance_date")?;
     Ok(StatementRow {
         id: row.get("id")?,
         revision: StatementRevision {
-            key: StatementKey {
-                account,
-                currency,
-                period,
-            },
+            key: statement_key(row)?,
             revision: row.get("revision")?,
         },
         opening_balance: AmountOwed::from_cents(row.get("opening_cents")?),
@@ -190,14 +243,14 @@ fn read_statement(
         .map_err(store_problem)?;
     let transactions = query
         .query_map([statement.id], |row| {
-            let Stored(posted) = row.get("posted")?;
-            let transacted: Option<Stored<Date>> = row.get("transacted")?;
+            let (Stored(posted), transacted, cents, description, bank_id) = row.try_into()?;
+            let transacted: Option<Stored<Date>> = transacted;
             Ok(PostedTransaction {
                 posted,
                 transacted: transacted.map(|Stored(date)| date),
-                amount: Money::from_cents(row.get("cents")?, currency),
-                description: row.get("description")?,
-                bank_id: row.get("bank_id")?,
+                amount: Money::from_cents(cents, currency),
+                description,
+                bank_id,
             })
         })
         .and_then(Iterator::collect)
@@ -219,8 +272,8 @@ fn read_exported(
     let mut query = connection.prepare_cached(EXPORTED).map_err(store_problem)?;
     let rows = query
         .query_map([statement], |row| {
-            let Stored(format) = row.get("format")?;
-            Ok((format, row.get("position")?))
+            let (Stored(format), position) = row.try_into()?;
+            Ok((format, position))
         })
         .map_err(store_problem)?;
     let mut exported: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();

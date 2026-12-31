@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use statementproof_application::{
@@ -55,6 +56,9 @@ fn proposals_come_back_as_they_were_kept_for_each_page() {
         ProposedPages::from([(1, vec![payment()])])
     );
     assert_eq!(store.proposals(&pdf(3)).unwrap(), ProposedPages::new());
+    assert_eq!(store.pages_read(&pdf(1)).unwrap(), BTreeSet::from([3, 4]));
+    assert_eq!(store.pages_read(&pdf(2)).unwrap(), BTreeSet::from([1]));
+    assert_eq!(store.pages_read(&pdf(3)).unwrap(), BTreeSet::new());
 }
 
 #[test]
@@ -125,10 +129,15 @@ fn proposals_are_forgotten_with_the_details_of_their_statement() {
         days_after_export: 0,
     };
     assert_eq!(kept(&state.open_with(right_after_export)), [1, 1, 1]);
+    assert_eq!(
+        store.recorded_pdfs().unwrap(),
+        BTreeMap::from([(pdf(1), key("1234", 3)), (pdf(2), key("1234", 3))])
+    );
 
     export(&mut store, 1, &[0]).unwrap();
 
     assert_eq!(kept(&state.open_with(right_after_export)), [0, 0, 1]);
+    assert_eq!(store.recorded_pdfs().unwrap(), BTreeMap::new());
     let file = fs::read(state.file()).unwrap();
     let amount = b"$4.50";
     assert!(!file.windows(amount.len()).any(|part| part == amount));

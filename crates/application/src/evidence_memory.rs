@@ -1,26 +1,26 @@
 use std::collections::BTreeMap;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use statementproof_domain::Fingerprint;
 
 use crate::{EvidenceProblem, StatementEvidence};
 
-type Reading = Result<StatementEvidence, EvidenceProblem>;
+pub(crate) type EvidenceReading = Result<Arc<StatementEvidence>, EvidenceProblem>;
 
 #[derive(Debug, Default)]
 pub struct EvidenceMemory {
-    readings: Mutex<BTreeMap<Fingerprint, Reading>>,
+    readings: Mutex<BTreeMap<Fingerprint, EvidenceReading>>,
 }
 
 impl EvidenceMemory {
     pub(crate) fn recall(
         &self,
         fingerprint: Fingerprint,
-        read: impl FnOnce() -> Reading,
-    ) -> Reading {
+        read: impl FnOnce() -> Result<StatementEvidence, EvidenceProblem>,
+    ) -> EvidenceReading {
         let earlier = self.readings().get(&fingerprint).cloned();
         earlier.unwrap_or_else(|| {
-            let reading = read();
+            let reading = read().map(Arc::new);
             if reading != Err(EvidenceProblem::TookTooLong) {
                 self.readings().insert(fingerprint, reading.clone());
             }
@@ -33,7 +33,7 @@ impl EvidenceMemory {
             .retain(|fingerprint, _| is_present(fingerprint));
     }
 
-    fn readings(&self) -> MutexGuard<'_, BTreeMap<Fingerprint, Reading>> {
+    fn readings(&self) -> MutexGuard<'_, BTreeMap<Fingerprint, EvidenceReading>> {
         self.readings.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

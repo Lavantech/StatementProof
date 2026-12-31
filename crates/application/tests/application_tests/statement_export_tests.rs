@@ -1,5 +1,5 @@
-use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
 
 use statementproof_application::ExportFormat::{Csv, Ofx, Xlsx};
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
@@ -19,8 +19,9 @@ struct Files {
 }
 
 struct RecordingOutbox {
-    published: RefCell<Vec<(String, String, Vec<u8>)>>,
+    published: Mutex<Vec<(String, String, Vec<u8>)>>,
     problem: Option<OutboxProblem>,
+    loses_files: bool,
 }
 
 impl ExportFiles for Files {
@@ -45,10 +46,20 @@ impl Outbox for RecordingOutbox {
         if let Some(problem) = self.problem {
             return Err(problem);
         }
-        self.published
-            .borrow_mut()
-            .push((name.to_owned(), extension.to_owned(), content.to_vec()));
+        self.published.lock().unwrap().push((
+            name.to_owned(),
+            extension.to_owned(),
+            content.to_vec(),
+        ));
         Ok(published())
+    }
+
+    fn keep_published_files(&self) -> Result<(), OutboxProblem> {
+        if self.loses_files {
+            Err(OutboxProblem::Unwritable)
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -61,8 +72,9 @@ fn published() -> PublishedFile {
 
 fn outbox(problem: Option<OutboxProblem>) -> RecordingOutbox {
     RecordingOutbox {
-        published: RefCell::new(Vec::new()),
+        published: Mutex::new(Vec::new()),
         problem,
+        loses_files: false,
     }
 }
 
@@ -129,7 +141,8 @@ fn export(
         refused: None,
         read_back: copy.map(ExportedContents::Statement),
     };
-    export_statements(scope, store, &[Ofx].into(), &files, outbox).unwrap()
+    let recorded = store.recorded.clone();
+    export_statements(scope, &recorded, store, &[Ofx].into(), &files, outbox)
 }
 
 fn export_rows(
@@ -142,8 +155,15 @@ fn export_rows(
         refused: None,
         read_back: Some(ExportedContents::Rows(rows)),
     };
-    let exports =
-        export_statements(NewAndCorrected, store, &[format].into(), &files, outbox).unwrap();
+    let recorded = store.recorded.clone();
+    let exports = export_statements(
+        NewAndCorrected,
+        &recorded,
+        store,
+        &[format].into(),
+        &files,
+        outbox,
+    );
     exports.into_iter().map(|export| export.result).collect()
 }
 
@@ -176,7 +196,7 @@ fn a_file_that_reads_back_the_same_is_published_and_remembered() {
 
     assert_eq!(exports, result(exported(1)));
     assert_eq!(
-        outbox.published.into_inner(),
+        outbox.published.into_inner().unwrap(),
         [(
             "card-1234-2026-03-31".to_owned(),
             "ofx".to_owned(),
@@ -246,7 +266,7 @@ fn any_difference_in_the_file_stops_publication() {
         let exports = export(NewAndCorrected, &mut store, Some(copy), &outbox);
 
         assert_eq!(exports, result(Err(ExportProblem::FileDiffers)));
-        assert_eq!(outbox.published.into_inner(), []);
+        assert_eq!(outbox.published.into_inner().unwrap(), []);
         assert_eq!(store.exports, []);
     }
 }
@@ -259,7 +279,7 @@ fn a_file_the_reader_cannot_read_is_never_published() {
     let exports = export(NewAndCorrected, &mut store, None, &outbox);
 
     assert_eq!(exports, result(Err(ExportProblem::FileUnreadable)));
-    assert_eq!(outbox.published.into_inner(), []);
+    assert_eq!(outbox.published.into_inner().unwrap(), []);
     assert_eq!(store.exports, []);
 }
 
@@ -284,6 +304,25 @@ fn a_file_that_was_not_published_is_exported_again_next_time() {
 }
 
 #[test]
+fn a_file_that_a_power_cut_could_remove_does_not_count_as_exported() {
+    let mut store = store(vec![cafe()]);
+    let copy = || Some(faithful_copy(&[cafe()], -10_450));
+    let unsafe_outbox = RecordingOutbox {
+        loses_files: true,
+        ..outbox(None)
+    };
+
+    let refused = export(NewAndCorrected, &mut store, copy(), &unsafe_outbox);
+    let again = export(NewAndCorrected, &mut store, copy(), &outbox(None));
+
+    assert_eq!(
+        refused,
+        result(Err(ExportProblem::NotPublished(OutboxProblem::Unwritable)))
+    );
+    assert_eq!(again, result(exported(1)));
+}
+
+#[test]
 fn a_published_file_that_cannot_be_recorded_is_named_and_exported_again() {
     let mut store = store(vec![cafe()]);
     let april = key(day(4, 1), day(4, 30));
@@ -296,7 +335,7 @@ fn a_published_file_that_cannot_be_recorded_is_named_and_exported_again() {
 
     assert_eq!(export(), [Err(ExportProblem::NotRecorded), exported(1)]);
     assert_eq!(export(), [exported(1)]);
-    assert_eq!(outbox.published.into_inner().len(), 3);
+    assert_eq!(outbox.published.into_inner().unwrap().len(), 3);
 }
 
 #[test]
@@ -388,14 +427,15 @@ fn one_format_that_cannot_hold_a_statement_does_not_stop_the_others() {
         read_back: Some(ExportedContents::Rows(faithful_rows(&[cafe()]))),
     };
 
+    let recorded = store.recorded.clone();
     let exports = export_statements(
         NewAndCorrected,
+        &recorded,
         &mut store,
         &[Csv, Xlsx].into(),
         &files,
         &outbox,
-    )
-    .unwrap();
+    );
 
     let results: Vec<_> = exports
         .into_iter()
@@ -412,7 +452,7 @@ fn one_format_that_cannot_hold_a_statement_does_not_stop_the_others() {
         store.recorded[0].exported,
         BTreeMap::from([(Xlsx, BTreeSet::from([0]))])
     );
-    assert_eq!(outbox.published.into_inner()[0].1, "xlsx");
+    assert_eq!(outbox.published.into_inner().unwrap()[0].1, "xlsx");
 }
 
 #[test]
@@ -439,7 +479,7 @@ fn any_difference_in_the_rows_stops_publication() {
         let results = export_rows(Csv, &mut store, rows, &outbox);
 
         assert_eq!(results, [Err(ExportProblem::FileDiffers)]);
-        assert_eq!(outbox.published.into_inner(), []);
+        assert_eq!(outbox.published.into_inner().unwrap(), []);
         assert_eq!(store.exports, []);
     }
 }
