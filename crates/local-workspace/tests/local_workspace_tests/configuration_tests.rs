@@ -24,12 +24,13 @@ fn problem(text: &str) -> String {
 #[test]
 fn a_configuration_needs_only_its_folders() {
     let written = parse("").unwrap();
-    let default = Configuration::with_folders("/out".into(), "/state".into());
+    let default = Configuration::with_state("/state".into());
 
     assert_eq!(written.statements, [Path::new("/in"), Path::new("/more")]);
     assert_eq!(default.statements, [Path::new(""); 0]);
+    assert_eq!(written.outbox.as_deref(), Some(Path::new("/out")));
+    assert_eq!(default.outbox, None);
     for configuration in [written, default] {
-        assert_eq!(configuration.outbox, Path::new("/out"));
         assert_eq!(configuration.state, Path::new("/state"));
         assert_eq!(configuration.retention, Retention::Persistent);
         assert_eq!(
@@ -145,5 +146,12 @@ fn a_configuration_is_read_from_a_file() {
     fs::write(&path, FOLDERS).unwrap();
 
     let configuration = Configuration::read(&path).unwrap();
-    assert_eq!(configuration.outbox, Path::new("/out"));
+    assert_eq!(configuration.outbox.as_deref(), Some(Path::new("/out")));
+}
+
+#[test]
+fn the_outbox_can_be_left_open() {
+    let configuration = Configuration::parse("state = \"/state\"").unwrap();
+
+    assert_eq!(configuration.outbox, None);
 }

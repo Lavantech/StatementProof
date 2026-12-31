@@ -8,6 +8,7 @@ pub(super) const CLOSING_BALANCE: &str = "closing_balance";
 pub(super) const BALANCE_DATE: &str = "balance_date";
 pub(super) const CURRENCY: &str = "currency";
 pub(super) const READ_AGAIN: &str = "read_again";
+pub(super) const EXPORT_FOLDER: &str = "folder";
 
 pub(super) fn confirmation_question(confirmation: Confirmation) -> String {
     format!("confirm_{}", confirmation.code())

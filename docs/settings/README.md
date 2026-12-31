@@ -6,7 +6,6 @@ This file says what StatementProof does without one. The folders have to exist.
 
 ```toml
 statements = []
-outbox = "/Users/you/StatementProof/exports"
 state = "/Users/you/.local/share/statementproof"
 ```
 
@@ -17,8 +16,8 @@ Use full paths. An unknown setting is refused, so a spelling mistake cannot pass
 | Setting | Meaning |
 | --- | --- |
 | `statements` | Folders with your PDF statements that StatementProof may read without asking. It leaves other files alone. You can leave this out and [permit a folder in the conversation](../mcp/README.md#the-folder). |
-| `outbox` | Folder for exported files |
-| `state` | Folder for the database |
+| `outbox` | Folder for exported files. Leave it out to [choose it in the conversation](../exports/README.md#where-the-files-go). With it, StatementProof never asks, and only this file can change the folder. |
+| `state` | Folder for the database. No other folder may contain it or be inside it. |
 | `retention` | `"persistent"`, the default, `"stateless"`, or `{ hybrid = { days_after_export = 30 } }`. See [storage and trust](../architecture/README.md#storage-and-trust). |
 | `export_formats` | Which files an export writes when you name no format: any of `"ofx"`, `"csv"` and `"xlsx"`. `["ofx"]` by default. See [exports](../exports/README.md). |
 | `missing_posting_dates` | `"block_export"`, the default, sends a statement without posting dates to review. `"use_transaction_dates"` uses the transaction dates instead. |

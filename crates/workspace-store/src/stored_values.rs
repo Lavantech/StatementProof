@@ -1,3 +1,7 @@
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
+use std::path::PathBuf;
+
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use statementproof_application::ExportFormat;
 use statementproof_domain::{Currency, Date, Fingerprint, MaskedAccount, TransactionKind};
@@ -19,6 +23,12 @@ impl FromSql for Stored<Currency> {
 impl FromSql for Stored<MaskedAccount> {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
         read(MaskedAccount::from_printed(value.as_str()?))
+    }
+}
+
+impl FromSql for Stored<PathBuf> {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        Ok(Self(OsStr::from_bytes(value.as_blob()?).into()))
     }
 }
 

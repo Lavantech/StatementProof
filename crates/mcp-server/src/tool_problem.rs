@@ -13,8 +13,10 @@ pub(crate) enum ToolProblem {
     FolderNotPermitted,
     FolderNotFound,
     FolderNotReadable,
+    FolderNotWritable,
     FolderInTheWay,
     FullPathRequired,
+    ExportFolderRequired,
     TooManyFiles,
     StateUnavailable,
     StateDamaged,
@@ -37,10 +39,12 @@ impl From<FolderProblem> for ToolProblem {
         match problem {
             FolderProblem::NonePermitted => Self::FolderRequired,
             FolderProblem::NotPermitted => Self::FolderNotPermitted,
+            FolderProblem::NoneForExports => Self::ExportFolderRequired,
             FolderProblem::InTheWay => Self::FolderInTheWay,
             FolderProblem::Unusable(UnusableFolder::NotAFullPath) => Self::FullPathRequired,
             FolderProblem::Unusable(UnusableFolder::NotFound) => Self::FolderNotFound,
             FolderProblem::Unusable(UnusableFolder::Unreadable) => Self::FolderNotReadable,
+            FolderProblem::Unusable(UnusableFolder::Unwritable) => Self::FolderNotWritable,
             FolderProblem::Store(problem) => problem.into(),
         }
     }

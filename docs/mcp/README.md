@@ -7,14 +7,15 @@ StatementProof answers an AI assistant through the [Model Context Protocol](http
 | [`export_statements`](#export_statements) | Processes every statement, asks you for what is missing and writes the files |
 | [`read_pages`](#read_pages) | Gives the assistant the pages it has to read, and takes what it read. Most requests need only these two and the next one. |
 | [`ask_for_folder`](#ask_for_folder) | Asks you whether StatementProof may read a folder |
+| [`ask_where_to_save`](#ask_where_to_save) | Asks you where the exported files go. It does not exist when your configuration file [says so already](../settings/README.md#folders-and-exports). |
 | [`list_statements`](#list_statements) | Counts the files and lists the recorded statements |
 | [`answer_questions`](#answer_questions) | Passes on your answers. It exists only when you [allow it](../questions/README.md#an-assistant-without-forms). |
 
-No tool can approve a statement, change a transaction or change a setting. The assistant can name a folder, but only you can permit it.
+No tool can approve a statement, change a transaction or change a setting. The assistant can name a folder, but only you can permit it, for reading as well as for saving.
 
 ## What the assistant sees
 
-Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number or a file name. A folder stands only in the question about it, when the assistant shows no forms. On a page to read, [codes stand in their place](../ai/README.md#what-the-assistant-sees-of-a-page). The dates on a page are readable, and the other answers name only the first and last day of a statement and of the days without one.
+Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number or a file name. A folder stands only in the question about it, when the assistant shows no forms. So the assistant does not know the folder you type into a form, and says only that the files are where you chose. On a page to read, [codes stand in their place](../ai/README.md#what-the-assistant-sees-of-a-page). The dates on a page are readable, and the other answers name only the first and last day of a statement and of the days without one.
 
 A [form](../questions/README.md) shows more, such as file names, balances and the transactions that differ. It is for you and not for the model. The assistant's program shows it and sends your answer to StatementProof. With `may_pass_answers`, the questions and your answers reach the model instead. Transactions still do not.
 
@@ -42,6 +43,22 @@ Asks you whether StatementProof may read a folder, and remembers a yes. When the
 
 `statementproof folders` lists the folders you permitted, and `statementproof folders --forget` with a path takes a permission back. That works at once, also for an assistant that is running.
 
+### `ask_where_to_save`
+
+Asks you where StatementProof saves the exported files, and remembers the answer for all later exports. The first export needs it. Name a folder in the conversation at any time to choose another one.
+
+- **You named no folder.** The form asks for one and suggests `~/StatementProof/exports`, or the folder you chose before.
+- **You named one.** The form shows its real path, and you only confirm it. The assistant cannot do that for you, because it could have misheard the folder or read it somewhere.
+
+A folder that does not exist yet is created, together with the folders above it, and only you can open it. A folder that exists keeps its files and its rights. It can be the folder of your statements or one inside it. The files that StatementProof saves there are not counted as `not_pdf`.
+
+| Input | Meaning |
+| --- | --- |
+| `folder` | The full path of the folder, when you named one |
+| `user_agreed` | Whether you agreed or named the folder in the conversation. It counts only when no form can be shown, and only after this tool returned the question. |
+
+The answer has the same fields as the one of [`ask_for_folder`](#ask_for_folder). `statementproof folders` shows the folder.
+
 ### `list_statements`
 
 Counts the files in every permitted folder and lists the recorded statements. It takes no input and changes nothing.
@@ -52,7 +69,7 @@ Counts the files in every permitted folder and lists the recorded statements. It
 | `pdf` | PDF files that StatementProof could open. Exact copies are not counted here. |
 | `exact_copies` | PDF files left out because another one has the same content |
 | `not_opened` | PDF files that could not be opened, for example because they are too large |
-| `not_pdf` | Other files. StatementProof reads only PDF statements and leaves these alone. |
+| `not_pdf` | Other files. StatementProof reads only PDF statements and leaves these alone. Its own exports are not counted. |
 | `recorded_statements` | One entry per recorded statement, with the fields below |
 | `first_day`, `last_day` | Statement period |
 | `transactions` | Number of transactions, or null once their details were forgotten |
@@ -105,11 +122,13 @@ A page is given out three times at most, and a statement whose reading does not 
 
 ### `export_statements`
 
-Does everything from the files to the export except the reading. It processes every statement, [asks you](../questions/README.md) for what the PDFs leave open, checks your answers, and writes a file into the outbox for each recorded statement and format. A statement that still waits is left out and does not hold back the others.
+Does everything from the files to the export except the reading. It processes every statement, [asks you](../questions/README.md) for what the PDFs leave open, checks your answers, and writes a file into [the folder you chose](#ask_where_to_save) for each recorded statement and format. A statement that still waits is left out and does not hold back the others.
+
+When there is something to save or to ask and you chose no folder yet, it returns `export_folder_required` and saves no file. The same happens when the folder you chose is gone.
 
 While pages wait to be read, it exports what is already proven and asks nothing yet. The assistant then calls [`read_pages`](#read_pages) until no page is left, and this tool again.
 
-Input: [`folder`](#the-folder), `scope` and `formats`. The scope `new_and_corrected`, the default, leaves out every transaction exported before in the same format. `everything` repeats them. `formats` is a list of `ofx`, `csv` and `xlsx`. Without it, the formats from the configuration are used.
+Input: [`folder`](#the-folder), `scope` and `formats`. The scope `new_and_corrected`, the default, leaves out every transaction exported before in the same format, also into another folder. `everything` repeats them. `formats` is a list of `ofx`, `csv` and `xlsx`. Without it, the formats from the configuration are used.
 
 | Field | Meaning |
 | --- | --- |
@@ -134,9 +153,9 @@ Input: [`folder`](#the-folder), `scope` and `formats`. The scope `new_and_correc
 | `details_forgotten` | Retention removed the transactions of this statement, and this format does not have all of them yet |
 | `does_not_fit_the_format` | The format cannot hold this statement, for example because an XLSX cell takes at most 32,767 characters |
 | `file_failed_its_check` | The file did not read back the same, so it was not published |
-| `file_name_taken` | The outbox has a different file with that name |
-| `outbox_unavailable` | The outbox could not be written |
-| `not_recorded` | The file is in the outbox, but the database could not note it. The next export writes the same file again. |
+| `file_name_taken` | The folder has a different file with that name |
+| `outbox_unavailable` | The folder could not be written |
+| `not_recorded` | The file is in the folder, but the database could not note it. The next export writes the same file again. |
 
 ### `answer_questions`
 
@@ -165,7 +184,9 @@ A call that cannot be answered returns one field, `error`.
 | `folder_not_permitted` | You have not permitted this folder. The assistant can ask you with [`ask_for_folder`](#ask_for_folder). |
 | `folder_not_found` | There is no folder with this path on the computer that runs StatementProof |
 | `folder_not_readable` | The computer does not let StatementProof read this folder. [Setup](../setup/README.md#when-something-does-not-work) says what helps on macOS. |
-| `folder_in_the_way` | The folder contains, or is inside, the exports or the database |
+| `folder_not_writable` | StatementProof cannot create this folder or save a file in it |
+| `folder_in_the_way` | The folder contains, or is inside, the folder of the database |
+| `export_folder_required` | You have not chosen where to save the files, or the folder is gone. The assistant can ask you with [`ask_where_to_save`](#ask_where_to_save). |
 | `full_path_required` | The path must start with `/` or `~/` |
 | `too_many_files` | The folder, or all permitted folders together, hold more than 10,000 files and folders |
 | `state_unavailable` | The database could not be read or written. The disk may be full. |

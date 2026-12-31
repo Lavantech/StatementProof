@@ -9,8 +9,8 @@ const EVERYONE_ELSE: u32 = 0o077;
 
 pub(crate) fn warnings(configuration: &Configuration) -> io::Result<Vec<String>> {
     let mut warnings = Vec::new();
-    let others = [&configuration.outbox, &configuration.state];
-    for folder in configuration.statements.iter().chain(others) {
+    let configured = configuration.statements.iter().chain(&configuration.outbox);
+    for folder in configured.chain([&configuration.state]) {
         if is_open_to_others(folder)? {
             warnings.push(warning(folder));
         }

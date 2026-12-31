@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use statementproof_application::{Outbox, OutboxProblem, PublishedFile};
 use statementproof_domain::Fingerprint;
-use statementproof_statement_files::Workspace;
+use statementproof_statement_files::OutboxFolder;
 use tempfile::TempDir;
 
 const SHA256_OF_ABC: [u8; 32] = [
@@ -15,26 +15,22 @@ const SHA256_OF_ABC: [u8; 32] = [
 struct Owner {
     _root: TempDir,
     outbox: PathBuf,
-    workspace: Workspace,
+    folder: OutboxFolder,
 }
 
 impl Owner {
     fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
-        let outbox = root.path().join("outbox");
-        fs::create_dir(&outbox).unwrap();
-        fs::create_dir(root.path().join("state")).unwrap();
-        let workspace = Workspace::open(&[], &outbox, &root.path().join("state")).unwrap();
+        let outbox = fs::canonicalize(root.path()).unwrap().join("outbox");
         Self {
             _root: root,
+            folder: OutboxFolder::create(&outbox).unwrap(),
             outbox,
-            workspace,
         }
     }
 
     fn publish(&self, name: &str, content: &str) -> Result<PublishedFile, OutboxProblem> {
-        let outbox = self.workspace.outbox();
-        outbox.publish(name, "ofx", content.as_bytes())
+        self.folder.publish(name, "ofx", content.as_bytes())
     }
 
     fn files(&self) -> Vec<String> {
@@ -135,11 +131,10 @@ fn a_link_that_leads_outside_the_outbox_is_left_alone() {
 fn an_outbox_that_cannot_keep_its_files_is_reported() {
     let owner = Owner::new();
     owner.publish("march", "abc").unwrap();
-    let outbox = owner.workspace.outbox();
-    assert_eq!(outbox.keep_published_files(), Ok(()));
+    assert_eq!(owner.folder.keep_published_files(), Ok(()));
 
     fs::set_permissions(&owner.outbox, Permissions::from_mode(0o300)).unwrap();
-    let refused = outbox.keep_published_files();
+    let refused = owner.folder.keep_published_files();
     fs::set_permissions(&owner.outbox, Permissions::from_mode(0o700)).unwrap();
 
     assert_eq!(refused, Err(OutboxProblem::Unwritable));
@@ -158,4 +153,57 @@ fn a_failed_publication_leaves_nothing_behind() {
         OutboxProblem::Unwritable
     );
     assert_eq!(owner.files(), [""; 0]);
+}
+
+#[test]
+fn a_new_outbox_is_private_and_starts_empty() {
+    let root = tempfile::tempdir().unwrap();
+    let real_root = fs::canonicalize(root.path()).unwrap();
+    let outbox = real_root.join("budget/exports");
+
+    OutboxFolder::create(&outbox).unwrap();
+
+    for folder in [&outbox, outbox.parent().unwrap()] {
+        let mode = fs::metadata(folder).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
+    assert_eq!(fs::read_dir(outbox).unwrap().count(), 0);
+}
+
+#[test]
+fn a_folder_that_exists_keeps_its_files_and_its_rights() {
+    let root = tempfile::tempdir().unwrap();
+    let outbox = fs::canonicalize(root.path()).unwrap();
+    fs::write(outbox.join("notes.txt"), "mine").unwrap();
+    fs::set_permissions(&outbox, Permissions::from_mode(0o750)).unwrap();
+
+    OutboxFolder::create(&outbox).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(outbox.join("notes.txt")).unwrap(),
+        "mine"
+    );
+    let mode = fs::metadata(outbox).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o750);
+}
+
+#[test]
+fn a_folder_that_cannot_hold_files_is_refused_at_once() {
+    let root = tempfile::tempdir().unwrap();
+    let real_root = fs::canonicalize(root.path()).unwrap();
+    let [locked, file, link] = ["locked", "file", "link"].map(|name| real_root.join(name));
+    fs::create_dir(&locked).unwrap();
+    fs::write(&file, "").unwrap();
+    symlink(&locked, &link).unwrap();
+    fs::set_permissions(&locked, Permissions::from_mode(0o500)).unwrap();
+
+    for folder in [&locked, &locked.join("new"), &file, &file.join("new")] {
+        assert!(OutboxFolder::create(folder).is_err(), "{folder:?}");
+    }
+
+    fs::set_permissions(&locked, Permissions::from_mode(0o700)).unwrap();
+    assert!(OutboxFolder::create(&link).is_err());
+    assert!(OutboxFolder::open(&link).is_err());
+    assert!(OutboxFolder::open(&real_root.join("missing")).is_err());
+    assert!(OutboxFolder::open(&locked).is_ok());
 }

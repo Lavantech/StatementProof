@@ -6,13 +6,13 @@ Some statements cannot be exported until you answer a question. StatementProof a
 2. The assistant [reads the pages](../ai/README.md) with names and amounts hidden, and StatementProof checks what it read.
 3. If something is missing, a form opens. It names the PDF, says what is wrong and lists the questions.
 4. StatementProof checks your answers against the statement. If they do not fit, the form opens again, says why, and keeps what you typed.
-5. The files are in your outbox, and the assistant tells you how many transactions they hold.
+5. The files are in [the folder you chose](../exports/README.md#where-the-files-go), and the assistant tells you how many transactions they hold.
 
 Your answers go from the form to StatementProof. The assistant's AI model does not get them, so it cannot make one up. This is how the Model Context Protocol describes a form. StatementProof cannot check what the program that shows it does.
 
 ## What to expect
 
-Most statements need no answer. Your [assistant](../ai/README.md) finds the transactions, and StatementProof reads the rest from the PDF. The forms open after all pages were read, so you are asked once.
+The first export asks where to save the files. Most statements need no other answer. Your [assistant](../ai/README.md) finds the transactions, and StatementProof reads the rest from the PDF. The forms open after all pages were read, so you are asked once.
 
 | Situation | What the form asks |
 | --- | --- |

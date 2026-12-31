@@ -7,6 +7,7 @@ use tempfile::{TempDir, tempdir};
 use tokio::process::Command;
 
 use crate::program::{PROGRAM, run_at_home};
+use crate::synthetic_statement::pdf_of;
 
 pub(crate) const CONFIG: &str = ".config/statementproof/config.toml";
 
@@ -64,6 +65,12 @@ impl Home {
         let output = self.run(command, options);
         assert_eq!(output.status.code(), Some(1));
         String::from_utf8(output.stderr).unwrap()
+    }
+
+    pub(crate) fn add_statement(&self) {
+        let downloads = self.path("Downloads/statements");
+        fs::create_dir_all(&downloads).unwrap();
+        fs::write(downloads.join("one.pdf"), pdf_of(0)).unwrap();
     }
 
     pub(crate) fn assistant(&self) -> Command {

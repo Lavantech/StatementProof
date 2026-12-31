@@ -5,8 +5,8 @@ use std::sync::Arc;
 use statementproof_application::{
     DecisionProblem, EvidenceMemory, ExportFormat, ExportScope, OwnerDecision, ProposalStore,
     ProposedPages, RecordedStatement, StatementExport, StatementHistory, StatementIntake,
-    StatementReview, StoreProblem, TooManyFiles, decide, export_statements, process_statements,
-    review_statements, take_in_statements,
+    StatementReview, StoreProblem, TooManyFiles, decide, export_statements,
+    has_something_to_export, process_statements, review_statements, take_in_statements,
 };
 use statementproof_domain::Fingerprint;
 use statementproof_export_files::OfxCsvXlsx;
@@ -15,13 +15,13 @@ use statementproof_statement_files::{StatementFolders, Workspace};
 use statementproof_workspace_store::WorkspaceStore;
 
 use crate::assistant_reading::AssistantReading;
-use crate::{Configuration, PageReading, ReadingProgress, SetupProblem};
+use crate::{Configuration, FolderProblem, PageReading, ReadingProgress, SetupProblem};
 
 #[derive(Debug, Clone)]
 pub struct LocalWorkspace {
     named: Option<PathBuf>,
-    folders: Arc<Workspace>,
-    store: WorkspaceStore,
+    pub(crate) folders: Arc<Workspace>,
+    pub(crate) store: WorkspaceStore,
     configuration: Arc<Configuration>,
     reading: AssistantReading,
     already_read: Arc<EvidenceMemory>,
@@ -37,7 +37,7 @@ impl LocalWorkspace {
     pub fn open(configuration: Configuration) -> Result<Self, SetupProblem> {
         let folders = Workspace::open(
             &configuration.statements,
-            &configuration.outbox,
+            configuration.outbox.as_deref(),
             &configuration.state,
         );
         let folders = folders.map_err(SetupProblem::Folders)?;
@@ -79,13 +79,13 @@ impl LocalWorkspace {
 
     pub(crate) fn permitted_folders(&self) -> Result<BTreeSet<PathBuf>, StoreProblem> {
         let mut folders = self.permissions()?;
-        folders.retain(|folder| self.may_read(folder));
+        folders.retain(|folder| self.may_use(folder));
         folders.extend(self.folders.statements().iter().cloned());
         Ok(folders)
     }
 
-    pub(crate) fn may_read(&self, real_path: &Path) -> bool {
-        self.folders.may_read(real_path)
+    pub(crate) fn may_use(&self, real_path: &Path) -> bool {
+        self.folders.may_use(real_path)
     }
 
     pub fn take_in(&self) -> Result<StatementIntake, ProcessingProblem> {
@@ -93,7 +93,7 @@ impl LocalWorkspace {
             Some(folder) => BTreeSet::from([folder.clone()]),
             None => self.permitted_folders()?,
         };
-        let folders = StatementFolders::open(&folders);
+        let folders = StatementFolders::open(&folders, self.store.exported_files()?);
         let recorded = self.store.recorded_pdfs()?;
         take_in_statements(&folders, &PdfStatementReader, &self.already_read, &recorded)
             .map_err(|TooManyFiles| ProcessingProblem::TooManyFiles)
@@ -156,25 +156,41 @@ impl LocalWorkspace {
     }
 
     #[must_use]
+    pub fn has_something_to_export(
+        &self,
+        scope: ExportScope,
+        recorded: &[RecordedStatement],
+        asked_for: &BTreeSet<ExportFormat>,
+    ) -> bool {
+        has_something_to_export(scope, recorded, self.formats(asked_for))
+    }
+
     pub fn export(
         &self,
         scope: ExportScope,
         recorded: &[RecordedStatement],
         asked_for: &BTreeSet<ExportFormat>,
-    ) -> Vec<StatementExport> {
-        let formats = if asked_for.is_empty() {
-            &self.configuration.export_formats
-        } else {
-            asked_for
-        };
-        export_statements(
+    ) -> Result<Vec<StatementExport>, FolderProblem> {
+        if !self.has_something_to_export(scope, recorded, asked_for) {
+            return Ok(Vec::new());
+        }
+        let outbox = self.outbox()?.ok_or(FolderProblem::NoneForExports)?;
+        Ok(export_statements(
             scope,
             recorded,
             &mut self.store.clone(),
-            formats,
+            self.formats(asked_for),
             &OfxCsvXlsx,
-            self.folders.outbox(),
-        )
+            &outbox,
+        ))
+    }
+
+    fn formats<'a>(&'a self, asked_for: &'a BTreeSet<ExportFormat>) -> &'a BTreeSet<ExportFormat> {
+        if asked_for.is_empty() {
+            &self.configuration.export_formats
+        } else {
+            asked_for
+        }
     }
 }
 

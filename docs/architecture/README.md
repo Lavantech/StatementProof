@@ -85,7 +85,7 @@ Each crate has its own tests in `tests/`. These cover more than one crate.
 
 ## Storage and trust
 
-A workspace is what one configuration file names: the folders, the outbox, and a state folder with one database file. An owner who wants to keep accounts apart [writes a second file](../settings/README.md#keep-accounts-apart). The owner chooses how long details are kept.
+A workspace is what one configuration file names: the folders, the outbox, and a state folder with one database file. Without a configured outbox, the database remembers the folder the owner chose in the conversation. An owner who wants to keep accounts apart [writes a second file](../settings/README.md#keep-accounts-apart). The owner chooses how long details are kept.
 
 | Retention | What is kept | What is lost |
 | --- | --- | --- |

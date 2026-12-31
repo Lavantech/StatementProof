@@ -6,6 +6,7 @@ use clap::Args;
 use statementproof_local_workspace::LocalWorkspace;
 
 use crate::ConfigurationFile;
+use crate::export_folder::describe_export_folder;
 use crate::settings::{describe, open_workspace};
 
 const NONE: &str = "You have not permitted a folder in a conversation yet.";
@@ -36,7 +37,7 @@ pub(crate) fn show_folders(wanted: &WantedFolders) -> Result<(), String> {
     for folder in folders {
         writeln!(output, "{}", folder.display()).map_err(describe)?;
     }
-    Ok(())
+    writeln!(output, "\n{}", describe_export_folder(&workspace)?).map_err(describe)
 }
 
 fn forget(workspace: &LocalWorkspace, folder: &Path) -> Result<(), String> {

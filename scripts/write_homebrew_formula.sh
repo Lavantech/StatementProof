@@ -54,7 +54,7 @@ class Statementproof < Formula
 
   test do
     system bin/"statementproof", "setup", "--skip", "claude-code"
-    assert_path_exists testpath/"StatementProof/exports"
+    assert_path_exists testpath/".local/share/statementproof"
   end
 end
 EOF

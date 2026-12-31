@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use statementproof_application::{
-    DecisionProblem, ExportFormat, ExportScope, ReviewItem, StatementReview,
+    DecisionProblem, ExportFormat, ExportScope, RecordedStatement, ReviewItem, StatementReview,
 };
 use statementproof_domain::Fingerprint;
 use statementproof_local_workspace::LocalWorkspace;
@@ -131,19 +131,28 @@ impl ExportRun {
     pub(crate) fn go_on(&mut self, export: Export<'_>) -> Result<Step, ToolProblem> {
         let review = export.workspace.process()?;
         let unread = export.workspace.pages_waiting(&review)?;
+        let recorded = export.workspace.statements()?;
         let is_time_to_ask =
             export.asking == Asking::InForms && !self.progress.is_stopped && unread.is_empty();
-        if is_time_to_ask {
-            let mut forms = self.forms_to_show(&export, &review);
-            if forms.is_empty() {
-                forms.extend(self.notice_to_show(&export, &review)?);
-            }
-            if !forms.is_empty() {
-                export.asked.remember(&forms);
-                return Ok(Step::Ask(forms));
-            }
+        let mut forms = if is_time_to_ask {
+            self.forms_to_show(&export, &review)
+        } else {
+            Vec::new()
+        };
+        let workspace = export.workspace;
+        let is_export_ahead = !forms.is_empty()
+            || workspace.has_something_to_export(export.scope, &recorded, &export.formats);
+        if is_export_ahead && !workspace.has_outbox()? {
+            return Err(ToolProblem::ExportFolderRequired);
         }
-        self.finish(export, &review, &unread)
+        if is_time_to_ask && forms.is_empty() {
+            forms.extend(self.notice_to_show(&export, &review, &recorded));
+        }
+        if !forms.is_empty() {
+            export.asked.remember(&forms);
+            return Ok(Step::Ask(forms));
+        }
+        self.finish(export, &review, &recorded, &unread)
     }
 
     fn forms_to_show(&self, export: &Export<'_>, review: &StatementReview) -> Vec<Form> {
@@ -160,14 +169,14 @@ impl ExportRun {
         &mut self,
         export: &Export<'_>,
         review: &StatementReview,
-    ) -> Result<Option<Form>, ToolProblem> {
+        recorded: &[RecordedStatement],
+    ) -> Option<Form> {
         if self.progress.is_notice_shown {
-            return Ok(None);
+            return None;
         }
         self.progress.is_notice_shown = true;
-        let recorded = export.workspace.statements()?;
         let has_a_form = |item: &ReviewItem| self.form(export, item).is_some();
-        Ok(notice(review, &recorded, has_a_form))
+        notice(review, recorded, has_a_form)
     }
 
     fn form(&self, export: &Export<'_>, item: &ReviewItem) -> Option<Form> {
@@ -186,11 +195,12 @@ impl ExportRun {
         &self,
         export: Export<'_>,
         review: &StatementReview,
+        recorded: &[RecordedStatement],
         unread: &UnreadPages,
     ) -> Result<Step, ToolProblem> {
-        let workspace = export.workspace;
-        let recorded = workspace.statements()?;
-        let exports = workspace.export(export.scope, &recorded, &export.formats);
+        let exports = export
+            .workspace
+            .export(export.scope, recorded, &export.formats)?;
         let mut waiting = Vec::new();
         let mut questions = Vec::new();
         for item in &review.items {
@@ -216,7 +226,7 @@ impl ExportRun {
             waiting,
             unread.values().sum(),
             review,
-            &recorded,
+            recorded,
             questions,
         )))
     }

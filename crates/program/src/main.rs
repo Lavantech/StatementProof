@@ -1,5 +1,6 @@
 mod assistants;
 mod default_places;
+mod export_folder;
 mod measurement_report;
 mod measuring;
 mod open_folders;
@@ -42,7 +43,7 @@ enum Command {
     Setup(WantedSetup),
     #[command(about = "Serve an AI assistant over standard input and output")]
     Mcp(ConfigurationFile),
-    #[command(about = "List the folders you permitted, or take a permission back")]
+    #[command(about = "Show your folders, or take a permission back")]
     Folders(WantedFolders),
     #[command(about = "Serve AI assistants on your other devices")]
     Serve(ConfigurationFile),

@@ -7,9 +7,8 @@ use crate::outbox_folder::OutboxFolder;
 #[derive(Debug)]
 pub struct Workspace {
     statements: BTreeSet<PathBuf>,
-    outbox: OutboxFolder,
+    outbox: Option<OutboxFolder>,
     state: PathBuf,
-    own_folders: [PathBuf; 2],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,29 +20,31 @@ pub enum WorkspaceProblem {
 impl Workspace {
     pub fn open(
         statements: &[PathBuf],
-        outbox: &Path,
+        outbox: Option<&Path>,
         state: &Path,
     ) -> Result<Self, WorkspaceProblem> {
-        let own_folders = [find(outbox)?, find(state)?];
-        let [real_outbox, real_state] = &own_folders;
-        if overlap(real_outbox, real_state) {
-            return Err(overlapping(outbox, state));
-        }
-        let mut real_statements = BTreeSet::new();
-        for folder in statements {
+        let real_state = find(state)?;
+        let find_apart = |folder: &Path| {
             let real_path = find(folder)?;
-            for (own, declared) in own_folders.iter().zip([outbox, state]) {
-                if overlap(own, &real_path) {
-                    return Err(overlapping(folder, declared));
-                }
+            if overlap(&real_path, &real_state) {
+                return Err(WorkspaceProblem::FoldersOverlap(
+                    folder.to_path_buf(),
+                    state.to_path_buf(),
+                ));
             }
-            real_statements.insert(real_path);
-        }
+            Ok(real_path)
+        };
+        let open_outbox = |outbox: &Path| {
+            let real_path = find_apart(outbox)?;
+            OutboxFolder::open(&real_path).map_err(|_| unavailable(outbox))
+        };
         Ok(Self {
-            statements: real_statements,
-            outbox: OutboxFolder::open(real_outbox).map_err(|_| unavailable(outbox))?,
-            state: real_state.clone(),
-            own_folders,
+            outbox: outbox.map(open_outbox).transpose()?,
+            statements: statements
+                .iter()
+                .map(|folder| find_apart(folder))
+                .collect::<Result<_, _>>()?,
+            state: real_state,
         })
     }
 
@@ -53,8 +54,8 @@ impl Workspace {
     }
 
     #[must_use]
-    pub fn outbox(&self) -> &OutboxFolder {
-        &self.outbox
+    pub fn outbox(&self) -> Option<&OutboxFolder> {
+        self.outbox.as_ref()
     }
 
     #[must_use]
@@ -63,8 +64,8 @@ impl Workspace {
     }
 
     #[must_use]
-    pub fn may_read(&self, real_path: &Path) -> bool {
-        !self.own_folders.iter().any(|own| overlap(own, real_path))
+    pub fn may_use(&self, real_path: &Path) -> bool {
+        !overlap(&self.state, real_path)
     }
 }
 
@@ -74,10 +75,6 @@ fn find(folder: &Path) -> Result<PathBuf, WorkspaceProblem> {
 
 fn unavailable(folder: &Path) -> WorkspaceProblem {
     WorkspaceProblem::FolderUnavailable(folder.to_path_buf())
-}
-
-fn overlapping(one: &Path, other: &Path) -> WorkspaceProblem {
-    WorkspaceProblem::FoldersOverlap(one.to_path_buf(), other.to_path_buf())
 }
 
 fn overlap(one: &Path, other: &Path) -> bool {

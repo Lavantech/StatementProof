@@ -26,6 +26,23 @@ pub(crate) struct FolderRequest {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct ExportFolderRequest {
+    #[schemars(
+        description = "The full path of the folder that the user named for the files, such as \
+            /home/ana/budget or ~/budget. It may be a new one. Leave it out when the user named \
+            none, and the user chooses one."
+    )]
+    pub(crate) folder: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "true only after you asked the user the question of the last result in the \
+            conversation and the user agreed or named the folder."
+    )]
+    pub(crate) user_agreed: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct ExportRequest {
     #[schemars(
         description = "The folder of the statements, when the user named one. Its full path, such \
@@ -33,7 +50,10 @@ pub(crate) struct ExportRequest {
     )]
     pub(crate) folder: Option<String>,
     #[serde(default)]
-    #[schemars(description = "new_and_corrected leaves out everything exported before.")]
+    #[schemars(
+        description = "new_and_corrected leaves out everything exported before, also into another \
+            folder. everything writes all of it again."
+    )]
     pub(crate) scope: Scope,
     #[serde(default)]
     #[schemars(

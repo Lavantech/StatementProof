@@ -56,6 +56,7 @@ pub use statement_evidence::{
 };
 pub use statement_export::{
     ExportProblem, ExportScope, ExportedFile, StatementExport, VerifiedExport, export_statements,
+    has_something_to_export,
 };
 pub use statement_gaps::{StatementGap, find_gaps};
 pub use statement_history::{

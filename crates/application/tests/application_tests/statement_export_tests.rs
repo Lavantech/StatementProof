@@ -7,6 +7,7 @@ use statementproof_application::{
     ExportFiles, ExportFormat, ExportProblem, ExportScope, ExportedContents, ExportedFile,
     ExportedRow, ExportedStatement, ExportedTransaction, Outbox, OutboxProblem, PostedTransaction,
     PublishedFile, StatementExport, StatementKey, StoreProblem, VerifiedExport, export_statements,
+    has_something_to_export,
 };
 use statementproof_domain::{Fingerprint, ForeignDetails, TransactionKind};
 
@@ -226,6 +227,23 @@ fn an_incremental_export_contains_only_what_was_not_exported() {
     assert_eq!(second, []);
     assert_eq!(store.exports.len(), 1);
     assert_eq!(store.exports[0].2, BTreeSet::from([1]));
+}
+
+#[test]
+fn an_export_knows_before_it_starts_whether_it_writes_anything() {
+    let mut store = store(vec![cafe()]);
+    store.recorded[0].exported = BTreeMap::from([(Ofx, BTreeSet::from([0]))]);
+
+    for (scope, format, expected) in [
+        (NewAndCorrected, Ofx, false),
+        (NewAndCorrected, Csv, true),
+        (Everything, Ofx, true),
+    ] {
+        let formats = BTreeSet::from([format]);
+        let is_expected = has_something_to_export(scope, &store.recorded, &formats);
+        assert_eq!(is_expected, expected, "{scope:?} {format:?}");
+        assert!(!has_something_to_export(scope, &[], &formats));
+    }
 }
 
 #[test]

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -29,7 +30,7 @@ impl Processor {
             folder
         };
         let statements = [folder("statements")];
-        let workspace = Workspace::open(&statements, &folder("outbox"), &folder("state"));
+        let workspace = Workspace::open(&statements, Some(&folder("outbox")), &folder("state"));
         Self {
             root: root.to_path_buf(),
             workspace: workspace.unwrap(),
@@ -50,7 +51,7 @@ impl Processor {
 
     pub(crate) fn take_in(&self) -> StatementIntake {
         take_in_statements(
-            &StatementFolders::open(self.workspace.statements()),
+            &StatementFolders::open(self.workspace.statements(), BTreeSet::new()),
             &PdfStatementReader,
             &EvidenceMemory::default(),
             &self.store().recorded_pdfs().unwrap(),
@@ -104,7 +105,7 @@ impl Processor {
             &mut store,
             &[format].into(),
             &OfxCsvXlsx,
-            self.workspace.outbox(),
+            self.workspace.outbox().unwrap(),
         )
     }
 

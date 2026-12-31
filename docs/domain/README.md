@@ -238,7 +238,7 @@ An incremental OFX file still states the full statement's period and closing bal
 
 A CSV cell cannot be marked as text. `CsvWriter` puts `'` before a description, a category or an ID that starts with `=`, `+`, `-` or `@`, and `CsvReader` takes it away again before the comparison. It does the same after a semicolon, a tab and a line break, where some spreadsheet programs start a new cell. An XLSX file names the balance date as its creation date, so the same statement always gives the same file.
 
-The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `card-1234-2026-12-14-139eeb3b.ofx`. The same export repeated is one file, and a different one gets a new name.
+The outbox is the folder from the configuration, or the one the owner chose last. Nothing is exported before there is one. It adds the start of the file's SHA-256 fingerprint to its name, as in `card-1234-2026-12-14-139eeb3b.ofx`. The same export repeated is one file, and a different one gets a new name.
 
 ## Planned financial vocabulary
 

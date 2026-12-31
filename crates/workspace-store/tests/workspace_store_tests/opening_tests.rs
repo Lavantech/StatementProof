@@ -56,22 +56,25 @@ fn opening_again_keeps_the_version_and_the_data() {
 
     assert_eq!(state.open().statements().unwrap().len(), 1);
 
-    assert_eq!(before, 3);
+    assert_eq!(before, 4);
     assert_eq!(version(), before);
 }
 
 fn go_back_to_version(state: &State, version: i64) {
     let raw = state.raw();
     let change = |command: &str| raw.execute_batch(command).unwrap();
-    for table in ["ai_proposals", "transaction_revisions"] {
-        change(&format!("ALTER TABLE {table} DROP COLUMN kind"));
-        change(&format!("ALTER TABLE {table} DROP COLUMN category"));
+    change("DROP TABLE export_folder");
+    if version < 3 {
+        for table in ["ai_proposals", "transaction_revisions"] {
+            change(&format!("ALTER TABLE {table} DROP COLUMN kind"));
+            change(&format!("ALTER TABLE {table} DROP COLUMN category"));
+        }
+        change(
+            "ALTER TABLE ai_proposals ADD COLUMN direction TEXT NOT NULL DEFAULT 'increases_debt'
+                CHECK (direction IN ('increases_debt', 'reduces_debt'));
+            UPDATE ai_proposals SET direction = 'reduces_debt' WHERE amount LIKE '-%';",
+        );
     }
-    change(
-        "ALTER TABLE ai_proposals ADD COLUMN direction TEXT NOT NULL DEFAULT 'increases_debt'
-            CHECK (direction IN ('increases_debt', 'reduces_debt'));
-        UPDATE ai_proposals SET direction = 'reduces_debt' WHERE amount LIKE '-%';",
-    );
     if version == 1 {
         for table in ["ai_proposals", "transaction_revisions"] {
             for column in ["foreign_amount", "foreign_currency", "exchange_rate"] {
@@ -91,7 +94,7 @@ fn without_a_type(transaction: PostedTransaction) -> PostedTransaction {
 
 #[test]
 fn a_database_of_an_older_version_keeps_its_statements() {
-    for version in [1, 2] {
+    for version in [1, 2, 3] {
         let state = State::new();
         let march = [cafe(), refund()].map(without_a_type);
         record(
@@ -108,6 +111,7 @@ fn a_database_of_an_older_version_keeps_its_statements() {
         record(&mut store, &april);
         let statements = state.open().statements().unwrap();
         assert_eq!(statements[1].details.as_ref(), Some(&april));
+        assert_eq!(store.export_folder(), Ok(None));
     }
 }
 

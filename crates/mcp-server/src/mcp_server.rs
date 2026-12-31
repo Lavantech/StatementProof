@@ -12,12 +12,15 @@ use crate::folder_question::FolderQuestion;
 use crate::form_window::FormWindow;
 use crate::instructions::instructions;
 use crate::reading_request::ReadRequest;
-use crate::requests::{AnswerRequest, ExportRequest, FolderRequest, ListRequest, Scope};
+use crate::requests::{
+    AnswerRequest, ExportFolderRequest, ExportRequest, FolderRequest, ListRequest, Scope,
+};
 use crate::responses::{ExportList, FolderAnswer, PageList, StatementList};
 use crate::tool_problem::ToolProblem;
 use crate::workspace_access::WorkspaceAccess;
 
 const ANSWER_QUESTIONS: &str = "answer_questions";
+const ASK_WHERE_TO_SAVE: &str = "ask_where_to_save";
 
 #[derive(Clone)]
 pub(crate) struct McpServer {
@@ -64,12 +67,34 @@ impl McpServer {
         InputResponses(replies): InputResponses,
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ToolProblem> {
-        let question = FolderQuestion {
-            workspace: &self.workspace,
-            asked: &self.asked,
-            window: FormWindow(&context),
-        };
-        question.ask(request, replies.unwrap_or_default()).await
+        self.folder_question(&context)
+            .ask_to_read(request, replies.unwrap_or_default())
+            .await
+    }
+
+    #[tool(
+        description = "Ask the user where StatementProof saves the exported files. Call it when \
+            another tool returns export_folder_required, and when the user names a folder for the \
+            files. The user answers in a form, and the folder is created when it does not exist \
+            yet. All later exports go there too. When permission is ask_the_user, no form can be \
+            shown: ask the user the question in the conversation, word for word, and call this \
+            tool again with user_agreed and with the folder, if the user names one.",
+        output_schema = schema_for_output::<FolderAnswer>(),
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn ask_where_to_save(
+        &self,
+        Parameters(request): Parameters<ExportFolderRequest>,
+        InputResponses(replies): InputResponses,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ToolProblem> {
+        self.folder_question(&context)
+            .ask_where_to_save(request, replies.unwrap_or_default())
+            .await
     }
 
     #[tool(
@@ -119,8 +144,8 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Process the user's PDF statements and write each proven one to the user's \
-            outbox as an OFX, CSV or XLSX file. When pages_to_read is not 0, call read_pages \
+        description = "Process the user's PDF statements and write each proven one as an \
+            OFX, CSV or XLSX file into the folder the user chose. When pages_to_read is not 0, call read_pages \
             until it returns no more pages, and then this tool again. It then asks the user in a \
             form for what the PDFs leave open and checks the answers. Statements that wait do not \
             hold back the others.",
@@ -177,22 +202,40 @@ impl ServerHandler for McpServer {
                 "statementproof",
                 env!("CARGO_PKG_VERSION"),
             ))
-            .with_instructions(instructions(self.settings.may_pass_answers))
+            .with_instructions(instructions(
+                self.settings.may_pass_answers,
+                self.tool_router.has_route(ASK_WHERE_TO_SAVE),
+            ))
     }
 }
 
 impl McpServer {
     pub(crate) fn new(workspace: LocalWorkspace) -> Self {
-        let settings = workspace.configuration().assistant;
+        let configuration = workspace.configuration();
+        let settings = configuration.assistant;
         let mut tool_router = Self::tool_router();
         if !settings.may_pass_answers {
             tool_router.remove_route(ANSWER_QUESTIONS);
+        }
+        if configuration.outbox.is_some() {
+            tool_router.remove_route(ASK_WHERE_TO_SAVE);
         }
         Self {
             workspace: WorkspaceAccess::new(workspace),
             asked: AskedQuestions::default(),
             settings,
             tool_router,
+        }
+    }
+
+    fn folder_question<'a>(
+        &'a self,
+        context: &'a RequestContext<RoleServer>,
+    ) -> FolderQuestion<'a> {
+        FolderQuestion {
+            workspace: &self.workspace,
+            asked: &self.asked,
+            window: FormWindow(context),
         }
     }
 
