@@ -1,14 +1,14 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
+use crate::assistant::{ask, connect};
 use serde_json::{Value, json};
-use tempfile::TempDir;
-
-use crate::assistant::{ask, connect, process};
 
 const FOLDER: &str = "STATEMENTPROOF_ACCEPTANCE_FOLDER";
 const MODEL: &str = "STATEMENTPROOF_ACCEPTANCE_MODEL";
+const TASK: &str = "Export all my statements with StatementProof. Do not ask me anything.";
 const REPOSITORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
 fn named_in(variable: &str) -> PathBuf {
@@ -29,60 +29,58 @@ fn real_statements() -> PathBuf {
     folder
 }
 
-fn configure(statements: &Path, results: &TempDir) -> PathBuf {
-    let results = fs::canonicalize(results.path()).unwrap();
+fn configure(statements: &Path, results: &Path) -> PathBuf {
     for folder in ["outbox", "state"] {
         fs::create_dir(results.join(folder)).unwrap();
     }
     let configuration = results.join("statementproof.toml");
     let settings = format!(
-        "[workspaces.acceptance]\n\
-        statements = [{statements:?}]\n\
-        outbox = {:?}\n\
-        state = {:?}\n\
-        {}",
+        "[workspaces.acceptance]\nstatements = [{statements:?}]\noutbox = {:?}\nstate = {:?}\n",
         results.join("outbox"),
         results.join("state"),
-        fs::read_to_string(named_in(MODEL)).unwrap(),
     );
     fs::write(&configuration, settings).unwrap();
     configuration
 }
 
-fn sum(entries: &Value) -> u64 {
-    let entries = entries.as_array().unwrap();
-    entries
-        .iter()
-        .map(|entry| entry["transactions"].as_u64().unwrap())
-        .sum()
+fn let_claude_code_export(model: &str, configuration: &Path) {
+    let server = json!({
+        "command": env!("CARGO_BIN_EXE_statementproof"),
+        "args": ["mcp", "--config", configuration],
+    });
+    let servers = json!({ "mcpServers": { "statementproof": server } });
+    let finished = Command::new("claude")
+        .args(["--print", TASK, "--model", model])
+        .args(["--mcp-config", &servers.to_string(), "--strict-mcp-config"])
+        .args(["--allowedTools", "mcp__statementproof"])
+        .args(["--tools", "", "--restricted", "--no-session-persistence"])
+        .current_dir(configuration.parent().unwrap())
+        .stdin(Stdio::null())
+        .status();
+    assert!(finished.unwrap().success());
 }
 
 #[tokio::test]
-#[ignore = "has real statements read by the AI model of your choice"]
+#[ignore = "has Claude Code read real statements"]
 async fn every_real_statement_is_recorded_and_exported_once() {
-    let results = tempfile::tempdir().unwrap();
-    let assistant = connect(&configure(&real_statements(), &results)).await;
+    let model = env::var(MODEL).unwrap_or_else(|_| panic!("{MODEL} is not set"));
+    let folder = tempfile::tempdir().unwrap();
+    let results = fs::canonicalize(folder.path()).unwrap();
+    let configuration = configure(&real_statements(), &results);
 
-    let first = process(&assistant).await;
-    let waiting = ask(&assistant, "list_review_items").await;
-    let waiting = waiting["items"].as_array().unwrap().iter();
-    let causes: Vec<&Value> = waiting.map(|item| &item["causes"]).collect();
-    let known = ask(&assistant, "list_statements").await;
-    let recorded = &known["workspaces"][0]["recorded_statements"];
-    let exported = ask(&assistant, "export_statements").await;
-    println!(
-        "{} statements recorded, {} transactions exported",
-        first["recorded"],
-        sum(&exported["exports"]),
-    );
+    let_claude_code_export(&model, &configuration);
 
-    assert_eq!(causes, [&Value::Null; 0]);
-    assert_ne!(first["recorded"], 0);
-    assert_eq!(sum(&exported["exports"]), sum(recorded));
-    let files = fs::read_dir(results.path().join("outbox")).unwrap().count();
-    assert_eq!(first["recorded"], files);
-    assert_eq!(process(&assistant).await["unchanged"], first["recorded"]);
+    let assistant = connect(&configuration).await;
     let again = ask(&assistant, "export_statements").await;
+    let waiting = again["waiting"].as_array().unwrap().iter();
+    let causes: Vec<&Value> = waiting.map(|item| &item["causes"]).collect();
+    assert_eq!(causes, [&Value::Null; 0]);
     assert_eq!(again["exports"], json!([]));
+    let listed = ask(&assistant, "list_statements").await;
+    let statements = &listed["workspaces"][0]["files"]["pdf"];
+    println!("{statements} statements exported");
+    assert_ne!(*statements, 0);
+    let files = fs::read_dir(results.join("outbox")).unwrap().count();
+    assert_eq!(*statements, files);
     assistant.cancel().await.unwrap();
 }

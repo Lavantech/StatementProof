@@ -1,118 +1,43 @@
-# Using AI
+# How AI reads your statements
 
-Every bank prints its statements differently, so an AI model reads the transactions from your PDFs. You choose which one. Until you do, nothing is sent anywhere and no statement can be exported.
+Every bank prints its statements differently, so AI has to find the transactions on a page. The AI is the assistant that you already use, such as Claude Code. StatementProof is a tool that it calls. It has no AI of its own, connects to no other service and needs no API key.
 
-A model only proposes. StatementProof reads the balances, the period and the account from the PDF itself, checks every proposal against the page, and decides alone whether the statement is right.
+You choose the model in your assistant, as always. The better the model, the fewer statements are left for you.
 
-## Choose a model
+The assistant only points to text on the page. StatementProof reads the balances, the period, the account, the dates and the amounts from the PDF itself, and decides alone whether the statement is right.
 
-Name the model when you run [`statementproof setup`](../setup/README.md#choose-a-model) for the first time. Later, add one line to the workspace and one table for the model to the [configuration file](../settings/README.md), and restart the program.
+1. You ask your assistant to export your statements.
+2. StatementProof opens the PDFs and gives the assistant the pages as text, with [names and amounts hidden](#what-the-assistant-sees-of-a-page).
+3. The assistant returns the transactions it found. StatementProof puts the printed words back and [checks each one](#what-happens-to-a-reading).
+4. StatementProof exports the statements that are proven, and [asks you](../questions/README.md) for what is missing.
 
-| `ai` in the workspace | Who is asked | What leaves your network |
-| --- | --- | --- |
-| Left out | Nobody. Every new statement waits as `ai_needed`. | Nothing |
-| `"local"` | A model in [Ollama](https://ollama.com/) on your computer or in your home network | Nothing |
-| `"cloud"` | The provider under `[ai.cloud]` | The pages with [names and amounts hidden](#what-a-cloud-model-sees) |
+## What the assistant sees of a page
 
-### On your computer
+Only the text of pages that show an amount, never the PDF itself or its name. StatementProof always replaces words before it shows a page. No setting turns that off.
 
-```toml
-[workspaces.personal]
-statements = ["/Users/you/Private/statements"]
-outbox = "/Users/you/Private/exports"
-state = "/Users/you/Private/statementproof-state"
-ai = "local"
-
-[ai.local]
-model = "name-of-a-downloaded-model"
-```
-
-| Setting | Meaning |
-| --- | --- |
-| `model` | Name of a model that you downloaded with Ollama. A model that Ollama runs in the cloud is refused. |
-| `address` | Where Ollama listens, `http://127.0.0.1:11434` by default. It must be this computer, a private network address, or a name that only exists in a home network, such as `ollama` or `nas.lan`. |
-
-Small models make more mistakes. A mistake that the checks notice does not get into an export, but the statement then waits for you. [Measure a model](#measure-a-model) before you use it.
-
-### In the cloud
-
-Save the API key alone in a file that your assistant cannot read. Then name the file.
-
-```toml
-[workspaces.personal]
-statements = ["/Users/you/Private/statements"]
-outbox = "/Users/you/Private/exports"
-state = "/Users/you/Private/statementproof-state"
-ai = "cloud"
-
-[ai.cloud]
-provider = "anthropic"
-model = "claude-opus-5-6"
-key_file = "/Users/you/Private/ai-key"
-```
-
-| Setting | Meaning |
-| --- | --- |
-| `provider` | `"anthropic"` or `"openai"` |
-| `model` | Name of the model at that provider. It must support structured outputs. |
-| `key_file` | Full path of the file with the API key |
-
-The provider bills you for each page that shows an amount. StatementProof asks once, and a second time only when the first answer cannot be used. A page that was read is never sent again, unless you ask for another reading.
-
-## What a cloud model sees
-
-Only the text of pages that show an amount is sent, never the PDF itself. StatementProof always replaces words before it sends a page to a cloud model. No setting turns that off.
-
-| On the page | Sent |
+| On the page | What the assistant gets |
 | --- | --- |
 | Dates and anything in the form of a date, a month or a year beside the rest of its date, and a number of one or two digits that has no other number beside it | As printed |
 | Words that every statement uses, such as `Payment`, `Interest` or `Previous balance`, and currency codes | As printed |
 | An amount, such as `$84.75` | A code such as `A12`, with a minus sign when it is negative |
 | Everything else, such as names, addresses, merchants and account numbers | A code such as `W13` |
 
-StatementProof puts the printed words back on your computer. The provider still learns when you made transactions and how many. A merchant whose name is made of common statement words stays readable.
+StatementProof puts the printed words back on your computer. The company that runs the model still learns when you made transactions and how many. A merchant whose name is made of common statement words stays readable.
 
-OpenAI is told not to store the request. Every provider can still keep what it receives for a limited time under its own terms. Read them first.
+The pages become a part of the conversation. Your assistant and its company keep them like everything else you write there.
 
-## Measure a model
+An assistant that can open files could read a PDF directly, and would then see everything. StatementProof tells it not to, but [cannot prevent it](../../SECURITY.md#answering-an-assistant).
 
-This command asks a model about seven made-up statements and compares its answers with the right ones.
+## What happens to a reading
 
-```sh
-statementproof measure-model --ai local
-```
-
-It needs the table of the model in the configuration file. It never opens your folders, so no real statement can reach the model. `--ai` takes the same values as the setting of a workspace, and a cloud provider bills you as usual. Every statement is read three times. `--times 1` gives a first impression.
-
-The report has one line for each statement. These are example values.
-
-```text
-Reading 1 of 3             Found Missed Added Wrong dates  amounts  directions  texts   Seconds  Result
-Two printed dates              6      0     0           0        0           0      0       9.8  right
-Payments with a sign           5      1     0           0        0           0      0      10.4  waits: balance_change_differs, pdf_entry_not_read_by_ai
-Foreign amounts                4      0     0           0        0           0      1       8.7  WRONG, but passes every check
-```
-
-| Column | Meaning |
-| --- | --- |
-| Found, Missed, Added | Transactions the model read, left out and made up |
-| Wrong dates, amounts, directions, texts | Mistakes in the transactions it found |
-| Result | `right`, or `waits` with the [reasons](../domain/README.md#review-causes) why such a statement would wait for you. `WRONG, but passes every check` is the worst result: such a mistake would get into an export. A statement that only asks which amounts are payments counts as right, because no model can avoid that question. |
-
-A model is good enough when it reads every statement right three times in a row. The made-up statements cover one and two printed dates, payments with and without a sign, foreign amounts, several pages, and a page without transactions. Your bank can print something they do not cover, so still look at the first statements a new model reads.
-
-No results of real models are listed here yet. [Issue 29](https://github.com/Lavantech/StatementProof/issues/29) collects them, with the version of the model and the computer.
-
-## What happens to an answer
-
-1. Every date, description and amount must be printed on the lines the model names, and a line counts for one transaction only. Otherwise the page is asked about once more, and then the statement waits.
-2. StatementProof reads the printed dates and amounts itself. The model never supplies a number.
+1. Every date, description and amount must be printed on the lines the assistant names, and a line counts for one transaction only. Otherwise the assistant is told what is wrong and reads the page again. After three wrong readings the statement waits for you.
+2. StatementProof reads the printed dates and amounts itself. The assistant never supplies a number.
 3. The opening balance and the transactions must add up to the closing balance. The balances, the period and the account come from the PDF without AI, or from you.
-4. A transaction that StatementProof finds on the PDF and the model left out blocks the statement. So do transactions that cancel each other out and that StatementProof cannot find.
+4. A transaction that StatementProof finds on the PDF and the assistant left out blocks the statement. So do transactions that cancel each other out and that StatementProof cannot find. The assistant is told once and reads the PDF again.
 5. When the PDF prints no sign and some amounts cancel each other out, the form shows them and asks whether purchases and payments are the right way round.
 6. A posting date counts only when the PDF proves it. Otherwise the date is a transaction date, and the setting `missing_posting_dates` decides.
 
-A statement that passes is recorded like any other. If it does not, StatementProof [asks you](../questions/README.md) for what is missing, or says what differs.
+A page that was read right is kept in the state folder, so an interruption costs only the pages that were not read yet. It is not read again unless you ask for it. The readings are forgotten together with the transactions of the statement.
 
 ### What the checks cannot prove
 
@@ -126,16 +51,37 @@ Look at the first statements that a new model reads before you rely on them.
 
 ## When something goes wrong
 
-Pages the model already read are kept in the state folder, so an interruption costs only the page that was being read. They are forgotten together with the transactions of the statement.
-
 | What you are told | What you can do |
 | --- | --- |
-| The model could not be reached or was too busy | Start the model, or wait. Then export again. |
-| The model refused to read this file | Check the model name, the address and the key. |
-| The model declined to read a page | Choose a model that takes longer texts. The other files are still read. |
-| The answer does not fit the file | Export again, or choose another model. |
-| The transactions do not add up, or one was left out | Choose another model, then export again. The form offers to let AI [read the PDF again](../questions/README.md#a-pdf-that-ai-read-wrong). |
+| The assistant could not read every page | Choose another model in your assistant and export again. The form offers to let it [read the PDF again](../questions/README.md#a-pdf-that-ai-read-wrong). |
+| The transactions do not add up, or one was left out | The same |
+| The PDF has no text, or is not a credit card statement | Nothing. StatementProof cannot read a scan or another kind of statement. |
 
-An answer is kept until you ask for another reading, even when you change the model in between.
+## Measure a model
 
-A scanned PDF has no text, so it cannot be read. The same is true for a PDF that is not a credit card statement.
+This command lets a model read seven made-up statements and compares its answers with the right ones. It uses [Claude Code](https://code.claude.com/docs/en/overview) with your own sign-in, so your plan or your account there pays for it.
+
+```sh
+statementproof measure-model opus
+```
+
+`opus` is the name of the model, as in `claude --model opus`. Claude Code sees only the made-up statements, in a temporary folder, and no other tool or setting of yours. It never gets a real statement. Every statement is read three times. `--times 1` gives a first impression.
+
+The report has one line for each statement. These are example values.
+
+```text
+Reading 1 of 3             Found Missed Added Wrong dates  amounts  directions  texts  Result
+Two printed dates              6      0     0           0        0           0      0  right
+Payments with a sign           5      1     0           0        0           0      0  waits: pdf_entry_not_read_by_ai, balance_change_differs
+Foreign amounts                4      0     0           0        0           0      1  WRONG, but passes every check
+```
+
+| Column | Meaning |
+| --- | --- |
+| Found, Missed, Added | Transactions the model read, left out and made up |
+| Wrong dates, amounts, directions, texts | Mistakes in the transactions it found |
+| Result | `right`, or `waits` with the [reasons](../domain/README.md#review-causes) why such a statement would wait for you. `WRONG, but passes every check` is the worst result: such a mistake would get into an export. A statement that only asks for a posting date or which amounts are payments counts as right, because no model can avoid that question. |
+
+A model is good enough when it reads every statement right three times in a row. The made-up statements cover one and two printed dates, payments with and without a sign, foreign amounts, several pages, and a page without transactions. Your bank can print something they do not cover.
+
+No results of real models are listed here yet. [Issue 29](https://github.com/Lavantech/StatementProof/issues/29) collects them.

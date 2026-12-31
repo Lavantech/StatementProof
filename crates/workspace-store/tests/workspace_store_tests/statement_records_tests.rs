@@ -4,10 +4,10 @@ use std::os::unix::fs::PermissionsExt;
 
 use crate::correction::correction;
 use crate::exports::{export, export_as, exported, not_exported};
-use crate::state::{State, cafe, day, finish, key, pdf, record, refund, statement};
+use crate::state::{State, cafe, day, key, pdf, record, refund, statement};
 use statementproof_application::ExportFormat::{Csv, Ofx, Xlsx};
 use statementproof_application::{
-    ItemResult, JobStore, PostedTransaction, RecordedStatement, StatementHistory, StatementKey,
+    ItemResult, PostedTransaction, RecordedStatement, StatementHistory, StatementKey,
     StatementRevision, StoreProblem, VerifiedStatement,
 };
 use statementproof_domain::{Currency, MaskedAccount, Money, StatementPeriod};
@@ -113,7 +113,9 @@ fn a_correction_is_a_new_revision_and_keeps_the_first_one() {
     let mut store = state.open();
     record(&mut store, &march());
 
-    finish(&mut store, &correction(renamed_refund(), &[1])).unwrap();
+    store
+        .record_result(&pdf(1), &correction(renamed_refund(), &[1]))
+        .unwrap();
 
     assert_eq!(
         store.statements().unwrap(),
@@ -185,7 +187,9 @@ fn a_correction_has_to_be_exported_again_in_every_format() {
     for format in [Ofx, Csv, Xlsx] {
         export_as(format, &mut store, 1, &[0, 1]).unwrap();
     }
-    finish(&mut store, &correction(renamed_refund(), &[1])).unwrap();
+    store
+        .record_result(&pdf(1), &correction(renamed_refund(), &[1]))
+        .unwrap();
 
     export_as(Csv, &mut store, 2, &[1]).unwrap();
 
@@ -240,7 +244,9 @@ fn a_corrected_transaction_has_to_be_exported_again() {
     record(&mut store, &march());
     export(&mut store, 1, &[0, 1]).unwrap();
 
-    finish(&mut store, &correction(renamed_refund(), &[1])).unwrap();
+    store
+        .record_result(&pdf(1), &correction(renamed_refund(), &[1]))
+        .unwrap();
 
     assert_eq!(not_exported(&store), [1]);
 }
@@ -250,7 +256,9 @@ fn an_export_of_an_earlier_revision_does_not_cover_a_correction() {
     let state = State::new();
     let mut store = state.open();
     record(&mut store, &march());
-    finish(&mut store, &correction(renamed_refund(), &[1])).unwrap();
+    store
+        .record_result(&pdf(1), &correction(renamed_refund(), &[1]))
+        .unwrap();
 
     export(&mut store, 1, &[0, 1]).unwrap();
     assert_eq!(not_exported(&store), [1]);
@@ -282,14 +290,25 @@ fn an_export_of_something_unknown_is_not_recorded() {
 fn two_processes_cannot_record_the_same_statement_twice() {
     let state = State::new();
     let (mut one, mut other) = (state.open(), state.open());
-    let job = other.start_job(&[pdf(1)]).unwrap();
     record(&mut one, &march());
 
-    let refused = other.finish_item(&job, 0, &ItemResult::New(march()));
+    let refused = other.record_result(&pdf(1), &ItemResult::New(march()));
 
-    assert_eq!(refused.unwrap_err(), StoreProblem::ChangedMeanwhile);
-    assert_eq!(other.job(&job).unwrap().unwrap().items[0].outcome, None);
+    assert_eq!(refused, Err(StoreProblem::ChangedMeanwhile));
     assert_eq!(other.statements().unwrap().len(), 1);
+}
+
+#[test]
+fn an_unchanged_statement_has_to_exist() {
+    let state = State::new();
+    let mut store = state.open();
+    let unchanged = ItemResult::Unchanged(key("1234", 3));
+    let refused = store.record_result(&pdf(1), &unchanged);
+    assert_eq!(refused, Err(StoreProblem::ChangedMeanwhile));
+
+    record(&mut store, &march());
+
+    assert_eq!(store.record_result(&pdf(1), &unchanged), Ok(()));
 }
 
 #[test]
@@ -297,11 +316,13 @@ fn two_processes_cannot_correct_the_same_revision_twice() {
     let state = State::new();
     let mut store = state.open();
     record(&mut store, &march());
-    finish(&mut store, &correction(renamed_refund(), &[1])).unwrap();
+    store
+        .record_result(&pdf(1), &correction(renamed_refund(), &[1]))
+        .unwrap();
 
     assert_eq!(
-        finish(&mut store, &correction(renamed_refund(), &[1])).unwrap_err(),
-        StoreProblem::ChangedMeanwhile
+        store.record_result(&pdf(1), &correction(renamed_refund(), &[1])),
+        Err(StoreProblem::ChangedMeanwhile)
     );
 }
 

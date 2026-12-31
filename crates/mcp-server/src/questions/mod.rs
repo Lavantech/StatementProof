@@ -16,4 +16,4 @@ pub(crate) use answers::Answers;
 pub(crate) use form::{Choice, Form, Kind, Question};
 pub(crate) use item_form::item_form;
 pub(crate) use notice::notice;
-pub(crate) use open_item::{Problem, Refusal, Showing, form_id, open_causes};
+pub(crate) use open_item::{Problem, Refusal, form_id, open_causes};

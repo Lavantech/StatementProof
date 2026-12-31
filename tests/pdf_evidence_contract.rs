@@ -1,12 +1,12 @@
 use statementproof_application::{
     EvidenceReader, Finding, ProposalReader, ProposedPages, ProposedTransaction, StatementFact,
-    TransactionProposer, reconcile,
+    reconcile,
 };
 use statementproof_domain::Currency;
 use statementproof_pdf_drawing::draw_pages;
 use statementproof_pdf_statements::PdfStatementReader;
 
-use crate::careful_reader::CarefulReader;
+use crate::careful_reader::read_carefully;
 
 const PDF: &str = "\
 Statement period: Nov 15, 2026 – Dec 14, 2026
@@ -23,7 +23,7 @@ fn findings(pdf: &str, change: impl FnOnce(&mut Vec<ProposedTransaction>)) -> Ve
     let evidence = PdfStatementReader
         .read_evidence(&draw_pages(&[pdf]))
         .unwrap();
-    let mut answer = CarefulReader.propose(&evidence.text.pages[0]).unwrap();
+    let mut answer = read_carefully(&evidence.text.pages[0]);
     change(&mut answer);
     let answer = ProposedPages::from([(1, answer)]);
     let rows = PdfStatementReader.read_proposals(&evidence, Currency::Cad, &answer);

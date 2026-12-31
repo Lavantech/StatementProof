@@ -9,10 +9,10 @@ use statementproof_application::{
 };
 
 use crate::in_memory_store::InMemoryStore;
+use crate::made_up_reading::RULES;
 use crate::pdfs::{
-    CLOSING_CENTS, answered, intake, owing, pdf, read_by_ai, without_closing_balance,
+    CLOSING_CENTS, answered, intake, owing, pdf, store_of_read, without_closing_balance,
 };
-use crate::scripted_ai::WITHOUT_AI;
 
 fn incomplete(fingerprint: u8) -> StatementPdf {
     pdf(fingerprint, "CAFE", without_closing_balance)
@@ -27,11 +27,11 @@ fn save(
     pdfs: Vec<StatementPdf>,
     store: &mut InMemoryStore,
 ) -> Result<(), DecisionProblem> {
-    decide(decision, &intake(pdfs), &WITHOUT_AI, store)
+    decide(decision, &intake(pdfs), &RULES, store)
 }
 
 fn refuse(decision: &OwnerDecision, pdfs: Vec<StatementPdf>) -> DecisionProblem {
-    let mut store = read_by_ai(&pdfs.iter().collect::<Vec<_>>());
+    let mut store = store_of_read(&pdfs.iter().collect::<Vec<_>>());
     let problem = save(decision, pdfs, &mut store).unwrap_err();
     assert_eq!(store.decisions, []);
     problem
@@ -39,7 +39,7 @@ fn refuse(decision: &OwnerDecision, pdfs: Vec<StatementPdf>) -> DecisionProblem 
 
 #[test]
 fn a_decision_that_makes_the_statement_right_is_kept() {
-    let mut store = read_by_ai(&[&incomplete(1)]);
+    let mut store = store_of_read(&[&incomplete(1)]);
 
     save(
         &right_answer(),
@@ -70,7 +70,7 @@ fn a_decision_that_leaves_the_statement_wrong_is_not_kept() {
 
 #[test]
 fn a_decision_on_an_outdated_revision_is_refused() {
-    let mut store = read_by_ai(&[&incomplete(1)]);
+    let mut store = store_of_read(&[&incomplete(1)]);
     save(&right_answer(), vec![incomplete(1)], &mut store).unwrap();
 
     for revision in [0, 1, 3] {
@@ -92,7 +92,7 @@ fn a_decision_can_be_changed_by_the_next_revision() {
     let wrong = answered(&incomplete(1), owing(1));
     let mut store = InMemoryStore {
         decisions: vec![wrong.clone()],
-        ..read_by_ai(&[&incomplete(1)])
+        ..store_of_read(&[&incomplete(1)])
     };
     let decisions: OwnerDecisions = store.decisions.iter().cloned().collect();
     let mut next = decisions.next(&wrong.pdf);
@@ -126,7 +126,7 @@ fn a_store_that_moved_on_refuses_the_decision() {
     ] {
         let mut store = InMemoryStore {
             decision_problem: Some(problem),
-            ..read_by_ai(&[&incomplete(1)])
+            ..store_of_read(&[&incomplete(1)])
         };
 
         assert_eq!(
@@ -140,7 +140,7 @@ fn a_store_that_moved_on_refuses_the_decision() {
 fn a_review_shows_each_statement_with_what_was_decided() {
     let store = InMemoryStore {
         decisions: vec![right_answer()],
-        ..read_by_ai(&[&incomplete(1), &incomplete(2)])
+        ..store_of_read(&[&incomplete(1), &incomplete(2)])
     };
 
     let locked = RefusedFile {
@@ -152,7 +152,7 @@ fn a_review_shows_each_statement_with_what_was_decided() {
         ..intake(vec![incomplete(1), incomplete(2)])
     };
 
-    let review = review_statements(intake, &WITHOUT_AI, &store).unwrap();
+    let review = review_statements(intake, &RULES, &store).unwrap();
 
     assert_eq!(review.refused, [locked]);
     let items = review.items;

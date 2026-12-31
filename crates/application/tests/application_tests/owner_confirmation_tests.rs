@@ -7,9 +7,9 @@ use statementproof_application::{
 use statementproof_domain::{Date, StatementPeriod};
 
 use crate::in_memory_store::InMemoryStore;
-use crate::pdfs::{answered, pdf_listing, read_by_ai};
+use crate::made_up_reading::RULES;
+use crate::pdfs::{answered, pdf_listing, store_of_read};
 use crate::recorded::recorded;
-use crate::scripted_ai::WITHOUT_AI;
 
 fn assess(
     pdf: &StatementPdf,
@@ -27,11 +27,9 @@ fn assess(
     });
     let store = InMemoryStore {
         recorded: earlier.into_iter().collect(),
-        ..read_by_ai(&[pdf])
+        ..store_of_read(&[pdf])
     };
-    assess_pdf(pdf, &decisions, &WITHOUT_AI, &store)
-        .unwrap()
-        .result
+    assess_pdf(pdf, &decisions, &RULES, &store).unwrap().result
 }
 
 fn accepted(result: ItemResult) -> StatementContents {

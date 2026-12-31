@@ -29,9 +29,7 @@ fn a_backup_restores_the_history_on_a_new_server() {
     let first = with_two_statements();
     let key = first.make_key();
     let (assistant, _) = first.start(&key);
-    assert_eq!(assistant.process()["recorded"], 2);
-    assert_eq!(first.pages_read(), 2);
-    let exported = assistant.ask("export_statements", &json!({}));
+    let exported = assistant.export();
     assert_eq!(exported["exports"].as_array().unwrap().len(), 2);
     let outbox = first.folder("exports/home");
     let exported = file_names(&outbox);
@@ -55,17 +53,12 @@ fn a_backup_restores_the_history_on_a_new_server() {
         fs::remove_dir_all(second.folder(folder)).unwrap();
         copy(&backup.path().join(folder), &second.folder(folder));
     }
-    second.write_settings();
     let (assistant, _) = second.start(&key);
 
-    let status = assistant.process();
-    assert_eq!(
-        (&status["unchanged"], &status["recorded"]),
-        (&json!(2), &json!(0))
-    );
-    assert_eq!(second.pages_read(), 0);
+    assert_eq!(assistant.read_every_page(), 0);
     let exported = assistant.ask("export_statements", &json!({}));
     assert_eq!(exported["exports"], json!([]));
+    assert_eq!(exported["waiting"], json!([]));
     assistant.ask("export_statements", &json!({ "scope": "everything" }));
     assert_eq!(file_names(&second.folder("exports/home")).len(), 2);
 }

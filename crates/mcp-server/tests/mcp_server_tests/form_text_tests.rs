@@ -60,8 +60,8 @@ async fn no_more_than_five_transactions_that_differ_are_listed() {
         ),
         (7, "- 2 more"),
     ] {
-        let without_a_sign = "\nJan 20|Jan 20|SYNTHETIC KIOSK|9.00".repeat(left_out);
-        let files = with_january(&(text_of(0) + &without_a_sign));
+        let in_five_columns = "\nJan 20|Jan 20|SYNTHETIC|KIOSK|9.00".repeat(left_out);
+        let files = with_january(&(text_of(0) + &in_five_columns));
 
         let (_, forms) = read_and_export(&files, |_, _| decline()).await;
 

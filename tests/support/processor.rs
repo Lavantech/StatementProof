@@ -1,13 +1,12 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
 use statementproof_application::{
     AssessmentRules, EvidenceMemory, ExportFormat, ExportReader, ExportScope, ExportWriter,
-    FormatTools, ItemOutcome, Job, JobProgress, JobStore, MissingPostingDates, StatementExport,
-    StatementIntake, TransactionProposer, export_statements, run_job, start_job,
-    take_in_statements,
+    FormatTools, ItemResult, MissingPostingDates, PrintedPage, ProposalReader, ProposedTransaction,
+    StatementExport, StatementIntake, export_statements, process_statements, record_reading,
+    take_in_statements, unread_pages,
 };
 use statementproof_csv_xlsx_export::{CsvReader, CsvWriter, XlsxReader, XlsxWriter};
 use statementproof_ofx_export::{OfxReader, OfxWriter};
@@ -17,7 +16,7 @@ use statementproof_workspace_store::{Retention, WorkspaceStore};
 
 use statementproof_pdf_drawing::draw_pages;
 
-use crate::careful_reader::CarefulReader;
+use crate::careful_reader::read_carefully;
 
 const WORKSPACE: &str = "home";
 
@@ -70,46 +69,34 @@ impl Processor {
         .unwrap()
     }
 
-    pub(crate) fn run(
+    pub(crate) fn process(&self) -> Vec<ItemResult> {
+        self.process_with(&read_carefully)
+    }
+
+    pub(crate) fn process_with(
         &self,
-        job: &Job,
-        ai: &dyn TransactionProposer,
-        on_progress: &mut dyn FnMut(JobProgress) -> ControlFlow<()>,
-    ) {
-        run_job(
-            &job.id,
-            &self.take_in(),
-            &AssessmentRules {
-                missing_posting_dates: MissingPostingDates::BlockExport,
-                proposals: &PdfStatementReader,
-                ai: Some(ai),
-            },
-            &mut self.store(),
-            on_progress,
-        )
-        .unwrap()
-        .continue_value()
-        .unwrap();
+        read: &dyn Fn(&PrintedPage) -> Vec<ProposedTransaction>,
+    ) -> Vec<ItemResult> {
+        self.process_through(&PdfStatementReader, read)
     }
 
-    pub(crate) fn process(&self) -> Vec<Option<ItemOutcome>> {
-        self.process_with(&CarefulReader)
-    }
-
-    pub(crate) fn process_with(&self, ai: &dyn TransactionProposer) -> Vec<Option<ItemOutcome>> {
-        start_job(&self.take_in(), &mut self.store()).unwrap();
-        let job = self.latest_job();
-        self.run(&job, ai, &mut |_| ControlFlow::Continue(()));
-        self.outcomes()
-    }
-
-    pub(crate) fn latest_job(&self) -> Job {
-        self.store().latest_job().unwrap().unwrap()
-    }
-
-    pub(crate) fn outcomes(&self) -> Vec<Option<ItemOutcome>> {
-        let items = self.latest_job().items.into_iter();
-        items.map(|item| item.outcome).collect()
+    pub(crate) fn process_through(
+        &self,
+        proposals: &dyn ProposalReader,
+        read: &dyn Fn(&PrintedPage) -> Vec<ProposedTransaction>,
+    ) -> Vec<ItemResult> {
+        let mut store = self.store();
+        let rules = AssessmentRules {
+            missing_posting_dates: MissingPostingDates::BlockExport,
+            proposals,
+        };
+        let intake = self.take_in();
+        for unread in unread_pages(&intake, &rules, &store).unwrap() {
+            let _is_accepted = record_reading(&unread, &read(&unread.page), &mut store).is_ok();
+        }
+        let review = process_statements(intake, &rules, &mut store).unwrap();
+        let items = review.items.into_iter();
+        items.map(|item| item.assessment.result).collect()
     }
 
     pub(crate) fn export(&self, scope: ExportScope) -> Vec<StatementExport> {

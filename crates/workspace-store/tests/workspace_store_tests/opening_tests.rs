@@ -49,7 +49,7 @@ fn opening_again_keeps_the_version_and_the_data() {
 
     assert_eq!(state.open().statements().unwrap().len(), 1);
 
-    assert_eq!(before, 7);
+    assert_eq!(before, 8);
     assert_eq!(version(), before);
 }
 
@@ -73,7 +73,7 @@ fn a_migration_that_fails_leaves_the_database_as_it_was() {
     let state = State::new();
     state
         .raw()
-        .execute("CREATE TABLE job_items (unexpected TEXT)", [])
+        .execute("CREATE TABLE exports (unexpected TEXT)", [])
         .unwrap();
 
     assert_eq!(open(&state).unwrap_err(), OpenProblem::Damaged);

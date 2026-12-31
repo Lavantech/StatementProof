@@ -1,16 +1,12 @@
 use statementproof_application::{
-    AiProblem, PrintedPage, ProposedTransaction, TransactionProposer,
+    AssessmentRules, EvidenceMemory, MissingPostingDates, ProposalStore, ProposedTransaction,
+    process_statements, record_reading, take_in_statements, unread_pages,
 };
-use statementproof_model_measurement::{
-    Line, MADE_UP_STATEMENTS, MadeUpStatement, Measurement, MeasuringProblem, measure,
-};
+use statementproof_model_measurement::{Line, MADE_UP_STATEMENTS, MadeUpStatement, Measurement};
+use statementproof_pdf_statements::PdfStatementReader;
+use statementproof_workspace_store::WorkspaceStore;
 
-pub(crate) type Answer = Result<Vec<ProposedTransaction>, AiProblem>;
-
-struct StandIn<'a> {
-    statement: &'a MadeUpStatement,
-    mistake: &'a dyn Fn(usize, &mut Answer),
-}
+use crate::one_file::OneFile;
 
 pub(crate) fn statement(name: &str) -> &'static MadeUpStatement {
     MADE_UP_STATEMENTS
@@ -21,27 +17,41 @@ pub(crate) fn statement(name: &str) -> &'static MadeUpStatement {
 
 pub(crate) fn measure_with(
     statement: &MadeUpStatement,
-    mistake: impl Fn(usize, &mut Answer),
-) -> Result<Measurement, MeasuringProblem> {
-    let model = StandIn {
-        statement,
-        mistake: &mistake,
+    mistake: impl Fn(usize, &mut Vec<ProposedTransaction>),
+) -> Measurement {
+    let mut store = WorkspaceStore::in_memory().unwrap();
+    let rules = AssessmentRules {
+        missing_posting_dates: MissingPostingDates::BlockExport,
+        proposals: &PdfStatementReader,
     };
-    measure(statement, &model)
-}
-
-impl TransactionProposer for StandIn<'_> {
-    fn propose(&self, page: &PrintedPage) -> Answer {
-        let known = (1..).zip(self.statement.pages[page.number - 1]);
-        let mut answer = Ok(known
-            .filter_map(|(number, line)| right_answer(number, line))
-            .collect());
-        (self.mistake)(page.number, &mut answer);
-        answer
+    let file = OneFile {
+        bytes: statement.pdf(),
+    };
+    let intake =
+        take_in_statements(&file, &PdfStatementReader, &EvidenceMemory::default()).unwrap();
+    for unread in unread_pages(&intake, &rules, &store).unwrap() {
+        let mut answer = right_answer(statement.pages[unread.page.number - 1]);
+        mistake(unread.page.number, &mut answer);
+        if record_reading(&unread, &answer, &mut store).is_err() {
+            break;
+        }
     }
+    let review = process_statements(intake, &rules, &mut store).unwrap();
+    let [item] = &review.items[..] else {
+        panic!("there is one statement");
+    };
+    let reading = store.proposals(&item.pdf.fingerprint).unwrap();
+    Measurement::of(statement, &reading, &item.assessment.result)
 }
 
-fn right_answer(number: usize, line: &Line) -> Option<ProposedTransaction> {
+fn right_answer(lines: &[Line]) -> Vec<ProposedTransaction> {
+    let lines = (1..).zip(lines);
+    lines
+        .filter_map(|(number, line)| right_transaction(number, line))
+        .collect()
+}
+
+fn right_transaction(number: usize, line: &Line) -> Option<ProposedTransaction> {
     let Line::Entry(known) = line else {
         return None;
     };

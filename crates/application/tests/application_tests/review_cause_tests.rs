@@ -20,32 +20,9 @@ fn every_cause_has_its_own_stable_code() {
     let codes: BTreeSet<&str> = ReviewCause::iter().map(ReviewCause::code).collect();
 
     assert_eq!(codes.len(), ReviewCause::iter().count());
-    for cause in ReviewCause::iter() {
-        assert_eq!(ReviewCause::from_code(cause.code()), Some(cause));
-    }
     assert_eq!(
         ReviewCause::ClosingBalanceNotFound.code(),
         "closing_balance_not_found"
-    );
-    assert_eq!(ReviewCause::from_code("something_else"), None);
-}
-
-#[test]
-fn only_an_unfinished_ai_reading_waits_for_ai() {
-    let waiting: Vec<&str> = ReviewCause::iter()
-        .filter(|cause| cause.waits_for_ai())
-        .map(ReviewCause::code)
-        .collect();
-
-    assert_eq!(
-        waiting,
-        [
-            "ai_reading_unfinished",
-            "ai_unavailable",
-            "ai_refused",
-            "ai_declined",
-            "ai_answer_unusable",
-        ]
     );
 }
 

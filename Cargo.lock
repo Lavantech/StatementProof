@@ -2522,16 +2522,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
-name = "statementproof-ai-reading"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "statementproof-application",
- "statementproof-domain",
-]
-
-[[package]]
 name = "statementproof-application"
 version = "0.1.0"
 dependencies = [
@@ -2561,15 +2551,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "statementproof-language-models"
+name = "statementproof-hidden-pages"
 version = "0.1.0"
 dependencies = [
- "serde",
- "serde_json",
- "statementproof-ai-reading",
  "statementproof-application",
- "tempfile",
- "ureq",
+ "statementproof-domain",
 ]
 
 [[package]]
@@ -2579,18 +2565,15 @@ dependencies = [
  "http",
  "rusqlite",
  "serde",
- "serde_json",
- "statementproof-ai-reading",
  "statementproof-application",
  "statementproof-csv-xlsx-export",
  "statementproof-domain",
- "statementproof-language-models",
+ "statementproof-hidden-pages",
  "statementproof-ofx-export",
  "statementproof-pdf-drawing",
  "statementproof-pdf-statements",
  "statementproof-statement-files",
  "statementproof-workspace-store",
- "strum",
  "tempfile",
  "toml",
 ]
@@ -2679,7 +2662,6 @@ dependencies = [
  "statementproof-mcp-server",
  "statementproof-model-measurement",
  "statementproof-pdf-drawing",
- "strum",
  "tempfile",
  "tokio",
  "ureq",
@@ -2733,7 +2715,6 @@ dependencies = [
  "rusqlite_migration",
  "statementproof-application",
  "statementproof-domain",
- "strum",
  "tempfile",
 ]
 

@@ -1,7 +1,7 @@
 use std::sync::Barrier;
 use std::thread;
 
-use statementproof_application::JobStore;
+use statementproof_application::ProposalStore;
 
 use crate::exports::export;
 use crate::state::{State, cafe, key, pdf, record, refund, statement};
@@ -48,8 +48,8 @@ fn programs_that_open_a_new_workspace_at_once_all_can_use_it() {
     for _ in 0..ROUNDS {
         let state = State::new();
 
-        let jobs = at_once(|| state.open().start_job(&[pdf(1)]).is_ok());
+        let discarded = at_once(|| state.open().discard_proposals(&pdf(1)));
 
-        assert_eq!(jobs, [true; PROGRAMS]);
+        assert_eq!(discarded, [Ok(()); PROGRAMS]);
     }
 }

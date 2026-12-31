@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use rusqlite::Connection;
 use statementproof_application::{
-    ItemResult, JobId, JobStore, PostedTransaction, StatementContents, StatementKey, StoreProblem,
+    ItemResult, PostedTransaction, StatementContents, StatementHistory, StatementKey,
     VerifiedStatement,
 };
 use statementproof_domain::{
@@ -101,15 +101,7 @@ pub(crate) fn pdf(number: u8) -> Fingerprint {
     Fingerprint::from_sha256([number; 32])
 }
 
-pub(crate) fn finish(
-    store: &mut WorkspaceStore,
-    result: &ItemResult,
-) -> Result<JobId, StoreProblem> {
-    let job = store.start_job(&[pdf(1)])?;
-    store.finish_item(&job, 0, result)?;
-    Ok(job)
-}
-
 pub(crate) fn record(store: &mut WorkspaceStore, statement: &VerifiedStatement) {
-    finish(store, &ItemResult::New(statement.clone())).unwrap();
+    let result = ItemResult::New(statement.clone());
+    store.record_result(&pdf(1), &result).unwrap();
 }

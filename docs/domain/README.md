@@ -2,7 +2,7 @@
 
 ## Implemented today
 
-A **statement** is one PDF from a bank. It covers one account and one period. An **entry** is a transaction that code found on the PDF. A **proposal** is a transaction that AI read on it. A **row** is a proposal whose dates and amount code could read. A statement is **verified** when its rows pass every check.
+A **statement** is one PDF from a bank. It covers one account and one period. An **entry** is a transaction that code found on the PDF. A **proposal** is a transaction that the assistant read on it. A **row** is a proposal whose dates and amount code could read. A statement is **verified** when its rows pass every check.
 
 ### Taking in files
 
@@ -62,22 +62,21 @@ The application port `EvidenceReader::read_evidence` takes the bytes of a PDF an
 
 ### Reading transactions with AI
 
-Banks print transactions in too many ways for fixed rules, so AI reads them. What it returns is a proposal until it passes every check. Three application ports divide the work.
+Banks print transactions in too many ways for fixed rules, so the owner's assistant reads them. What it returns is a proposal until it passes every check. `unread_pages` names the pages that have no reading yet, `HiddenPage` replaces their words, and `record_reading` checks and keeps what comes back. Two application ports divide the rest.
 
 | Port | Task |
 | --- | --- |
-| `TransactionProposer` | Takes one `PrintedPage` and returns `ProposedTransaction`s, or an `AiProblem`. `PageReader` implements it with any `LanguageModel`. |
 | `ProposalStore` | Keeps the proposals of each page, so no page is read twice. |
 | `ProposalReader` | Turns proposals into `ProposedRow`s. `PdfStatementReader` implements it with the same code that reads dates and amounts elsewhere on the PDF. |
 
 A `ProposedTransaction` holds text as printed, the lines it is printed on, and whether it increases or reduces the debt. It holds no number and no parsed date. A `ProposedRow` holds its number and either a `Transaction` or a `RowProblem`, which never contains statement data.
 
-- **A page is accepted** when every text is printed on the named lines. No line belongs to two transactions. The description stands on or beside a line with the date or the amount. Two dates need two places on the page, and a separate sign such as `CR` may not be left out. After two unusable answers the statement goes to review.
+- **A page is accepted** when every text is printed on the named lines. No line belongs to two transactions. The description stands on or beside a line with the date or the amount. Two dates need two places on the page, and a separate sign such as `CR` may not be left out. Otherwise the assistant gets a `Misreading` with its `Mistake`, never the printed text. After three wrong readings of a page the statement goes to review.
 - **Amounts** take their value from the print and their meaning from the direction. A printed minus or `CR` on something that increases the debt makes the row unreadable.
 - **Dates** without a year take it from the period. When the order of day and month is not certain, the order that makes more rows readable is used. If both read the same number of rows, the rows whose dates differ are unreadable. A posting date outside the period is unreadable too.
-- **The bank's transaction ID** never comes from the model. A transaction gets the ID that code found on its lines, exactly as it is printed. With no ID there, or with two, it has none.
+- **The bank's transaction ID** never comes from the assistant. A transaction gets the ID that code found on its lines, exactly as it is printed. With no ID there, or with two, it has none.
 
-`run_job` asks the proposer only about pages without kept proposals. When two programs read the same page at once, the first kept answer counts. After an outage or a refused key or model it asks no more in that job, and every other PDF that still needs AI gets the same cause. A model that declines one page does not stop the next PDF. `discard_wrong_reading` forgets the kept proposals of a statement that needs review, so that the next job reads it again.
+Only pages without kept proposals are given out. When two assistants read the same page at once, the first kept reading counts. When every page of a statement was read and the comparison below finds a mistake in the reading, `find_misreadings` names it. `discard_wrong_reading` then forgets the kept proposals once, so that the assistant reads the statement again. After that only the owner can ask for another reading.
 
 ### Comparing the transactions with the PDF
 
@@ -98,7 +97,7 @@ Every row counts. Without a clear period only the missing facts are reported, be
 
 A row and an entry match when their amounts and dates agree. Banks print charges as positive or negative amounts, and a single date may be the transaction date or the posting date. The comparison tries each reading for the whole statement and keeps the one with the fewest differences. When a PDF prints no negative amount at all, amounts are compared without their sign.
 
-When a PDF prints two dates for a transaction, the earlier one is the transaction date and the later one is the posting date. A posting date that only the model names is listed in `unproven_posting_dates` and counts as a transaction date.
+When a PDF prints two dates for a transaction, the earlier one is the transaction date and the later one is the posting date. A posting date that only the assistant names is listed in `unproven_posting_dates` and counts as a transaction date.
 
 ### Purchase or payment
 
@@ -134,7 +133,7 @@ Two questions cannot be settled by a check, so the owner answers them with a `Co
 - The PDF is still the same.
 - With the answer, the statement passes every check.
 
-`run_job` applies the latest decision and verifies the statement again, so a saved decision is never proof by itself. Only the owner can decide. An AI assistant cannot. The application port `DecisionStore` describes the storage, and the database refuses to change a saved decision. Reading a PDF again takes back a confirmed direction.
+`process_statements` applies the latest decision and verifies the statement again, so a saved decision is never proof by itself. Only the owner can decide. The assistant cannot. The application port `DecisionStore` describes the storage, and the database refuses to change a saved decision. Reading a PDF again takes back a confirmed direction.
 
 ### Remembering statements
 
@@ -147,11 +146,11 @@ A statement is identified by its account digits, currency and period. `compare_w
 | `Corrected` | The same statement, every transaction has one recorded partner, and something differs. This becomes the next revision. |
 | `Conflict` | It shares other days with a recorded statement, its transactions cannot all be paired, or its details were forgotten. It goes to review. |
 
-A statement of the same account, period and balances is unchanged before AI is asked, so its PDF is not sent to a model again.
+A statement of the same account, period and balances is unchanged before any page is read, so its PDF is not given to an assistant again.
 
 Transactions are paired by a bank ID that is unique on both sides, then by equal content, then by a posting date and amount that is unique on both sides. Two purchases of one amount on one day with changed names are not guessed apart. Two different bank IDs are never paired. A bank ID counts only while the transaction still resembles the recorded one. When its date, amount and description all differ, or another recorded transaction is closer, the ID has moved. The statement then goes to review. An ID that the bank gave to two transactions of an account goes to review too, because a finance app would skip one of them. A correction can add a bank ID or a transaction date, and never loses one that was recorded.
 
-The application ports `StatementHistory` and `JobStore` describe the storage, and `WorkspaceStore` implements both with SQLite. The database itself refuses to change a recorded revision. A stored statement is read back through `VerifiedStatement::from_record`, which checks that it still adds up.
+The application port `StatementHistory` describes the storage, and `WorkspaceStore` implements it with SQLite. The database itself refuses to change a recorded revision. A stored statement is read back through `VerifiedStatement::from_record`, which checks that it still adds up.
 
 ### Statements that do not follow each other
 
@@ -165,9 +164,9 @@ The application ports `StatementHistory` and `JobStore` describe the storage, an
 
 A gap never blocks an export. It is computed from what is recorded each time, so it disappears when the missing statement is recorded. A statement whose transactions were forgotten still counts, because its balances are kept.
 
-### Running a job
+### Processing statements
 
-`start_job` saves the list of PDFs as a job with a random ID. `run_job` processes every unfinished one and reports progress after each. A blocked statement goes to review and the next one continues. Each outcome is `Recorded`, `Unchanged`, `Corrected` or `NeedsReview` with a set of `ReviewCause`s. A cause has a stable code, such as `closing_balance_not_found`, and never contains statement data.
+`process_statements` checks one PDF after the other and records each proven statement at once. A blocked statement goes to review and the next one continues. Each `ItemResult` is `New`, `Unchanged`, `Corrected` or `NeedsReview` with a set of `ReviewCause`s. A cause has a stable code, such as `closing_balance_not_found`, and never contains statement data.
 
 ### Review causes
 
@@ -178,13 +177,7 @@ A gap never blocks an export. It is computed from what is recorded each time, so
 | `pdf_without_text` | The PDF holds only pictures, such as a scan. |
 | `pdf_too_large` | The PDF is over a [limit](../../SECURITY.md#reading-a-pdf) on size, pages, text or reading time. |
 | `pdf_not_a_statement` | StatementProof does not recognize the PDF as a credit card statement. |
-| `pdf_changed` | The PDF changed after the job started, or this export could not process it any more. The next job reads it again. |
-| `ai_needed` | The workspace has not chosen a model, and only AI can read the transactions. |
-| `ai_reading_unfinished` | AI has not read every page of the PDF yet. |
-| `ai_unavailable` | The model could not be reached, was too busy or took too long. Pages it already read are kept. |
-| `ai_refused` | The service refused to answer at all, for example because of a wrong key or an unknown model name. |
-| `ai_declined` | The model declined this page, for example because it is too long for it. |
-| `ai_answer_unusable` | The model answered twice with something that is not on the page, or that is not in the required form. |
+| `pages_not_read` | The assistant has not read every page of the PDF, or could not read one. |
 | `ai_row_unread` | The date or the amount of a transaction read by AI is not clear, or its sign contradicts what AI says it is. |
 | `ai_row_not_on_pdf` | AI read transactions that cancel each other out, and StatementProof cannot find them on the PDF. |
 | `pdf_entry_not_read_by_ai` | StatementProof sees a transaction on the PDF that AI left out. |

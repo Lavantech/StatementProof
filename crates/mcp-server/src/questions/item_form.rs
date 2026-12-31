@@ -1,16 +1,16 @@
-use statementproof_application::{ReviewCause, ReviewItem};
+use statementproof_application::ReviewItem;
 
 use super::form::{Form, Question};
-use super::open_item::{OpenItem, Problem, Refusal, Showing, causes_of, form_id, open_causes};
+use super::open_item::{OpenItem, Problem, Refusal, causes_of, form_id, open_causes};
 use super::statement_questions::asks_for_facts;
 
 pub(crate) fn item_form(
     item: &ReviewItem,
     refusal: Option<&Refusal>,
-    showing: Showing,
+    shows_transactions: bool,
 ) -> Option<Form> {
     let mut causes = open_causes(item);
-    if causes.is_empty() || causes.contains(&ReviewCause::AiReadingUnfinished) {
+    if causes.is_empty() {
         return None;
     }
     let problem = refusal.and_then(|refusal| refusal.problem.as_ref());
@@ -24,7 +24,7 @@ pub(crate) fn item_form(
             .unwrap_or_default(),
         problem,
         causes,
-        showing,
+        shows_transactions,
     };
     let questions: Vec<Question> = open
         .questions()

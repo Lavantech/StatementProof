@@ -8,22 +8,14 @@ use super::answers::Answers;
 
 const ID_LENGTH: usize = 16;
 
-#[derive(Clone)]
 pub(crate) struct Refusal {
     pub(crate) answers: Answers,
     pub(crate) problem: Option<Problem>,
 }
 
-#[derive(Clone)]
 pub(crate) enum Problem {
     Unreadable(&'static str),
     StillBlocked(Box<BlockedStatement>),
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Showing {
-    pub(crate) uses_ai: bool,
-    pub(crate) shows_transactions: bool,
 }
 
 pub(super) struct OpenItem<'a> {
@@ -31,7 +23,7 @@ pub(super) struct OpenItem<'a> {
     pub(super) typed: Answers,
     pub(super) problem: Option<&'a Problem>,
     pub(super) causes: BTreeSet<ReviewCause>,
-    pub(super) showing: Showing,
+    pub(super) shows_transactions: bool,
 }
 
 pub(crate) fn form_id(item: &ReviewItem) -> String {

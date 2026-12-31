@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use statementproof_application::{
-    DecisionStore, ExportFormat, ItemResult, Job, JobId, JobStore, OwnerDecision, OwnerDecisions,
-    ProposalStore, ProposedPages, ProposedTransaction, PublishedFile, RecordedStatement,
-    StatementHistory, StatementKey, StatementRevision, StoreProblem,
+    DecisionStore, ExportFormat, ItemResult, OwnerDecision, OwnerDecisions, ProposalStore,
+    ProposedPages, ProposedTransaction, PublishedFile, RecordedStatement, StatementHistory,
+    StatementKey, StatementRevision, StoreProblem,
 };
 use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
 use statementproof_workspace_store::WorkspaceStore;
@@ -21,31 +21,12 @@ impl SharedStore {
         }
     }
 
+    pub(crate) fn forget_old_details(&self) -> Result<(), StoreProblem> {
+        self.lock().forget_old_details()
+    }
+
     fn lock(&self) -> MutexGuard<'_, WorkspaceStore> {
         self.store.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-}
-
-impl JobStore for SharedStore {
-    fn start_job(&mut self, pdfs: &[Fingerprint]) -> Result<JobId, StoreProblem> {
-        self.lock().start_job(pdfs)
-    }
-
-    fn job(&self, id: &JobId) -> Result<Option<Job>, StoreProblem> {
-        self.lock().job(id)
-    }
-
-    fn latest_job(&self) -> Result<Option<Job>, StoreProblem> {
-        self.lock().latest_job()
-    }
-
-    fn finish_item(
-        &mut self,
-        job: &JobId,
-        position: usize,
-        result: &ItemResult,
-    ) -> Result<(), StoreProblem> {
-        self.lock().finish_item(job, position, result)
     }
 }
 
@@ -64,6 +45,14 @@ impl StatementHistory for SharedStore {
 
     fn bank_ids_outside(&self, statement: &StatementKey) -> Result<BTreeSet<String>, StoreProblem> {
         self.lock().bank_ids_outside(statement)
+    }
+
+    fn record_result(
+        &mut self,
+        pdf: &Fingerprint,
+        result: &ItemResult,
+    ) -> Result<(), StoreProblem> {
+        self.lock().record_result(pdf, result)
     }
 
     fn record_export(

@@ -1,0 +1,650 @@
+use std::collections::BTreeSet;
+
+use statementproof_application::{
+    Candidate, Confirmation, ConfirmedStatement, Direction, Evidence, ItemResult, Misread,
+    Misreading, Mistake, OwnerDecisions, PrintedDates, ProposalStore, ProposedTransaction,
+    ReadingProblem, ReviewCause, StatementEntry, StatementEvidence, StatementPdf, StoreProblem,
+    assess_pdf, discard_wrong_reading, find_misreadings, process_statements, record_reading,
+    unread_pages,
+};
+use statementproof_domain::{AmountOwed, Currency, Date, StatementPeriod};
+
+use crate::agreeing_statement::march;
+use crate::in_memory_store::InMemoryStore;
+use crate::made_up_reading::{RULES, printed_pages, proposed};
+use crate::pdfs::{answered, intake, key, of_account, pdf, without_closing_balance};
+
+const PAGE: &str = "Purchases\n4  5  CAFE NORTH  450";
+const EMPTY_PAGE: &str = "Total  450";
+
+fn pdf_printing(
+    fingerprint: u8,
+    pages: &[&str],
+    change: impl Fn(&mut StatementEvidence),
+) -> StatementPdf {
+    pdf(fingerprint, "CAFE", |evidence| {
+        evidence.text = printed_pages(pages);
+        change(evidence);
+    })
+}
+
+fn right_answer() -> Vec<ProposedTransaction> {
+    vec![proposed(2, ["5", "CAFE NORTH", "450"])]
+}
+
+fn unread(store: &InMemoryStore, pdfs: &[StatementPdf]) -> Vec<(u8, usize)> {
+    let unread = unread_pages(&intake(pdfs.to_vec()), &RULES, store).unwrap();
+    unread
+        .into_iter()
+        .map(|unread| (unread.pdf.sha256()[0], unread.page.number))
+        .collect()
+}
+
+fn read_next_page(
+    store: &mut InMemoryStore,
+    pdf: &StatementPdf,
+    answer: &[ProposedTransaction],
+) -> Result<(), ReadingProblem> {
+    let unread = unread_pages(&intake(vec![pdf.clone()]), &RULES, store).unwrap();
+    record_reading(&unread[0], answer, store)
+}
+
+fn process(store: &mut InMemoryStore, pdfs: &[StatementPdf]) -> Vec<ItemResult> {
+    let intake = intake(pdfs.to_vec());
+    let items = process_statements(intake, &RULES, store).unwrap().items;
+    items
+        .into_iter()
+        .map(|item| item.assessment.result)
+        .collect()
+}
+
+fn read_and_process(pdf: &StatementPdf, answer: &[ProposedTransaction]) -> ItemResult {
+    let mut store = InMemoryStore::default();
+    assert_eq!(read_next_page(&mut store, pdf, answer), Ok(()));
+    process(&mut store, std::slice::from_ref(pdf)).remove(0)
+}
+
+fn mistakes(pdf: &StatementPdf, answer: &[ProposedTransaction]) -> Vec<(usize, Mistake)> {
+    let mut store = InMemoryStore::default();
+    let refused = read_next_page(&mut store, pdf, answer);
+    assert!(store.proposals(&pdf.fingerprint).unwrap().is_empty());
+    let Err(ReadingProblem::Misread(misreadings)) = refused else {
+        panic!("{refused:?}");
+    };
+    misreadings
+        .into_iter()
+        .map(|misreading| match misreading.misread {
+            Misread::Transaction { page: 1, position } => (position, misreading.mistake),
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+fn review(causes: impl IntoIterator<Item = ReviewCause>) -> ItemResult {
+    ItemResult::NeedsReview(causes.into_iter().collect())
+}
+
+fn over_lines(
+    lines: [usize; 2],
+    dates: [Option<&str>; 2],
+    [description, amount]: [&str; 2],
+) -> ProposedTransaction {
+    let [transaction_date, posting_date] = dates.map(|date| date.map(str::to_owned));
+    ProposedTransaction {
+        last_line: lines[1],
+        transaction_date,
+        posting_date,
+        ..proposed(lines[0], ["", description, amount])
+    }
+}
+
+#[test]
+fn a_pdf_is_read_once_and_recorded() {
+    let pdfs = [pdf_printing(1, &[PAGE], |_| {})];
+    let mut store = InMemoryStore::default();
+    assert_eq!(unread(&store, &pdfs), [(1, 1)]);
+
+    read_next_page(&mut store, &pdfs[0], &right_answer()).unwrap();
+
+    assert_eq!(unread(&store, &pdfs), []);
+    assert!(matches!(
+        process(&mut store, &pdfs)[..],
+        [ItemResult::New(_)]
+    ));
+    assert_eq!(
+        process(&mut store, &pdfs),
+        [ItemResult::Unchanged(key("1234"))]
+    );
+    assert_eq!(unread(&store, &pdfs), []);
+    let recorded = store.recorded[0].details.as_ref().unwrap();
+    let transactions = &recorded.contents().transactions;
+    assert_eq!(transactions.len(), 1);
+    assert_eq!(transactions[0].description, "CAFE NORTH");
+    assert_eq!(transactions[0].amount.cents(), -450);
+    assert_eq!(transactions[0].bank_id, None);
+}
+
+#[test]
+fn an_interrupted_reading_continues_with_the_missing_page() {
+    let pdfs = [
+        pdf_printing(1, &[PAGE, EMPTY_PAGE], |_| {}),
+        pdf_printing(2, &[PAGE], of_account("9876")),
+    ];
+    let mut store = InMemoryStore::default();
+    assert_eq!(unread(&store, &pdfs), [(1, 1), (1, 2), (2, 1)]);
+
+    read_next_page(&mut store, &pdfs[0], &right_answer()).unwrap();
+    read_next_page(&mut store, &pdfs[1], &right_answer()).unwrap();
+
+    assert_eq!(unread(&store, &pdfs), [(1, 2)]);
+    let results = process(&mut store, &pdfs);
+    assert_eq!(results[0], review([ReviewCause::PagesNotRead]));
+    assert!(matches!(results[1..], [ItemResult::New(_)]));
+
+    read_next_page(&mut store, &pdfs[0], &[]).unwrap();
+
+    assert!(matches!(
+        process(&mut store, &pdfs[..1])[..],
+        [ItemResult::New(_)]
+    ));
+}
+
+#[test]
+fn a_page_that_another_program_read_meanwhile_is_not_read_twice() {
+    let pdf = pdf_printing(1, &[PAGE], |_| {});
+    let mut store = InMemoryStore {
+        read_meanwhile: Some(right_answer()),
+        ..InMemoryStore::default()
+    };
+
+    assert_eq!(read_next_page(&mut store, &pdf, &[]), Ok(()));
+
+    assert!(matches!(
+        process(&mut store, &[pdf])[..],
+        [ItemResult::New(_)]
+    ));
+}
+
+#[test]
+fn a_reading_that_cannot_be_saved_is_reported() {
+    let pdf = pdf_printing(1, &[PAGE], |_| {});
+    let mut store = InMemoryStore {
+        proposal_problem: Some(StoreProblem::Unavailable),
+        ..InMemoryStore::default()
+    };
+
+    assert_eq!(
+        read_next_page(&mut store, &pdf, &right_answer()),
+        Err(ReadingProblem::Store(StoreProblem::Unavailable))
+    );
+}
+
+#[test]
+fn an_answer_that_is_not_printed_on_the_page_is_never_used() {
+    let printed = proposed(2, ["5", "CAFE NORTH", "450"]);
+    let with_dates = |dates| over_lines([2, 2], dates, ["CAFE NORTH", "450"]);
+    let on_lines = |lines| over_lines(lines, [Some("4"), Some("5")], ["CAFE NORTH", "450"]);
+    let pdf = pdf_printing(1, &[PAGE], |_| {});
+    for (wrong, mistake) in [
+        (with_dates([Some("4"), Some("6")]), Mistake::DateNotPrinted),
+        (with_dates([Some("3"), Some("5")]), Mistake::DateNotPrinted),
+        (with_dates([None, Some("6")]), Mistake::DateNotPrinted),
+        (
+            proposed(2, ["5", "CAFE SOUTH", "450"]),
+            Mistake::DescriptionNotPrinted,
+        ),
+        (
+            proposed(2, ["5", "", "450"]),
+            Mistake::DescriptionNotPrinted,
+        ),
+        (
+            proposed(2, ["5", "CAFE", "4500"]),
+            Mistake::AmountNotPrinted,
+        ),
+        (on_lines([1, 1]), Mistake::DateNotPrinted),
+        (on_lines([2, 1]), Mistake::LinesNotOnPage),
+        (on_lines([0, 2]), Mistake::LinesNotOnPage),
+        (on_lines([2, 3]), Mistake::LinesNotOnPage),
+    ] {
+        assert_eq!(mistakes(&pdf, &[wrong]), [(1, mistake)]);
+    }
+    assert_eq!(
+        mistakes(&pdf, &[printed.clone(), printed.clone()]),
+        [(1, Mistake::LinesUsedTwice), (2, Mistake::LinesUsedTwice)]
+    );
+    assert!(matches!(
+        read_and_process(&pdf, &[printed]),
+        ItemResult::New(_)
+    ));
+}
+
+#[test]
+fn only_the_wrong_transactions_of_an_answer_are_named() {
+    let page = "4  5  CAFE  225\n4  5  SHOP  225\n4  5  PARK  300";
+    let pdf = pdf_printing(1, &[page], |_| {});
+    let answer = [
+        proposed(1, ["5", "CAFE", "225"]),
+        proposed(2, ["5", "SHOP", "22"]),
+        over_lines([3, 3], [Some("4"), None], ["LAKE", "300"]),
+    ];
+
+    assert_eq!(
+        mistakes(&pdf, &answer),
+        [
+            (2, Mistake::AmountNotPrinted),
+            (3, Mistake::DescriptionNotPrinted)
+        ]
+    );
+}
+
+#[test]
+fn two_equal_transactions_are_both_read_from_their_own_lines() {
+    let page = "4  5  CAFE  225\n4  5  CAFE  225";
+    let pdf = pdf_printing(1, &[page], |evidence| evidence.entries.clear());
+    let line = |line| proposed(line, ["5", "CAFE", "225"]);
+
+    assert!(matches!(
+        read_and_process(&pdf, &[line(2), line(1)]),
+        ItemResult::New(_)
+    ));
+}
+
+#[test]
+fn parts_of_different_transactions_are_never_put_together() {
+    let page = "Statement\nTotal  450\n4  5\nCAFE\n200\n7  8\nSHOP\n250";
+    let pdf = pdf_printing(1, &[page], |evidence| evidence.entries.clear());
+    let cafe = |lines, texts| over_lines(lines, [Some("4"), Some("5")], texts);
+    let shop = |lines, texts| over_lines(lines, [Some("7"), Some("8")], texts);
+    let right_shop = || shop([6, 8], ["SHOP", "250"]);
+    assert!(matches!(
+        read_and_process(&pdf, &[cafe([3, 5], ["CAFE", "200"]), right_shop()]),
+        ItemResult::New(_)
+    ));
+
+    for (cafe, shop, mistake) in [
+        (
+            cafe([3, 8], ["SHOP", "200"]),
+            shop([3, 8], ["CAFE", "250"]),
+            Mistake::LinesUsedTwice,
+        ),
+        (
+            cafe([3, 6], ["CAFE", "200"]),
+            right_shop(),
+            Mistake::LinesUsedTwice,
+        ),
+        (
+            cafe([1, 5], ["Statement", "200"]),
+            right_shop(),
+            Mistake::DescriptionNotPrinted,
+        ),
+    ] {
+        assert_eq!(mistakes(&pdf, &[cafe, shop])[0], (1, mistake));
+    }
+}
+
+#[test]
+fn a_date_or_a_sign_the_page_prints_once_is_not_used_twice_or_left_out() {
+    for (page, dates, mistake) in [
+        (
+            "5  CAFE  450",
+            [Some("5"), Some("5")],
+            Mistake::DateNotPrinted,
+        ),
+        (
+            "4  5  CAFE  450  CR",
+            [Some("4"), Some("5")],
+            Mistake::SignLeftOut,
+        ),
+        (
+            "4  5  CAFE  450  -",
+            [Some("4"), Some("5")],
+            Mistake::SignLeftOut,
+        ),
+    ] {
+        let pdf = pdf_printing(1, &[page], |evidence| evidence.entries.clear());
+
+        let answer = [over_lines([1, 1], dates, ["CAFE", "450"])];
+
+        assert_eq!(mistakes(&pdf, &answer), [(1, mistake)]);
+    }
+}
+
+#[test]
+fn a_posting_date_only_the_assistant_names_does_not_count() {
+    let printed = |dates| {
+        move |evidence: &mut StatementEvidence| {
+            evidence.entries[0].dates = dates;
+        }
+    };
+    let one = PrintedDates::One(march(5));
+    let two = PrintedDates::Two(march(4), march(5));
+    for (page, on_the_pdf, dates, is_proven) in [
+        ("5  CAFE  450", one, [None, Some("5")], false),
+        ("5  CAFE  450  28", one, [Some("5"), Some("28")], false),
+        ("4  5  CAFE  450", two, [None, Some("4")], false),
+        ("4  5  CAFE  450", two, [None, Some("5")], true),
+        (
+            "4  5  CAFE  450",
+            PrintedDates::Unclear,
+            [None, Some("5")],
+            false,
+        ),
+        (
+            "4  5  CAFE  450",
+            PrintedDates::Unclear,
+            [Some("4"), Some("5")],
+            true,
+        ),
+    ] {
+        let pdf = pdf_printing(1, &[page], printed(on_the_pdf));
+
+        let result = read_and_process(&pdf, &[over_lines([1, 1], dates, ["CAFE", "450"])]);
+
+        if is_proven {
+            assert!(matches!(result, ItemResult::New(_)));
+        } else {
+            assert_eq!(result, review([ReviewCause::PostingDateMissing]));
+        }
+    }
+}
+
+#[test]
+fn transactions_that_cancel_out_and_are_not_on_the_pdf_block_the_statement() {
+    let page = format!("{PAGE}\n1  2  Opened  300\n1  2  Paid  300\n1  2  Fee  0");
+    let mut paid = over_lines([4, 4], [Some("1"), Some("2")], ["Paid", "300"]);
+    paid.direction = Direction::ReducesDebt;
+    let opened = over_lines([3, 3], [Some("1"), Some("2")], ["Opened", "300"]);
+    let free = over_lines([5, 5], [Some("1"), Some("2")], ["Fee", "0"]);
+    let cafe = || proposed(2, ["5", "CAFE NORTH", "450"]);
+    let pdf = pdf_printing(1, &[&page], |_| {});
+
+    assert_eq!(
+        read_and_process(&pdf, &[cafe(), opened, paid]),
+        review([ReviewCause::AiRowNotOnPdf])
+    );
+    assert!(matches!(
+        read_and_process(&pdf, &[cafe(), free]),
+        ItemResult::New(_)
+    ));
+}
+
+#[test]
+fn a_purchase_and_two_payments_that_cancel_it_block_the_statement() {
+    let page = format!("{PAGE}\n1  2  Opened  300\n1  2  Paid  100\n1  2  Paid  200");
+    let paid = |line, amount| ProposedTransaction {
+        direction: Direction::ReducesDebt,
+        ..over_lines([line, line], [Some("1"), Some("2")], ["Paid", amount])
+    };
+    let answer = [
+        proposed(2, ["5", "CAFE NORTH", "450"]),
+        over_lines([3, 3], [Some("1"), Some("2")], ["Opened", "300"]),
+        paid(4, "100"),
+        paid(5, "200"),
+    ];
+
+    assert_eq!(
+        read_and_process(&pdf_printing(1, &[&page], |_| {}), &answer),
+        review([ReviewCause::AiRowNotOnPdf])
+    );
+}
+
+#[test]
+fn a_recorded_statement_is_not_read_again_from_another_copy_of_the_pdf() {
+    let mut store = InMemoryStore::default();
+    let original = pdf_printing(1, &[PAGE], |_| {});
+    read_next_page(&mut store, &original, &right_answer()).unwrap();
+    process(&mut store, &[original]);
+
+    for change in [
+        (|_: &mut StatementEvidence| {}) as fn(&mut StatementEvidence),
+        without_closing_balance,
+        |evidence| evidence.currency = Evidence::NotFound,
+    ] {
+        let copy = [pdf_printing(2, &[PAGE], change)];
+        assert_eq!(unread(&store, &copy), []);
+        assert_eq!(
+            process(&mut store, &copy),
+            [ItemResult::Unchanged(key("1234"))]
+        );
+    }
+
+    let another_total = pdf_printing(3, &[PAGE], |evidence| {
+        evidence.opening_balance = Evidence::Found {
+            value: AmountOwed::from_cents(20_000),
+            page: 1,
+        };
+    });
+    assert_eq!(unread(&store, &[another_total]), [(3, 1)]);
+}
+
+#[test]
+fn a_transaction_that_was_left_out_blocks_the_statement_and_is_named() {
+    let pdf = pdf_printing(1, &[EMPTY_PAGE, PAGE], |evidence| {
+        evidence.entries = vec![StatementEntry {
+            page: 2,
+            line: 2,
+            dates: PrintedDates::One(march(5)),
+            printed_cents: 450,
+        }];
+    });
+    let mut store = InMemoryStore::default();
+    for _ in 0..2 {
+        read_next_page(&mut store, &pdf, &[]).unwrap();
+    }
+
+    assert_eq!(
+        misreadings(&store, &pdf),
+        [
+            Misreading {
+                misread: Misread::Line { page: 2, line: 2 },
+                mistake: Mistake::TransactionLeftOut,
+            },
+            Misreading {
+                misread: Misread::Statement,
+                mistake: Mistake::DoesNotAddUp,
+            },
+        ]
+    );
+    assert_eq!(
+        process(&mut store, &[pdf]),
+        [review([
+            ReviewCause::PdfEntryNotReadByAi,
+            ReviewCause::BalanceChangeDiffers
+        ])]
+    );
+}
+
+fn misreadings(store: &InMemoryStore, pdf: &StatementPdf) -> Vec<Misreading> {
+    find_misreadings(&pdf.fingerprint, &intake(vec![pdf.clone()]), &RULES, store).unwrap()
+}
+
+#[test]
+fn a_transaction_that_is_unclear_or_made_up_is_named_by_its_page() {
+    let second = "4  5  CAFE NORTH  450\n4  5  SHOP  300-\n1  2  Opened  300\n1  2  Paid  300";
+    let pdf = pdf_printing(1, &["7  8  LAKE  0", second], |_| {});
+    let mut paid = over_lines([4, 4], [Some("1"), Some("2")], ["Paid", "300"]);
+    paid.direction = Direction::ReducesDebt;
+    let mut store = InMemoryStore::default();
+    let first = [over_lines([1, 1], [Some("7"), Some("8")], ["LAKE", "0"])];
+    read_next_page(&mut store, &pdf, &first).unwrap();
+    let answer = [
+        proposed(1, ["5", "CAFE NORTH", "450"]),
+        proposed(2, ["5", "SHOP", "300-"]),
+        over_lines([3, 3], [Some("1"), Some("2")], ["Opened", "300"]),
+        paid,
+    ];
+    read_next_page(&mut store, &pdf, &answer).unwrap();
+
+    let of_page_two = |position, mistake| Misreading {
+        misread: Misread::Transaction { page: 2, position },
+        mistake,
+    };
+    assert_eq!(
+        misreadings(&store, &pdf),
+        [
+            of_page_two(2, Mistake::ValueUnclear),
+            of_page_two(3, Mistake::NotATransaction),
+            of_page_two(4, Mistake::NotATransaction),
+        ]
+    );
+    assert_eq!(
+        process(&mut store, &[pdf]),
+        [review([
+            ReviewCause::AiRowUnread,
+            ReviewCause::AiRowNotOnPdf
+        ])]
+    );
+}
+
+#[test]
+fn a_right_reading_has_no_misreadings() {
+    let right = pdf_printing(1, &[PAGE], |_| {});
+    let incomplete = pdf_printing(2, &[PAGE], without_closing_balance);
+    let mut store = InMemoryStore::default();
+    assert_eq!(misreadings(&store, &right), []);
+    for pdf in [&right, &incomplete] {
+        read_next_page(&mut store, pdf, &right_answer()).unwrap();
+        assert_eq!(misreadings(&store, pdf), []);
+    }
+    let absent = pdf_printing(3, &[PAGE], |_| {}).fingerprint;
+    assert_eq!(
+        find_misreadings(&absent, &intake(vec![right]), &RULES, &store),
+        Ok(Vec::new())
+    );
+}
+
+#[test]
+fn a_pdf_without_a_currency_waits_for_the_owner_after_the_reading() {
+    let candidate = |value| Candidate { value, page: 1 };
+    for (evidence_of_currency, cause) in [
+        (Evidence::NotFound, ReviewCause::CurrencyNotFound),
+        (
+            Evidence::Conflicting {
+                candidates: vec![candidate(Currency::Cad), candidate(Currency::Usd)],
+            },
+            ReviewCause::CurrencyConflicting,
+        ),
+    ] {
+        let pdf = pdf_printing(1, &[PAGE], |evidence| {
+            evidence.currency = evidence_of_currency.clone();
+        });
+        let mut store = InMemoryStore::default();
+        read_next_page(&mut store, &pdf, &right_answer()).unwrap();
+
+        assert_eq!(
+            process(&mut store, std::slice::from_ref(&pdf)),
+            [review([cause])]
+        );
+
+        let currency = ConfirmedStatement {
+            currency: Some(Currency::Cad),
+            ..ConfirmedStatement::default()
+        };
+        let answered = [answered(&pdf, currency)].into_iter().collect();
+        let assessment = assess_pdf(&pdf, &answered, &RULES, &store).unwrap();
+        assert!(matches!(assessment.result, ItemResult::New(_)));
+        assert_eq!(assessment.proposed.len(), 1);
+    }
+}
+
+#[test]
+fn a_statement_whose_details_were_forgotten_is_not_read_again() {
+    let pdfs = [pdf_printing(1, &[PAGE], |_| {})];
+    let mut store = InMemoryStore::default();
+    read_next_page(&mut store, &pdfs[0], &right_answer()).unwrap();
+    process(&mut store, &pdfs);
+    store.recorded[0].details = None;
+    store.proposed.clear();
+
+    assert_eq!(unread(&store, &pdfs), []);
+    assert_eq!(
+        process(&mut store, &pdfs),
+        [review([ReviewCause::DetailsForgotten])]
+    );
+
+    let in_dollars = |evidence: &mut StatementEvidence| {
+        evidence.currency = Evidence::Found {
+            value: Currency::Usd,
+            page: 1,
+        };
+    };
+    let next_month = |evidence: &mut StatementEvidence| {
+        evidence.period = Evidence::Found {
+            value: StatementPeriod::new(march(31), Date::new(2026, 4, 30).unwrap()).unwrap(),
+            page: 1,
+        };
+    };
+    for another_statement in [
+        pdf_printing(1, &[PAGE], of_account("9876")),
+        pdf_printing(1, &[PAGE], in_dollars),
+        pdf_printing(1, &[PAGE], next_month),
+    ] {
+        assert_eq!(unread(&store, &[another_statement]), [(1, 1)]);
+    }
+}
+
+#[test]
+fn only_a_wrong_reading_of_the_named_pdf_is_discarded() {
+    let wrong = || pdf_printing(1, &[PAGE], without_closing_balance);
+    let right = || pdf_printing(2, &[PAGE], of_account("9876"));
+    let unfinished = || pdf_printing(3, &[PAGE, EMPTY_PAGE], of_account("5555"));
+    let absent = pdf_printing(4, &[PAGE], |_| {});
+    let mut store = InMemoryStore::default();
+    for pdf in [wrong(), right(), unfinished()] {
+        read_next_page(&mut store, &pdf, &right_answer()).unwrap();
+    }
+    let kept = |store: &InMemoryStore| {
+        [wrong(), right(), unfinished()].map(|pdf| store.proposals(&pdf.fingerprint).unwrap().len())
+    };
+    let intake = intake(vec![wrong(), right(), unfinished()]);
+
+    for pdf in [right(), unfinished(), absent] {
+        let is_discarded = discard_wrong_reading(&pdf.fingerprint, &intake, &RULES, &mut store);
+        assert_eq!(is_discarded, Ok(false));
+        assert_eq!(kept(&store), [1, 1, 1]);
+    }
+
+    for is_discarded in [true, false] {
+        let pdf = wrong().fingerprint;
+        let result = discard_wrong_reading(&pdf, &intake, &RULES, &mut store);
+        assert_eq!(result, Ok(is_discarded));
+        assert_eq!(kept(&store), [0, 1, 1]);
+    }
+    assert_eq!(store.decisions, []);
+}
+
+#[test]
+fn a_new_reading_needs_a_new_confirmation_of_the_direction() {
+    let pdf = pdf_printing(1, &[PAGE], without_closing_balance);
+    let mut store = InMemoryStore::default();
+    read_next_page(&mut store, &pdf, &right_answer()).unwrap();
+    let both = ConfirmedStatement {
+        confirmations: BTreeSet::from([Confirmation::Direction, Confirmation::NoBankIds]),
+        ..ConfirmedStatement::default()
+    };
+    store.decisions = vec![answered(&pdf, both)];
+
+    let fingerprint = pdf.fingerprint;
+    let is_discarded = discard_wrong_reading(&fingerprint, &intake(vec![pdf]), &RULES, &mut store);
+
+    assert_eq!(is_discarded, Ok(true));
+    let decisions: OwnerDecisions = store.decisions.into_iter().collect();
+    assert_eq!(
+        decisions.confirmed(&fingerprint).confirmations,
+        BTreeSet::from([Confirmation::NoBankIds])
+    );
+}
+
+#[test]
+fn a_proposal_and_a_page_stay_out_of_debug_output() {
+    let text = printed_pages(&[PAGE]);
+
+    assert_eq!(
+        format!("{:?}", text.pages[0]),
+        "PrintedPage { number: 1, .. }"
+    );
+    assert_eq!(
+        format!("{:?}", proposed(2, ["5", "CAFE NORTH", "450"])),
+        "ProposedTransaction { first_line: 2, last_line: 2, .. }"
+    );
+}

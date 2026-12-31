@@ -6,10 +6,8 @@ use statementproof_application::{
     ExportProblem, OutboxProblem, RecordedStatement, ReviewCause, ReviewItem, StatementExport,
     StatementReview,
 };
-use statementproof_local_processor::JobStatus;
 
 use super::days::days;
-use super::job_answers::{State, why_it_stopped};
 use super::statement_gaps::{Gap, gaps_in};
 use super::written_form::WrittenForm;
 use crate::questions::Form;
@@ -17,10 +15,9 @@ use crate::questions::Form;
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct ExportList {
     workspace: String,
-    state: State,
-    stopped_by: Option<&'static str>,
     exports: Vec<ExportSummary>,
     waiting: Vec<Waiting>,
+    pages_to_read: usize,
     files_not_opened: usize,
     files_not_pdf: usize,
     statement_gaps: Vec<Gap>,
@@ -36,10 +33,11 @@ pub(crate) struct Waiting {
     question: Asked,
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Asked {
     None,
+    Later,
     NotAnswered,
     NotPossible,
     Open,
@@ -68,19 +66,18 @@ enum Problem {
 impl ExportList {
     pub(crate) fn new(
         workspace: String,
-        unfinished: Option<&JobStatus>,
         exports: &[StatementExport],
         waiting: Vec<Waiting>,
+        pages_to_read: usize,
         review: &StatementReview,
         recorded: &[RecordedStatement],
         questions: Vec<Form>,
     ) -> Self {
         Self {
             workspace,
-            state: unfinished.map_or(State::Finished, |status| status.state.into()),
-            stopped_by: unfinished.and_then(why_it_stopped),
             exports: exports.iter().map(ExportSummary::new).collect(),
             waiting,
+            pages_to_read,
             files_not_opened: review.refused.len(),
             files_not_pdf: review.other_files,
             statement_gaps: gaps_in(recorded),

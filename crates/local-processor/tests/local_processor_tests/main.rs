@@ -1,12 +1,7 @@
-mod ai_reading_tests;
-mod ai_settings_tests;
+mod assistant_reading_tests;
 #[path = "../support/bank_files.rs"]
 mod bank_files;
 mod configuration_tests;
-#[path = "../support/fake_ollama.rs"]
-mod fake_ollama;
-#[path = "../../../language-models/tests/support/fake_server.rs"]
-mod fake_server;
 #[path = "../support/file_names.rs"]
 mod file_names;
 mod first_configuration_tests;
@@ -14,8 +9,10 @@ mod first_configuration_tests;
 mod full_disk;
 mod local_processor_tests;
 mod local_workspace_tests;
-#[path = "../support/ollama_server.rs"]
-mod ollama_server;
+#[path = "../support/made_up_assistant.rs"]
+mod made_up_assistant;
+#[path = "../support/mood.rs"]
+mod mood;
 #[path = "../support/printed_rows.rs"]
 mod printed_rows;
 mod private_file_tests;

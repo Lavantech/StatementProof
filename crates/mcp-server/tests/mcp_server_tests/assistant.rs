@@ -11,14 +11,18 @@ use rmcp::service::{
 use rmcp::{ClientHandler, RoleClient};
 use serde_json::{Value, json};
 use statementproof_local_processor::{Configuration, LocalProcessor};
-use statementproof_mcp_server::{AssistantOptions, ServerStopped, serve_assistant};
+use statementproof_mcp_server::{ServerStopped, serve_assistant};
 use tokio::io::{duplex, split};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
+use crate::mood::Mood;
+use crate::written_reading::written_reading;
+
 const BUFFER: usize = 64 * 1024;
 const LONGEST_CALL: Duration = Duration::from_secs(60);
 const PATIENCE: usize = 10;
+const MOST_PAGES: usize = 1_000;
 
 type Answering = Arc<dyn Fn(usize, &Value) -> ElicitResult + Send + Sync>;
 
@@ -131,30 +135,11 @@ impl Assistant {
         way: ClientLifecycleMode,
     ) -> Self {
         let configuration = Configuration::parse(configuration).unwrap();
-        let options = configuration.assistant.into();
-        Self::connect_with(owner, &configuration, options, way).await
-    }
-
-    pub(crate) async fn connect_impatiently(configuration: &str) -> Self {
-        let configuration = Configuration::parse(configuration).unwrap();
-        let options = AssistantOptions {
-            longest_wait: Duration::ZERO,
-            ..configuration.assistant.into()
-        };
-        let [initialize, _] = ways_to_ask();
-        Self::connect_with(Owner::without_forms(), &configuration, options, initialize).await
-    }
-
-    async fn connect_with(
-        owner: Owner,
-        configuration: &Configuration,
-        options: AssistantOptions,
-        way: ClientLifecycleMode,
-    ) -> Self {
-        let processor = LocalProcessor::open(configuration).unwrap();
+        let settings = configuration.assistant;
+        let processor = LocalProcessor::open(&configuration).unwrap();
         let (assistant_end, server_end) = duplex(BUFFER);
         let (requests, responses) = split(server_end);
-        let server = tokio::spawn(serve_assistant(processor, options, requests, responses));
+        let server = tokio::spawn(serve_assistant(processor, settings, requests, responses));
         let client = serve_client_with_lifecycle(owner.clone(), assistant_end, way);
         Self {
             client: client.await.unwrap(),
@@ -194,14 +179,31 @@ impl Assistant {
         result["structuredContent"].clone()
     }
 
-    pub(crate) async fn finish_job(&self) -> Value {
-        loop {
-            let status = self.ask("get_status", json!({})).await;
-            if status["state"] != "running" {
-                return status;
-            }
-            tokio::task::yield_now().await;
+    pub(crate) async fn read_pages(&self, mood: Mood) -> usize {
+        let mut result = self.ask("read_pages", json!({})).await;
+        let mut answers = 0;
+        while result["pages"] != json!([]) {
+            assert!(answers < MOST_PAGES, "the pages never end");
+            answers += result["pages"].as_array().unwrap().len();
+            let reading = written_reading(&result["pages"], |lines| mood.read(lines));
+            result = self.ask("read_pages", reading).await;
         }
+        answers
+    }
+
+    pub(crate) async fn export(&self, arguments: Value) -> Value {
+        self.export_after(&[Mood::Careful], arguments).await
+    }
+
+    pub(crate) async fn export_after(&self, readings: &[Mood], arguments: Value) -> Value {
+        for mood in readings {
+            let result = self.ask("export_statements", arguments.clone()).await;
+            if result["pages_to_read"] == 0 {
+                return result;
+            }
+            self.read_pages(*mood).await;
+        }
+        self.ask("export_statements", arguments).await
     }
 
     pub(crate) async fn leave(self) -> Result<(), ServerStopped> {

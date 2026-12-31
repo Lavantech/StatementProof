@@ -25,12 +25,7 @@ const DELETE_FORGOTTEN: &str = "
     WHERE statement IN (SELECT id FROM statements WHERE details_forgotten)";
 const DELETE_FORGOTTEN_READINGS: &str = "
     DELETE FROM ai_page_readings
-    WHERE pdf_sha256 IN (
-        SELECT job_items.pdf_sha256
-        FROM job_items
-        JOIN statements ON statements.id = job_items.statement
-        WHERE details_forgotten
-    )";
+    WHERE statement IN (SELECT id FROM statements WHERE details_forgotten)";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Retention {

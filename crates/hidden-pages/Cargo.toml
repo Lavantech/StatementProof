@@ -1,0 +1,14 @@
+[package]
+name = "statementproof-hidden-pages"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+statementproof-application.workspace = true
+statementproof-domain.workspace = true
+
+[lints]
+workspace = true

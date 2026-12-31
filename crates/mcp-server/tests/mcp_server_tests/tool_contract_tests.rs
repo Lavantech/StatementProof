@@ -8,13 +8,8 @@ use statementproof_mcp_server::{ServerStopped, serve_assistant};
 
 const DOCUMENTED: &str = include_str!("../../../../docs/mcp/README.md");
 const IN_WORDS: &str = "[assistant]\nmay_pass_answers = true";
-const TOOLS: [&str; 5] = [
-    "export_statements",
-    "get_status",
-    "list_review_items",
-    "list_statements",
-    "process_statements",
-];
+const TOOLS: [&str; 3] = ["export_statements", "list_statements", "read_pages"];
+const MOST_CHARACTERS: usize = 2_048;
 
 async fn assistant(files: &BankFiles) -> Assistant {
     Assistant::connect(&files.settings("home", "")).await
@@ -46,7 +41,7 @@ fn names_in(schema: &Value, names: &mut BTreeSet<String>) {
 }
 
 #[tokio::test]
-async fn there_are_five_tools_and_none_can_approve_or_change_a_transaction() {
+async fn no_tool_can_approve_or_change_a_transaction() {
     let files = BankFiles::new(&["home"]);
     let tools = assistant(&files).await.tools().await;
 
@@ -60,13 +55,25 @@ async fn there_are_five_tools_and_none_can_approve_or_change_a_transaction() {
     assert_eq!(
         inputs.into_iter().collect::<Vec<_>>(),
         [
+            "amount",
+            "cannot_read",
             "csv",
+            "description",
+            "direction",
             "everything",
+            "first_line",
             "formats",
-            "job_id",
+            "increases_debt",
+            "last_line",
             "new_and_corrected",
             "ofx",
+            "page",
+            "posting_date",
+            "readings",
+            "reduces_debt",
             "scope",
+            "transaction_date",
+            "transactions",
             "workspace",
             "xlsx"
         ]
@@ -79,14 +86,11 @@ async fn each_tool_says_whether_it_changes_anything() {
 
     for tool in assistant(&files).await.tools().await {
         let hints = tool.annotations.unwrap();
-        let is_read_only =
-            ["get_status", "list_review_items", "list_statements"].contains(&&*tool.name);
+        let is_read_only = tool.name == "list_statements";
         assert_eq!(hints.read_only_hint.unwrap_or(false), is_read_only);
         assert_eq!(hints.destructive_hint.unwrap_or(false), false);
         assert_eq!(hints.idempotent_hint.unwrap_or(is_read_only), true);
-        let may_ask_a_cloud_model =
-            ["process_statements", "export_statements"].contains(&&*tool.name);
-        assert_eq!(hints.open_world_hint, Some(may_ask_a_cloud_model));
+        assert_eq!(hints.open_world_hint, Some(false));
     }
 }
 
@@ -115,7 +119,7 @@ async fn the_assistant_is_told_that_it_cannot_approve_anything() {
     assert_eq!(introduction["capabilities"].get("resources"), None);
     let instructions = introduction["instructions"].as_str().unwrap();
     assert!(instructions.contains("You cannot approve"));
-    assert!(instructions.contains("Never open") && instructions.contains("never by you"));
+    assert!(instructions.contains("Never open") && instructions.contains("Never guess"));
     assert!(instructions.contains("Never make up a missing value"));
     assert!(instructions.contains("Never ask the user for a missing value yourself"));
     assert!(!instructions.contains("answer_questions"));
@@ -150,6 +154,24 @@ async fn the_tool_that_passes_answers_exists_only_when_the_owner_allows_it() {
 }
 
 #[tokio::test]
+async fn an_assistant_that_cuts_long_texts_still_gets_all_of_them() {
+    let files = BankFiles::new(&["home"]);
+    let assistant = Assistant::connect(&files.settings("home", IN_WORDS)).await;
+
+    let introduction = assistant.introduction();
+    let instructions = introduction["instructions"].as_str().unwrap();
+    assert!(
+        instructions.len() <= MOST_CHARACTERS,
+        "{}",
+        instructions.len()
+    );
+    for tool in assistant.tools().await {
+        let length = tool.description.unwrap().len();
+        assert!(length <= MOST_CHARACTERS, "{}: {length}", tool.name);
+    }
+}
+
+#[tokio::test]
 async fn the_server_stops_when_the_assistant_leaves() {
     let files = BankFiles::new(&["home"]);
 
@@ -164,7 +186,7 @@ async fn something_that_is_not_an_assistant_is_refused() {
 
     let stopped = serve_assistant(
         processor,
-        configuration.assistant.into(),
+        configuration.assistant,
         tokio::io::empty(),
         tokio::io::sink(),
     )

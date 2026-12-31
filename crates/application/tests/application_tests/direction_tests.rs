@@ -4,8 +4,8 @@ use statementproof_application::{
     Confirmation, ConfirmedStatement, ItemResult, ReviewCause, StatementEvidence, assess_pdf,
 };
 
-use crate::pdfs::{Printed, answered, pdf_listing, read_by_ai, without_signs};
-use crate::scripted_ai::WITHOUT_AI;
+use crate::made_up_reading::RULES;
+use crate::pdfs::{Printed, answered, pdf_listing, store_of_read, without_signs};
 
 fn assess(
     printed: &[Printed],
@@ -18,7 +18,7 @@ fn assess(
         ..ConfirmedStatement::default()
     };
     let decisions = [answered(&pdf, confirmed)].into_iter().collect();
-    assess_pdf(&pdf, &decisions, &WITHOUT_AI, &read_by_ai(&[&pdf]))
+    assess_pdf(&pdf, &decisions, &RULES, &store_of_read(&[&pdf]))
         .unwrap()
         .result
 }

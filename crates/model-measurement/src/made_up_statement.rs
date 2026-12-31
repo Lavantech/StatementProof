@@ -50,7 +50,8 @@ pub(crate) const fn credit(
 }
 
 impl MadeUpStatement {
-    pub(crate) fn pdf(&self) -> Vec<u8> {
+    #[must_use]
+    pub fn pdf(&self) -> Vec<u8> {
         let pages: Vec<String> = self.pages.iter().map(|lines| printed(lines)).collect();
         draw_pages(&pages)
     }

@@ -1,10 +1,10 @@
-use serde_json::{Value, json};
+use statementproof_application::{Direction, ProposedTransaction};
 
-pub(crate) fn read_rows(page: &str) -> Vec<Value> {
-    page.lines().filter_map(read_line).collect()
+pub(crate) fn read_rows(lines: &[String]) -> Vec<ProposedTransaction> {
+    lines.iter().filter_map(|line| read_line(line)).collect()
 }
 
-fn read_line(line: &str) -> Option<Value> {
+fn read_line(line: &str) -> Option<ProposedTransaction> {
     let (number, text) = line.split_once("| ")?;
     let number: usize = number.parse().ok()?;
     let columns: Vec<&str> = text.split("  ").collect();
@@ -16,16 +16,24 @@ fn read_line(line: &str) -> Option<Value> {
         _ => return None,
     };
     let is_refund = description.ends_with("REFUND");
-    let is_a_row = amount.starts_with('$') && !transacted.contains('.');
-    is_a_row.then(|| {
-        json!({
-            "first_line": number,
-            "last_line": number,
-            "transaction_date": transacted,
-            "posting_date": posted,
-            "description": description,
-            "amount": amount,
-            "direction": if is_refund { "reduces_debt" } else { "increases_debt" },
-        })
+    let is_a_row = is_amount(amount) && !transacted.split(' ').any(is_amount);
+    is_a_row.then(|| ProposedTransaction {
+        first_line: number,
+        last_line: number,
+        transaction_date: Some(transacted.to_owned()),
+        posting_date: posted.map(str::to_owned),
+        description: description.to_owned(),
+        amount: amount.to_owned(),
+        direction: if is_refund {
+            Direction::ReducesDebt
+        } else {
+            Direction::IncreasesDebt
+        },
     })
+}
+
+fn is_amount(word: &str) -> bool {
+    let code = word.strip_prefix('-').unwrap_or(word);
+    code.strip_prefix('A')
+        .is_some_and(|number| number.parse::<usize>().is_ok())
 }

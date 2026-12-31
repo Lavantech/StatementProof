@@ -1,14 +1,19 @@
 use std::collections::BTreeSet;
 use std::env;
-use std::ops::ControlFlow;
 use std::path::Path;
 use std::process::{self, Command};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
-use statementproof_application::ItemOutcome::{Corrected, Recorded, Unchanged};
-use statementproof_application::{ItemOutcome, ReviewCause, StatementHistory, start_job};
+use statementproof_application::ItemResult::{Corrected, NeedsReview, New, Unchanged};
+use statementproof_application::{
+    ItemResult, ProposalReader, ProposedPages, ProposedRow, ReviewCause, StatementEvidence,
+    StatementHistory,
+};
+use statementproof_domain::Currency;
+use statementproof_pdf_statements::PdfStatementReader;
 
-use crate::careful_reader::CarefulReader;
+use crate::careful_reader::read_carefully;
 use crate::processor::Processor;
 
 const CRASH_FOLDER: &str = "STATEMENTPROOF_TEST_CRASH_FOLDER";
@@ -39,17 +44,35 @@ fn add_months(processor: &Processor) {
     }
 }
 
-fn kinds(outcomes: &[Option<ItemOutcome>]) -> Vec<&'static str> {
-    outcomes
+fn kinds(results: &[ItemResult]) -> Vec<&'static str> {
+    results
         .iter()
-        .map(|outcome| match outcome {
-            None => "unfinished",
-            Some(Recorded(_)) => "recorded",
-            Some(Unchanged(_)) => "unchanged",
-            Some(Corrected(_)) => "corrected",
-            Some(ItemOutcome::NeedsReview(_)) => "review",
+        .map(|result| match result {
+            New(_) => "recorded",
+            Unchanged(_) => "unchanged",
+            Corrected(_) => "corrected",
+            NeedsReview(_) => "review",
         })
         .collect()
+}
+
+#[derive(Default)]
+struct CrashesAtTheSecondStatement {
+    has_read_one: AtomicBool,
+}
+
+impl ProposalReader for CrashesAtTheSecondStatement {
+    fn read_proposals(
+        &self,
+        evidence: &StatementEvidence,
+        currency: Currency,
+        proposals: &ProposedPages,
+    ) -> Vec<ProposedRow> {
+        if self.has_read_one.swap(true, Ordering::Relaxed) {
+            process::abort();
+        }
+        PdfStatementReader.read_proposals(evidence, currency, proposals)
+    }
 }
 
 #[test]
@@ -58,14 +81,11 @@ fn crash_after_the_first_statement_when_asked() {
         return;
     };
     let processor = Processor::in_folder(Path::new(&folder));
-    start_job(&processor.take_in(), &mut processor.store()).unwrap();
-    processor.run(&processor.latest_job(), &CarefulReader, &mut |_| {
-        process::abort()
-    });
+    processor.process_through(&CrashesAtTheSecondStatement::default(), &read_carefully);
 }
 
 #[test]
-fn a_job_resumes_after_a_crash_and_repeats_nothing() {
+fn a_crash_loses_nothing_and_repeats_nothing() {
     let root = tempfile::tempdir().unwrap();
     let processor = Processor::in_folder(root.path());
     add_months(&processor);
@@ -78,21 +98,11 @@ fn a_job_resumes_after_a_crash_and_repeats_nothing() {
         .output()
         .unwrap();
     assert!(!crashed.status.success());
-    assert_eq!(
-        kinds(&processor.outcomes()),
-        ["recorded", "unfinished", "unfinished"]
-    );
+    assert_eq!(processor.store().statements().unwrap().len(), 1);
 
-    let job = processor.latest_job();
-    let mut steps = Vec::new();
-    processor.run(&job, &CarefulReader, &mut |progress| {
-        steps.push(progress.finished);
-        ControlFlow::Continue(())
-    });
+    let results = processor.process_with(&|_| panic!("every page was read before"));
 
-    assert_eq!(steps, [2, 3]);
-    assert_eq!(processor.latest_job().id, job.id);
-    assert_eq!(kinds(&processor.outcomes()), ["recorded"; 3]);
+    assert_eq!(kinds(&results), ["unchanged", "recorded", "recorded"]);
     assert_eq!(processor.store().statements().unwrap().len(), 3);
 }
 
@@ -133,10 +143,7 @@ fn a_statement_that_changed_after_its_export_waits_for_the_owner() {
     processor.add(MONTHS[0].1, &[&with_another_row]);
 
     let causes = BTreeSet::from([ReviewCause::DiffersFromRecorded]);
-    assert_eq!(
-        processor.process(),
-        [Some(ItemOutcome::NeedsReview(causes))]
-    );
+    assert_eq!(processor.process(), [NeedsReview(causes)]);
     assert_eq!(processor.export(NewAndCorrected), []);
     assert_eq!(processor.outbox(), before);
 }

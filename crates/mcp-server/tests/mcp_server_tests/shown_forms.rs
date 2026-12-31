@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use crate::assistant::{Assistant, Owner, ways_to_ask};
 use crate::bank_files::BankFiles;
-use crate::fake_ollama::{FakeOllama, Mood};
 use crate::file_names::file_names;
+use crate::mood::Mood;
 use crate::synthetic_statement::text_of;
 use statementproof_pdf_drawing::draw_pages;
 
@@ -68,30 +68,29 @@ pub(crate) fn ofx_in(files: &BankFiles) -> String {
 
 pub(crate) async fn export(
     files: &BankFiles,
-    settings: &str,
+    readings: &[Mood],
     way: ClientLifecycleMode,
     answer: impl Fn(usize, &Value) -> ElicitResult + Send + Sync + 'static,
 ) -> (Value, Vec<Value>) {
-    let configuration = files.settings("home", settings);
+    let configuration = files.settings("home", "");
     let owner = Owner::answering(answer);
     let assistant = Assistant::connect_for(owner, &configuration, way).await;
-    let result = assistant.ask("export_statements", json!({})).await;
+    let result = assistant.export_after(readings, json!({})).await;
     (result, assistant.forms())
 }
 
 pub(crate) async fn export_with(
     files: &BankFiles,
-    settings: &str,
+    readings: &[Mood],
     answer: impl Fn(usize, &Value) -> ElicitResult + Send + Sync + 'static,
 ) -> (Value, Vec<Value>) {
     let [way, _] = ways_to_ask();
-    export(files, settings, way, answer).await
+    export(files, readings, way, answer).await
 }
 
 pub(crate) async fn read_and_export(
     files: &BankFiles,
     answer: impl Fn(usize, &Value) -> ElicitResult + Send + Sync + 'static,
 ) -> (Value, Vec<Value>) {
-    let ollama = FakeOllama::start(Mood::Right);
-    export_with(files, &ollama.settings(), answer).await
+    export_with(files, &[Mood::Careful], answer).await
 }

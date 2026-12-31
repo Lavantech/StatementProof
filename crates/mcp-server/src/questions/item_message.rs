@@ -20,7 +20,7 @@ impl OpenItem<'_> {
             None => &self.item.assessment,
         };
         lines.extend(explanations(assessment));
-        if self.showing.shows_transactions {
+        if self.shows_transactions {
             lines.extend(transactions(&self.item.pdf, assessment));
         }
         lines.join("\n")

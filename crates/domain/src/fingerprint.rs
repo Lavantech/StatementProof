@@ -17,14 +17,6 @@ impl Fingerprint {
     pub fn sha256(&self) -> &[u8; SHA256_BYTES] {
         &self.sha256
     }
-
-    #[must_use]
-    pub fn from_hex(written: &str) -> Option<Self> {
-        let mut sha256 = [0; SHA256_BYTES];
-        let is_complete = base16ct::lower::decode(written, &mut sha256)
-            .is_ok_and(|decoded| decoded.len() == SHA256_BYTES);
-        is_complete.then_some(Self { sha256 })
-    }
 }
 
 impl fmt::Display for Fingerprint {

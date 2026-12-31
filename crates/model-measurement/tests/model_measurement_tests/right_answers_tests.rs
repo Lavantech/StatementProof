@@ -1,6 +1,4 @@
 use std::collections::BTreeSet;
-use std::thread;
-use std::time::Duration;
 
 use statementproof_application::{Direction, ReviewCause};
 use statementproof_model_measurement::{
@@ -32,7 +30,7 @@ fn every_made_up_statement_passes_every_check_when_it_is_read_right() {
         let lines = statement.pages.concat();
         let entries = lines.iter().filter(|line| matches!(line, Line::Entry(_)));
 
-        let measured = measure_with(statement, |_, _| {}).unwrap();
+        let measured = measure_with(statement, |_, _| {});
 
         assert_eq!(measured.verdict, Verdict::Right, "{}", statement.name);
         let expected = Score {
@@ -45,39 +43,33 @@ fn every_made_up_statement_passes_every_check_when_it_is_read_right() {
 
 #[test]
 fn a_right_reading_of_a_statement_that_does_not_add_up_still_waits() {
-    let measured = measure_with(&DOES_NOT_ADD_UP, |_, _| {}).unwrap();
+    let measured = measure_with(&DOES_NOT_ADD_UP, |_, _| {});
 
     assert!(measured.score.is_right());
-    let causes = BTreeSet::from([ReviewCause::BalanceChangeDiffers]);
-    assert_eq!(measured.verdict, Verdict::Waits(causes));
+    let causes = [
+        ReviewCause::BalanceChangeDiffers,
+        ReviewCause::PostingDateMissing,
+    ];
+    assert_eq!(measured.verdict, Verdict::Waits(BTreeSet::from(causes)));
 }
 
 #[test]
 fn a_single_date_is_right_under_either_name() {
     let measured = measure_with(statement("One printed date"), |_, answer| {
-        for transaction in answer.iter_mut().flatten() {
+        for transaction in answer {
             transaction.posting_date = transaction.transaction_date.take();
         }
     });
 
-    assert_eq!(measured.unwrap().verdict, Verdict::Right);
+    assert_eq!(measured.verdict, Verdict::Right);
 }
 
 #[test]
 fn a_description_may_hold_more_words_of_its_line() {
     let measured = measure_with(statement("Two printed dates"), |_, answer| {
-        let row = &mut answer.as_mut().unwrap()[3];
+        let row = &mut answer[3];
         row.description = format!("{} {}", row.description, row.amount);
     });
 
-    assert_eq!(measured.unwrap().verdict, Verdict::Right);
-}
-
-#[test]
-fn the_time_of_the_model_is_measured() {
-    let pause = Duration::from_millis(20);
-
-    let measured = measure_with(statement("One printed date"), |_, _| thread::sleep(pause));
-
-    assert!(measured.unwrap().time >= pause);
+    assert_eq!(measured.verdict, Verdict::Right);
 }

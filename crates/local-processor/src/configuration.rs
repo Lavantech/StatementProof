@@ -4,12 +4,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use statementproof_application::{ExportFormat, MissingPostingDates};
+use statementproof_application::{AssessmentRules, ExportFormat, MissingPostingDates};
+use statementproof_pdf_statements::PdfStatementReader;
 use statementproof_statement_files::DeclaredFolders;
 use statementproof_workspace_store::Retention;
 
 use crate::server_settings::WrittenServer;
-use crate::{AiChoice, AiModels, HomeAddress, ModelSettings, ServerSettings};
+use crate::{HomeAddress, ServerSettings};
 
 const LONGEST_NAME: usize = 64;
 
@@ -18,7 +19,6 @@ pub struct Configuration {
     pub workspaces: BTreeMap<String, WorkspaceSettings>,
     pub server: Option<ServerSettings>,
     pub assistant: AssistantSettings,
-    pub models: AiModels,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
@@ -32,7 +32,6 @@ pub struct WorkspaceSettings {
     pub folders: DeclaredFolders,
     pub retention: Retention,
     pub policy: WorkspacePolicy,
-    pub ai: Option<ModelSettings>,
 }
 
 #[derive(Debug, Clone)]
@@ -50,10 +49,6 @@ pub enum ConfigurationProblem {
     RelativePath(PathBuf),
     NoExportFormat(String),
     ServerAddress(String),
-    AiNotSet {
-        workspace: String,
-        table: &'static str,
-    },
 }
 
 #[derive(Deserialize)]
@@ -63,8 +58,6 @@ struct WrittenConfiguration {
     server: Option<WrittenServer>,
     #[serde(default)]
     assistant: AssistantSettings,
-    #[serde(default)]
-    ai: AiModels,
 }
 
 #[derive(Deserialize)]
@@ -79,7 +72,6 @@ struct WrittenWorkspace {
     missing_posting_dates: WrittenPostingDates,
     #[serde(default = "only_ofx")]
     export_formats: Vec<WrittenFormat>,
-    ai: Option<AiChoice>,
 }
 
 #[derive(Deserialize, Default)]
@@ -125,10 +117,6 @@ impl Configuration {
         if written.workspaces.is_empty() {
             return Err(ConfigurationProblem::NoWorkspace);
         }
-        if let Some(file) = written.ai.key_file() {
-            full_path(file.clone())?;
-        }
-        let ai = written.ai;
         let workspaces = written
             .workspaces
             .into_iter()
@@ -136,7 +124,7 @@ impl Configuration {
                 if !is_plain_name(&name) {
                     return Err(ConfigurationProblem::WorkspaceName(name));
                 }
-                let settings = workspace.read(&name, &ai)?;
+                let settings = workspace.read(&name)?;
                 Ok((name, settings))
             })
             .collect::<Result<_, _>>()?;
@@ -145,13 +133,21 @@ impl Configuration {
             workspaces,
             server,
             assistant: written.assistant,
-            models: ai,
         })
     }
 }
 
+impl WorkspacePolicy {
+    pub(crate) fn rules(&self) -> AssessmentRules<'static> {
+        AssessmentRules {
+            missing_posting_dates: self.missing_posting_dates,
+            proposals: &PdfStatementReader,
+        }
+    }
+}
+
 impl WrittenWorkspace {
-    fn read(self, name: &str, ai: &AiModels) -> Result<WorkspaceSettings, ConfigurationProblem> {
+    fn read(self, name: &str) -> Result<WorkspaceSettings, ConfigurationProblem> {
         let statements = self.statements.into_iter().map(full_path);
         let folders = DeclaredFolders {
             statements: statements.collect::<Result<_, _>>()?,
@@ -161,18 +157,8 @@ impl WrittenWorkspace {
         if self.export_formats.is_empty() {
             return Err(ConfigurationProblem::NoExportFormat(name.to_owned()));
         }
-        let ai = self
-            .ai
-            .map(|choice| {
-                ai.chosen(choice).ok_or(ConfigurationProblem::AiNotSet {
-                    workspace: name.to_owned(),
-                    table: choice.table(),
-                })
-            })
-            .transpose()?;
         Ok(WorkspaceSettings {
             folders,
-            ai,
             retention: match self.retention {
                 WrittenRetention::Persistent => Retention::Persistent,
                 WrittenRetention::Hybrid { days_after_export } => {
@@ -249,10 +235,6 @@ impl fmt::Display for ConfigurationProblem {
             Self::ServerAddress(address) => write!(
                 formatter,
                 "the address {address:?} under [server] must look like https://nas.example.com"
-            ),
-            Self::AiNotSet { workspace, table } => write!(
-                formatter,
-                "the workspace {workspace} uses AI, but the configuration has no {table} table"
             ),
         }
     }

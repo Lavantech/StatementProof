@@ -4,18 +4,16 @@ StatementProof answers an AI assistant through the [Model Context Protocol](http
 
 | Tool | What it does |
 | --- | --- |
-| [`export_statements`](#export_statements) | Processes every statement, asks you for what is missing and writes the files. Most requests need only this one. |
+| [`export_statements`](#export_statements) | Processes every statement, asks you for what is missing and writes the files |
+| [`read_pages`](#read_pages) | Gives the assistant the pages it has to read, and takes what it read. Most requests need only these two. |
 | [`list_statements`](#list_statements) | Counts the files and lists the recorded statements |
-| [`process_statements`](#process_statements) | Processes the statements in the background without exporting them |
-| [`get_status`](#get_status) | Reports the progress of that |
-| [`list_review_items`](#list_review_items) | Lists the statements that wait for you |
 | [`answer_questions`](#answer_questions) | Passes on your answers. It exists only when you [allow it](../questions/README.md#an-assistant-without-forms). |
 
 No tool can approve a statement, change a transaction, choose a folder or change a setting.
 
 ## What the assistant sees
 
-Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number, a file name or a folder. The only dates are the first and last day of a statement, and of the days without one.
+Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number, a file name or a folder. On a page to read, [codes stand in their place](../ai/README.md#what-the-assistant-sees-of-a-page). The dates on a page are readable, and the other answers name only the first and last day of a statement and of the days without one.
 
 A [form](../questions/README.md) shows more, such as file names, balances and the transactions that differ. It is for you and not for the model. The assistant's program shows it and sends your answer to StatementProof. With `may_pass_answers`, the questions and your answers reach the model instead. Transactions still do not.
 
@@ -43,64 +41,56 @@ Counts the files of every workspace and lists its recorded statements. It takes 
 
 The closing balance of a statement should be the opening balance of the next one. When it is not, and there are days between the two, a statement is probably missing. Without days between them, the two statements contradict each other. Neither holds back an export.
 
-### `process_statements`
+### `read_pages`
 
-Starts to process every statement of a workspace in the background. If an earlier job was interrupted, it continues that one, unless statements were added since. Then it starts a new job for all of them. If a job is running, it returns that one. The model you chose in the configuration reads the PDFs, never the assistant.
+The assistant reads the statements with this tool. The first call has no input and returns pages. Each following call passes on what the assistant read on them and returns the next pages, until none is left. StatementProof checks every reading before it keeps it.
 
-Input: `workspace`, needed only when there are several.
+| Input | Meaning |
+| --- | --- |
+| `workspace` | Needed only when there are several |
+| `readings` | One entry per page: the `page` as it was named, and its `transactions`, empty when the page has none |
+| `first_line`, `last_line` | The lines a transaction is printed on |
+| `transaction_date`, `posting_date` | The dates as printed, or null |
+| `description`, `amount` | The words and codes as printed, such as `W5 W6` and `A7` |
+| `direction` | `increases_debt` or `reduces_debt` |
+| `cannot_read` | Pages the assistant cannot read. Their statements wait for you. |
 
 | Field | Meaning |
 | --- | --- |
 | `workspace` | Name of the workspace |
-| `job_id` | Random name of the job, for the next two tools |
-| `total` | Number of statements in the job |
-| `is_continued` | Whether the job had started before |
-| `leaves_out_new_files` | Whether statements were added after the running job started. Call the tool again once that job is finished. |
+| `accepted` | How many readings of this call were kept |
+| `unknown_pages` | Pages in the call that nobody asked for, for example because the file changed |
+| `mistakes` | What is wrong with a reading: the `page`, the number of the `transaction` in it or the `line` on the page, and the `mistake`. All but the last are null when it concerns the whole statement. |
+| `pages` | The pages to read next: the name of the `page` and its `lines`, each with its number. A page that comes back has to be read again. |
+| `pages_left` | How many more pages follow after these |
 
-### `get_status`
-
-Reports the progress and results of a job. It changes nothing.
-
-Input: `workspace`, and `job_id`. Without a job ID it reports the latest job.
-
-| Field | Meaning |
+| Mistake | Meaning |
 | --- | --- |
-| `workspace`, `job_id`, `total` | As above |
-| `state` | `running`, `interrupted` or `finished` |
-| `finished` | Statements done so far |
-| `recorded`, `unchanged`, `corrected`, `needs_review` | Results of the finished statements |
-| `stopped_by` | Why an interrupted job stopped, as one of the [errors](#errors) below. It is empty after a restart of the program. |
+| `lines_not_on_page` | The page has no such lines |
+| `lines_used_twice` | Two transactions name the same line |
+| `date_not_printed`, `description_not_printed`, `amount_not_printed` | The text is not printed on the named lines |
+| `sign_left_out` | A sign such as `CR` stands beside the amount and is missing |
+| `transaction_left_out` | StatementProof sees a transaction on this line that the assistant did not name |
+| `value_unclear` | The date or the amount is not clear, or its sign contradicts the direction |
+| `not_a_transaction` | StatementProof cannot find this transaction on the PDF, and others cancel it out |
+| `does_not_add_up` | The transactions do not add up to the change between the two balances |
 
-### `list_review_items`
-
-Lists the statements of a job that wait for you. It changes nothing. The assistant can tell you the reason, but only you can resolve it. `export_statements` asks you.
-
-Input: the same as `get_status`.
-
-| Field | Meaning |
-| --- | --- |
-| `workspace`, `job_id` | As above |
-| `items` | One entry per statement, with the fields below |
-| `item` | Position of the statement in the job, from 1 |
-| `causes` | Reason codes, explained under [review causes](../domain/README.md#review-causes) |
-| `files_not_opened` | Number of PDF files StatementProof cannot open |
-| `files_not_pdf` | Number of files that are not PDF statements |
+A page is given out three times at most, and a statement whose reading does not add up is read a second time. Then the statement waits for you.
 
 ### `export_statements`
 
-Does everything from the files to the export. It processes every statement, [asks you](../questions/README.md) for what the PDFs leave open, checks your answers, and writes a file into the outbox for each recorded statement and format. A statement that still waits is left out and does not hold back the others.
+Does everything from the files to the export except the reading. It processes every statement, [asks you](../questions/README.md) for what the PDFs leave open, checks your answers, and writes a file into the outbox for each recorded statement and format. A statement that still waits is left out and does not hold back the others.
 
-When a job takes longer than 50 seconds, for example because the AI model reads many pages, the call returns with the state `running`. The next call goes on.
+While pages wait to be read, it exports what is already proven and asks nothing yet. The assistant then calls [`read_pages`](#read_pages) until no page is left, and this tool again.
 
 Input: `workspace`, `scope` and `formats`. The scope `new_and_corrected`, the default, leaves out every transaction exported before in the same format. `everything` repeats them. `formats` is a list of `ofx`, `csv` and `xlsx`. Without it, the formats from the configuration are used.
 
 | Field | Meaning |
 | --- | --- |
 | `workspace` | Name of the workspace |
-| `state` | `finished`, or why nothing more was done: `running` or `interrupted` |
-| `stopped_by` | Why an interrupted job stopped, as in `get_status` |
 | `exports` | One entry per statement and format with something to export: `first_day` and `last_day` of the statement period, the `format`, the number of `transactions` in the file, and a `problem` or null |
-| `waiting` | One entry per statement that still waits: its `causes`, as in `list_review_items`, the `first_day` and `last_day` of the statement or null when they are not known, and the `question` |
+| `waiting` | One entry per statement that still waits: its `causes`, which are [explained here](../domain/README.md#review-causes), the `first_day` and `last_day` of the statement or null when they are not known, and the `question` |
+| `pages_to_read` | Pages that the assistant has to read before the export is complete |
 | `files_not_opened` | Number of PDF files StatementProof cannot open |
 | `files_not_pdf` | Number of files that are not PDF statements |
 | `statement_gaps` | Statements that do not follow each other, as in [`list_statements`](#list_statements) |
@@ -109,6 +99,7 @@ Input: `workspace`, `scope` and `formats`. The scope `new_and_corrected`, the de
 | Question | Meaning |
 | --- | --- |
 | `none` | No answer can resolve this. The `causes` say what can. |
+| `later` | StatementProof asks after every page was read |
 | `not_answered` | You skipped the form. Another export asks again. |
 | `not_possible` | This assistant shows no forms |
 | `open` | The question is under `questions` |
@@ -147,8 +138,6 @@ A call that cannot be answered returns one field, `error`.
 | --- | --- |
 | `workspace_required` | There are several workspaces, so the call must name one |
 | `unknown_workspace` | The configuration has no workspace with that name |
-| `no_job_yet` | Nothing was processed in this workspace yet |
-| `unknown_job` | This workspace has no job with that ID |
 | `too_many_files` | The statement folders hold more than 10,000 files and folders |
 | `state_unavailable` | The database could not be read or written. The disk may be full. |
 | `state_damaged` | The database holds something StatementProof cannot understand |

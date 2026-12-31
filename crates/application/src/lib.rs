@@ -1,5 +1,4 @@
 mod ai_proposal;
-mod ai_reading;
 mod assessment;
 mod confirmation;
 mod confirmed_statement;
@@ -8,9 +7,10 @@ mod evidence_memory;
 mod export_format;
 mod exported_contents;
 mod file_intake;
-mod job;
+mod misreading;
 mod outbox;
 mod owner_decision;
+mod page_reading;
 mod printed_text;
 mod proposed_row;
 mod reconciliation;
@@ -25,11 +25,8 @@ mod statement_source;
 mod transaction_pairing;
 mod verified_statement;
 
-pub use ai_proposal::{
-    AiProblem, Direction, ProposalStore, ProposedPages, ProposedTransaction, TransactionProposer,
-};
-pub use ai_reading::discard_wrong_reading;
-pub use assessment::{Assessment, AssessmentRules, StatementRecords, assess_pdf};
+pub use ai_proposal::{Direction, ProposalStore, ProposedPages, ProposedTransaction};
+pub use assessment::{Assessment, AssessmentRules, ItemResult, StatementRecords, assess_pdf};
 pub use confirmation::Confirmation;
 pub use confirmed_statement::ConfirmedStatement;
 pub use evidence_memory::EvidenceMemory;
@@ -40,10 +37,14 @@ pub use exported_contents::{
     ExportedContents, ExportedRow, ExportedStatement, ExportedTransaction,
 };
 pub use file_intake::{DuplicateFile, StatementIntake, StatementPdf, take_in_statements};
-pub use job::{ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore};
+pub use misreading::{Misread, Misreading, Mistake, find_misreadings};
 pub use outbox::{Outbox, OutboxProblem, PublishedFile};
 pub use owner_decision::{
     BlockedStatement, DecisionProblem, DecisionStore, OwnerDecision, OwnerDecisions, decide,
+};
+pub use page_reading::{
+    ReadingProblem, UnreadPage, discard_wrong_reading, record_reading, unread_pages,
+    unread_pages_of,
 };
 pub use printed_text::{DateOrder, PrintedPage, PrintedText};
 pub use proposed_row::{ProposalReader, ProposedRow, RowProblem};
@@ -61,7 +62,7 @@ pub use statement_history::{
     Correction, HistoryComparison, HistoryConflict, RecordedStatement, StatementHistory,
     StatementRevision, StoreProblem, compare_with_history,
 };
-pub use statement_processing::{JobProblem, JobProgress, run_job, start_job};
+pub use statement_processing::process_statements;
 pub use statement_review::{ReviewItem, StatementReview, review_statements};
 pub use statement_source::{
     Document, FileListing, FileProblem, RefusedFile, StatementFile, StatementSource, TooManyFiles,

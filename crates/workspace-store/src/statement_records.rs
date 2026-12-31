@@ -3,13 +3,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, Row, params};
 use statementproof_application::{
-    ExportFormat, PostedTransaction, PublishedFile, RecordedStatement, StatementContents,
-    StatementHistory, StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
+    ExportFormat, ItemResult, PostedTransaction, PublishedFile, RecordedStatement,
+    StatementContents, StatementHistory, StatementKey, StatementRevision, StoreProblem,
+    VerifiedStatement,
 };
-use statementproof_domain::{AmountOwed, Date, MaskedAccount, Money, StatementPeriod};
+use statementproof_domain::{AmountOwed, Date, Fingerprint, MaskedAccount, Money, StatementPeriod};
 
 use crate::WorkspaceStore;
 use crate::export_records::insert_export;
+use crate::statement_changes::{find_statement, insert_correction, insert_statement};
 use crate::stored_values::Stored;
 use crate::workspace_store::store_problem;
 
@@ -78,6 +80,27 @@ impl StatementHistory for WorkspaceStore {
             )
             .and_then(Iterator::collect)
             .map_err(store_problem)
+    }
+
+    fn record_result(
+        &mut self,
+        pdf: &Fingerprint,
+        result: &ItemResult,
+    ) -> Result<(), StoreProblem> {
+        let transaction = self.connection.transaction().map_err(store_problem)?;
+        let statement = match result {
+            ItemResult::New(statement) => insert_statement(&transaction, statement)?,
+            ItemResult::Corrected(correction) => insert_correction(&transaction, correction)?,
+            ItemResult::Unchanged(key) => find_statement(&transaction, key)?,
+            ItemResult::NeedsReview(_) => return Ok(()),
+        };
+        transaction
+            .execute(
+                "UPDATE ai_page_readings SET statement = ?1 WHERE pdf_sha256 = ?2",
+                params![statement, pdf.sha256().as_slice()],
+            )
+            .map_err(store_problem)?;
+        transaction.commit().map_err(store_problem)
     }
 
     fn record_export(

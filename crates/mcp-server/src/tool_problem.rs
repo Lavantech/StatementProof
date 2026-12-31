@@ -3,7 +3,7 @@ use rmcp::handler::server::tool::IntoCallToolResult;
 use rmcp::model::{CallToolResponse, CallToolResult};
 use serde_json::json;
 use statementproof_application::StoreProblem;
-use statementproof_local_processor::{JobFailure, ProcessingProblem};
+use statementproof_local_processor::ProcessingProblem;
 use strum::IntoStaticStr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, IntoStaticStr)]
@@ -11,8 +11,6 @@ use strum::IntoStaticStr;
 pub(crate) enum ToolProblem {
     WorkspaceRequired,
     UnknownWorkspace,
-    UnknownJob,
-    NoJobYet,
     TooManyFiles,
     StateUnavailable,
     StateDamaged,
@@ -26,15 +24,6 @@ impl From<ProcessingProblem> for ToolProblem {
         match problem {
             ProcessingProblem::TooManyFiles => Self::TooManyFiles,
             ProcessingProblem::Store(problem) => problem.into(),
-        }
-    }
-}
-
-impl From<JobFailure> for ToolProblem {
-    fn from(failure: JobFailure) -> Self {
-        match failure {
-            JobFailure::Store(problem) => problem.into(),
-            JobFailure::Internal => Self::Internal,
         }
     }
 }
