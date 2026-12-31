@@ -176,8 +176,8 @@ Measured in Docker, limited to two processors and 2 GB of memory. A made-up assi
 
 | | Target | Measured |
 | --- | --- | --- |
-| Start until the first answer | 5 s | 0.4 s |
+| Start until the first answer | 5 s | 0.2 s |
 | Memory while idle | 100 MB | 13 MB |
 | Processor while idle | 1 % | 0.0 % |
-| 120 statements with 5 pages and 200 transactions each | 60 s | 20 s |
-| Most memory during that | 512 MB | 43 MB |
+| 120 statements with 5 pages and 200 transactions each | 60 s | 2.6 s |
+| Most memory during that | 512 MB | 49 MB |
