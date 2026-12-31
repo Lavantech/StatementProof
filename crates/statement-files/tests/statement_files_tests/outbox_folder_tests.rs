@@ -132,6 +132,20 @@ fn a_link_that_leads_outside_the_outbox_is_left_alone() {
 }
 
 #[test]
+fn an_outbox_that_cannot_keep_its_files_is_reported() {
+    let owner = Owner::new();
+    owner.publish("march", "abc").unwrap();
+    let outbox = owner.workspace.outbox();
+    assert_eq!(outbox.keep_published_files(), Ok(()));
+
+    fs::set_permissions(&owner.outbox, Permissions::from_mode(0o300)).unwrap();
+    let refused = outbox.keep_published_files();
+    fs::set_permissions(&owner.outbox, Permissions::from_mode(0o700)).unwrap();
+
+    assert_eq!(refused, Err(OutboxProblem::Unwritable));
+}
+
+#[test]
 fn a_failed_publication_leaves_nothing_behind() {
     let owner = Owner::new();
     fs::set_permissions(&owner.outbox, Permissions::from_mode(0o500)).unwrap();

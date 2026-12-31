@@ -3,8 +3,9 @@ use std::path::{Path, PathBuf};
 
 use statementproof_application::{
     AssessmentRules, EvidenceMemory, ExportFormat, ExportScope, ItemResult, MissingPostingDates,
-    PrintedPage, ProposalReader, ProposedTransaction, StatementExport, StatementIntake,
-    export_statements, process_statements, record_reading, take_in_statements, unread_pages,
+    PrintedPage, ProposalReader, ProposedTransaction, StatementExport, StatementHistory,
+    StatementIntake, export_statements, process_statements, record_reading, take_in_statements,
+    unread_pages,
 };
 use statementproof_export_files::OfxCsvXlsx;
 use statementproof_pdf_statements::PdfStatementReader;
@@ -52,6 +53,7 @@ impl Processor {
             &StatementFolders::open(self.workspace.statements()),
             &PdfStatementReader,
             &EvidenceMemory::default(),
+            &self.store().recorded_pdfs().unwrap(),
         )
         .unwrap()
     }
@@ -78,8 +80,8 @@ impl Processor {
             proposals,
         };
         let intake = self.take_in();
-        for unread in unread_pages(&intake, &rules, &store).unwrap() {
-            let _is_accepted = record_reading(&unread, &read(&unread.page), &mut store).is_ok();
+        for unread in unread_pages(&intake.statements, &rules, &store).unwrap() {
+            let _is_accepted = record_reading(&unread, &read(unread.page), &mut store).is_ok();
         }
         let review = process_statements(intake, &rules, &mut store).unwrap();
         let items = review.items.into_iter();
@@ -95,15 +97,15 @@ impl Processor {
         format: ExportFormat,
         scope: ExportScope,
     ) -> Vec<StatementExport> {
-        let outbox = self.workspace.outbox();
+        let mut store = self.store();
         export_statements(
             scope,
-            &mut self.store(),
+            &store.statements().unwrap(),
+            &mut store,
             &[format].into(),
             &OfxCsvXlsx,
-            outbox,
+            self.workspace.outbox(),
         )
-        .unwrap()
     }
 
     pub(crate) fn outbox(&self) -> Vec<String> {

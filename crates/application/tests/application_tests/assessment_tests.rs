@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use statementproof_application::{
     Assessment, Candidate, ConfirmedStatement, Evidence, EvidenceProblem, Finding, ItemResult,
-    OwnerDecisions, ReviewCause, StatementContents, StatementFact, StatementPdf, StoreProblem,
-    assess_pdf, unread_pages,
+    NoEvidence, OwnerDecisions, ReviewCause, StatementContents, StatementFact, StatementPdf,
+    StoreProblem, assess_pdf, unread_pages,
 };
 use statementproof_domain::{AmountOwed, Currency, StatementPeriod};
 
@@ -11,8 +11,7 @@ use crate::agreeing_statement::march;
 use crate::in_memory_store::InMemoryStore;
 use crate::made_up_reading::RULES;
 use crate::pdfs::{
-    CLOSING_CENTS, OPENING_CENTS, answered, intake, key, owing, pdf, store_of_read,
-    without_closing_balance,
+    CLOSING_CENTS, OPENING_CENTS, answered, key, owing, pdf, store_of_read, without_closing_balance,
 };
 
 fn assess(pdf: &StatementPdf, confirmed: &ConfirmedStatement) -> Assessment {
@@ -168,12 +167,12 @@ fn a_pdf_waits_for_its_reading_whatever_the_owner_confirmed() {
 fn a_pdf_that_cannot_be_opened_is_never_read_by_the_assistant() {
     let mut pdf = pdf(1, "CAFE", |_| {});
     let store = store_of_read(&[&pdf]);
-    pdf.evidence = Err(EvidenceProblem::Damaged);
+    pdf.evidence = Err(NoEvidence::Problem(EvidenceProblem::Damaged));
 
     let assessment = assess_pdf(&pdf, &OwnerDecisions::default(), &RULES, &store).unwrap();
 
     assert_eq!(assessment.result, review([ReviewCause::PdfUnreadable]));
-    let unread = unread_pages(&intake(vec![pdf]), &RULES, &InMemoryStore::default());
+    let unread = unread_pages([&pdf], &RULES, &InMemoryStore::default());
     assert_eq!(unread, Ok(Vec::new()));
 }
 

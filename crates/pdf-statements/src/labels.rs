@@ -40,7 +40,11 @@ fn after_label(text: &str, label: &str) -> Option<String> {
     let mut words = text.split_whitespace();
     for expected in label.split(' ') {
         let word = words.next()?.trim_end_matches([':', '.', ',', '*', '†']);
-        if word.to_lowercase() != expected {
+        if !word
+            .chars()
+            .flat_map(char::to_lowercase)
+            .eq(expected.chars())
+        {
             return None;
         }
     }

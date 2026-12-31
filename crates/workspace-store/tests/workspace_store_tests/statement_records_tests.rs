@@ -7,8 +7,8 @@ use crate::exports::{export, export_as, exported, not_exported};
 use crate::state::{State, cafe, day, key, pdf, record, refund, statement};
 use statementproof_application::ExportFormat::{Csv, Ofx, Xlsx};
 use statementproof_application::{
-    ItemResult, PostedTransaction, RecordedStatement, StatementHistory, StatementKey,
-    StatementRevision, StoreProblem, VerifiedStatement,
+    ItemResult, PostedTransaction, RecordedBalances, RecordedStatement, StatementHistory,
+    StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
 };
 use statementproof_domain::{Currency, MaskedAccount, Money, StatementPeriod};
 
@@ -38,6 +38,15 @@ fn recorded(statement: &VerifiedStatement, revision: u32) -> RecordedStatement {
     }
 }
 
+fn balances_of(statement: &RecordedStatement) -> RecordedBalances {
+    RecordedBalances {
+        key: statement.revision.key.clone(),
+        opening_balance: statement.opening_balance,
+        closing_balance: statement.closing_balance,
+        is_forgotten: statement.details.is_none(),
+    }
+}
+
 #[test]
 fn a_statement_reads_back_the_same_after_a_restart() {
     let state = State::new();
@@ -63,6 +72,8 @@ fn statements_of_an_account_are_found_by_any_day_they_share() {
         let account = MaskedAccount::from_printed(digits).unwrap();
         let period = StatementPeriod::new(first, last).unwrap();
         let found = store.statements_sharing_days(&account, period).unwrap();
+        let balances = store.balances_sharing_days(&account, period).unwrap();
+        assert_eq!(balances, found.iter().map(balances_of).collect::<Vec<_>>());
         let keys = found.into_iter().map(|found| found.revision.key);
         keys.collect::<Vec<_>>()
     };

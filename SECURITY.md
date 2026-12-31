@@ -76,6 +76,8 @@ In Docker the program runs as the owner's user without any rights of an administ
 
 A PDF is untrusted input, even when it comes from a bank. The reader refuses a file over 20 MB or 100 pages, a page over 10,000 words, and a document over 100,000 words. Before it reads any text, it adds up what every page would draw, including drawings that repeat or nest, notes and form fields. It stops at 100,000 bytes of text and spacing on a page and 1,500,000 in the document, at 4 MB of instructions on a page and 16 MB in the document, at 1,000 notes, links and form fields on a page, and at 64 MB of fonts. Real statements stay far below that. This keeps a small file from using gigabytes of memory. It also stops after 10 seconds, checked between steps, so one slow step can run past that limit.
 
+Several files are read at the same time, one on each processor core. The worst file that passes these limits needs about 400 MB, so the [home server](docs/homelab/README.md) reads at most four at once and stays below its 2 GB.
+
 A damaged file, a file that had to be repaired, a file with text left out and a file that needs a password are all refused, never partly used. Text drawn in the PDF's invisible mode and rotated text are ignored. Text hidden in another way, such as white on white or under an image, is still read. A scanned page among readable pages is not noticed, but its transactions are then missing, so the balances do not add up. A PDF cannot run scripts, open links or load other files here.
 
 ## Letting the assistant read

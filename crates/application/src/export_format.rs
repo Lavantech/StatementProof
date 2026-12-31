@@ -14,7 +14,7 @@ pub enum ExportFormat {
     Xlsx,
 }
 
-pub trait ExportFiles {
+pub trait ExportFiles: Sync {
     fn write(&self, format: ExportFormat, export: &VerifiedExport<'_>) -> Option<Vec<u8>>;
 
     fn read(&self, format: ExportFormat, file: &[u8]) -> Option<ExportedContents>;

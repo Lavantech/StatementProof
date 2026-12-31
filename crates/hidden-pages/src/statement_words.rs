@@ -1,8 +1,12 @@
+use std::collections::HashSet;
+use std::sync::LazyLock;
+
 use statementproof_domain::Currency;
 
 use crate::date_words::{is_a_month, is_beside_a_number, is_part_of_a_date};
 
-const WORDS: &str = include_str!("statement_words.txt");
+static WORDS: LazyLock<WordList> =
+    LazyLock::new(|| WordList::new(include_str!("statement_words.txt")));
 const DIGITS_OF_CENTS: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,6 +14,19 @@ pub(crate) enum Meaning {
     PartOfEveryStatement,
     Amount { is_negative: bool },
     Private,
+}
+
+pub(crate) struct WordList(HashSet<String>);
+
+impl WordList {
+    pub(crate) fn new(words: &str) -> Self {
+        let words = words.split_whitespace();
+        Self(words.map(str::to_ascii_lowercase).collect())
+    }
+
+    pub(crate) fn has(&self, word: &str) -> bool {
+        self.0.contains(&word.to_ascii_lowercase())
+    }
 }
 
 pub(crate) fn meaning_of(before: &[&str], word: &str, after: &[&str]) -> Meaning {
@@ -28,13 +45,8 @@ pub(crate) fn meaning_of(before: &[&str], word: &str, after: &[&str]) -> Meaning
 
 fn is_statement_word(word: &str) -> bool {
     let word = word.trim_matches(|letter: char| !letter.is_alphanumeric());
-    let is_known = |part: &str| Currency::from_code(part).is_ok() || is_listed(WORDS, part);
+    let is_known = |part: &str| Currency::from_code(part).is_ok() || WORDS.has(part);
     word.split('/').all(is_known)
-}
-
-pub(crate) fn is_listed(list: &str, word: &str) -> bool {
-    list.split_whitespace()
-        .any(|known| known.eq_ignore_ascii_case(word))
 }
 
 fn is_amount(word: &str) -> bool {

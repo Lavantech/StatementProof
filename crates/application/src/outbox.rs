@@ -1,12 +1,14 @@
 use statementproof_domain::{Fingerprint, private_debug};
 
-pub trait Outbox {
+pub trait Outbox: Sync {
     fn publish(
         &self,
         name: &str,
         extension: &str,
         content: &[u8],
     ) -> Result<PublishedFile, OutboxProblem>;
+
+    fn keep_published_files(&self) -> Result<(), OutboxProblem>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

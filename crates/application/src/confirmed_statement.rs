@@ -1,6 +1,7 @@
 use statementproof_domain::{
     AmountOwed, Currency, Date, MaskedAccount, StatementPeriod, private_debug,
 };
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use crate::{Confirmation, Evidence, StatementEvidence};
@@ -18,8 +19,11 @@ pub struct ConfirmedStatement {
 
 impl ConfirmedStatement {
     #[must_use]
-    pub fn fill_gaps(&self, evidence: &StatementEvidence) -> StatementEvidence {
-        StatementEvidence {
+    pub fn fill_gaps<'a>(&self, evidence: &'a StatementEvidence) -> Cow<'a, StatementEvidence> {
+        if *self == Self::default() {
+            return Cow::Borrowed(evidence);
+        }
+        Cow::Owned(StatementEvidence {
             account: fill_gap(&evidence.account, self.account_printed_in(evidence)),
             period: fill_gap(&evidence.period, self.period.as_ref()),
             opening_balance: fill_gap(&evidence.opening_balance, self.opening_balance.as_ref()),
@@ -28,7 +32,7 @@ impl ConfirmedStatement {
             currency: fill_gap(&evidence.currency, self.currency.as_ref()),
             entries: evidence.entries.clone(),
             text: evidence.text.clone(),
-        }
+        })
     }
 
     fn account_printed_in(&self, evidence: &StatementEvidence) -> Option<&MaskedAccount> {

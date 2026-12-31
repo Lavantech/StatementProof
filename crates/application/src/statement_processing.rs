@@ -1,6 +1,6 @@
 use crate::{
-    Assessment, AssessmentRules, OwnerDecisions, StatementIntake, StatementPdf, StatementRecords,
-    StatementReview, StoreProblem, assess_pdf,
+    Assessment, AssessmentRules, NoEvidence, OwnerDecisions, StatementIntake, StatementPdf,
+    StatementRecords, StatementReview, StoreProblem, assess_pdf,
 };
 
 const MOST_LOOKS_AT_A_STATEMENT: usize = 5;
@@ -24,6 +24,9 @@ fn record_when_proven(
 ) -> Result<Assessment, StoreProblem> {
     for _ in 0..MOST_LOOKS_AT_A_STATEMENT {
         let assessment = assess_pdf(pdf, decisions, rules, store)?;
+        if matches!(pdf.evidence, Err(NoEvidence::AlreadyRecorded(_))) {
+            return Ok(assessment);
+        }
         match store.record_result(&pdf.fingerprint, &assessment.result) {
             Err(StoreProblem::ChangedMeanwhile) => {}
             recorded => return recorded.map(|()| assessment),

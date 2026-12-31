@@ -1,5 +1,5 @@
 use statementproof_domain::{Fingerprint, private_debug};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::StoreProblem;
 
@@ -7,6 +7,8 @@ pub type ProposedPages = BTreeMap<usize, Vec<ProposedTransaction>>;
 
 pub trait ProposalStore {
     fn proposals(&self, pdf: &Fingerprint) -> Result<ProposedPages, StoreProblem>;
+
+    fn pages_read(&self, pdf: &Fingerprint) -> Result<BTreeSet<usize>, StoreProblem>;
 
     fn record_proposals(
         &mut self,

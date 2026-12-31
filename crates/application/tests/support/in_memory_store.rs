@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use statementproof_application::{
     DecisionStore, ExportFormat, ItemResult, OwnerDecision, OwnerDecisions, ProposalStore,
-    ProposedPages, ProposedTransaction, PublishedFile, RecordedStatement, StatementHistory,
-    StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
+    ProposedPages, ProposedTransaction, PublishedFile, RecordedBalances, RecordedStatement,
+    StatementHistory, StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
 };
 use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
 
@@ -12,6 +12,7 @@ type OtherProgram = Box<dyn FnOnce(&mut InMemoryStore)>;
 #[derive(Default)]
 pub(crate) struct InMemoryStore {
     pub(crate) recorded: Vec<RecordedStatement>,
+    pub(crate) recorded_pdfs: BTreeMap<Fingerprint, StatementKey>,
     pub(crate) exports: Vec<(StatementRevision, ExportFormat, BTreeSet<usize>)>,
     pub(crate) fails_at: Option<Fingerprint>,
     pub(crate) other_program: Option<OtherProgram>,
@@ -69,6 +70,25 @@ impl StatementHistory for InMemoryStore {
             key.account == *account && key.period.overlaps(period)
         });
         Ok(statements)
+    }
+
+    fn balances_sharing_days(
+        &self,
+        account: &MaskedAccount,
+        period: StatementPeriod,
+    ) -> Result<Vec<RecordedBalances>, StoreProblem> {
+        let statements = self.statements_sharing_days(account, period)?;
+        let balances = statements.into_iter().map(|recorded| RecordedBalances {
+            key: recorded.revision.key,
+            opening_balance: recorded.opening_balance,
+            closing_balance: recorded.closing_balance,
+            is_forgotten: recorded.details.is_none(),
+        });
+        Ok(balances.collect())
+    }
+
+    fn recorded_pdfs(&self) -> Result<BTreeMap<Fingerprint, StatementKey>, StoreProblem> {
+        Ok(self.recorded_pdfs.clone())
     }
 
     fn bank_ids_outside(&self, statement: &StatementKey) -> Result<BTreeSet<String>, StoreProblem> {
@@ -145,6 +165,10 @@ impl DecisionStore for InMemoryStore {
 impl ProposalStore for InMemoryStore {
     fn proposals(&self, pdf: &Fingerprint) -> Result<ProposedPages, StoreProblem> {
         Ok(self.proposed.get(pdf).cloned().unwrap_or_default())
+    }
+
+    fn pages_read(&self, pdf: &Fingerprint) -> Result<BTreeSet<usize>, StoreProblem> {
+        Ok(self.proposals(pdf)?.into_keys().collect())
     }
 
     fn record_proposals(

@@ -94,7 +94,8 @@ impl LocalWorkspace {
             None => self.permitted_folders()?,
         };
         let folders = StatementFolders::open(&folders);
-        take_in_statements(&folders, &PdfStatementReader, &self.already_read)
+        let recorded = self.store.recorded_pdfs()?;
+        take_in_statements(&folders, &PdfStatementReader, &self.already_read, &recorded)
             .map_err(|TooManyFiles| ProcessingProblem::TooManyFiles)
     }
 
@@ -154,25 +155,26 @@ impl LocalWorkspace {
         Ok(self.reading.allow_another(pdf, &intake, &rules)?)
     }
 
+    #[must_use]
     pub fn export(
         &self,
         scope: ExportScope,
+        recorded: &[RecordedStatement],
         asked_for: &BTreeSet<ExportFormat>,
-    ) -> Result<Vec<StatementExport>, ProcessingProblem> {
+    ) -> Vec<StatementExport> {
         let formats = if asked_for.is_empty() {
             &self.configuration.export_formats
         } else {
             asked_for
         };
-        let outbox = self.folders.outbox();
-        let mut store = self.store.clone();
-        Ok(export_statements(
+        export_statements(
             scope,
-            &mut store,
+            recorded,
+            &mut self.store.clone(),
             formats,
             &OfxCsvXlsx,
-            outbox,
-        )?)
+            self.folders.outbox(),
+        )
     }
 }
 

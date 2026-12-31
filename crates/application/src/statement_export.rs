@@ -1,9 +1,10 @@
 use std::collections::BTreeSet;
 
+use rayon::iter::{IntoParallelIterator, ParallelIterator};
+
 use crate::{
     ExportFiles, ExportFormat, Outbox, OutboxProblem, PostedTransaction, PublishedFile,
-    RecordedStatement, StatementContents, StatementHistory, StatementKey, StoreProblem,
-    VerifiedStatement,
+    RecordedStatement, StatementContents, StatementHistory, StatementKey, VerifiedStatement,
 };
 
 #[derive(Debug, Clone)]
@@ -72,13 +73,14 @@ impl<'a> VerifiedExport<'a> {
 
 pub fn export_statements(
     scope: ExportScope,
+    recorded: &[RecordedStatement],
     history: &mut impl StatementHistory,
     formats: &BTreeSet<ExportFormat>,
     files: &dyn ExportFiles,
     outbox: &dyn Outbox,
-) -> Result<Vec<StatementExport>, StoreProblem> {
-    let mut exports = Vec::new();
-    for recorded in history.statements()? {
+) -> Vec<StatementExport> {
+    let mut chosen = Vec::new();
+    for recorded in recorded {
         for &format in formats {
             let positions = match scope {
                 ExportScope::Everything => recorded.positions(),
@@ -87,23 +89,36 @@ pub fn export_statements(
             if scope == ExportScope::NewAndCorrected && positions.is_empty() {
                 continue;
             }
-            let revision = &recorded.revision;
-            let result = export_recorded(&recorded, &positions, format, files, outbox).and_then(
-                |exported| {
-                    history
-                        .record_export(revision, format, &positions, &exported.file)
-                        .map(|()| exported)
-                        .map_err(|_| ExportProblem::NotRecorded)
-                },
-            );
-            exports.push(StatementExport {
-                key: recorded.revision.key.clone(),
-                format,
-                result,
-            });
+            chosen.push((recorded, format, positions));
         }
     }
-    Ok(exports)
+    let write = |(recorded, format, positions)| {
+        let written = export_recorded(recorded, &positions, format, files, outbox);
+        (recorded, format, positions, written)
+    };
+    let written: Vec<_> = chosen.into_par_iter().map(write).collect();
+    let kept = outbox
+        .keep_published_files()
+        .map_err(ExportProblem::NotPublished);
+
+    written
+        .into_iter()
+        .map(|(recorded, format, positions, written)| {
+            let revision = &recorded.revision;
+            let result = written.and_then(|exported| {
+                kept?;
+                history
+                    .record_export(revision, format, &positions, &exported.file)
+                    .map(|()| exported)
+                    .map_err(|_| ExportProblem::NotRecorded)
+            });
+            StatementExport {
+                key: revision.key.clone(),
+                format,
+                result,
+            }
+        })
+        .collect()
 }
 
 fn export_recorded(

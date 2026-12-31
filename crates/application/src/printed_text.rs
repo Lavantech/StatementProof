@@ -48,6 +48,7 @@ impl PrintedPage {
         }
         let words: Vec<(usize, &str)> = (1..)
             .zip(&self.lines)
+            .filter(|(line, _)| lines.contains(line))
             .flat_map(|(line, text)| text.split_whitespace().map(move |word| (line, word)))
             .collect();
         words
@@ -57,7 +58,7 @@ impl PrintedPage {
                 printed
                     .iter()
                     .zip(&wanted)
-                    .all(|((line, word), wanted)| lines.contains(line) && word == wanted)
+                    .all(|((_, word), wanted)| word == wanted)
             })
             .filter_map(|(first_word, printed)| {
                 let (line, _) = printed.first()?;

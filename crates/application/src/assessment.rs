@@ -5,9 +5,9 @@ use crate::reconciliation::{rows_of_unproven_direction, unusable_facts};
 use crate::statement_history::repeats_a_bank_id;
 use crate::{
     Confirmation, Correction, DecisionStore, Evidence, Finding, HistoryComparison,
-    MissingPostingDates, OwnerDecisions, ProposalReader, ProposalStore, ProposedRow,
-    RecordedStatement, ReviewCause, StatementEvidence, StatementHistory, StatementKey,
-    StatementPdf, StoreProblem, VerifiedStatement, compare_with_history,
+    MissingPostingDates, NoEvidence, OwnerDecisions, ProposalReader, ProposalStore, ProposedRow,
+    RecordedBalances, ReviewCause, StatementEvidence, StatementHistory, StatementKey, StatementPdf,
+    StoreProblem, VerifiedStatement, compare_with_history,
 };
 
 pub trait StatementRecords: StatementHistory + DecisionStore + ProposalStore {}
@@ -43,16 +43,19 @@ pub fn assess_pdf(
 ) -> Result<Assessment, StoreProblem> {
     let evidence = match &pdf.evidence {
         Ok(evidence) => evidence,
-        Err(problem) => return Ok(blocked((*problem).into())),
+        Err(NoEvidence::AlreadyRecorded(key)) => {
+            return Ok(decided(ItemResult::Unchanged(key.clone())));
+        }
+        Err(NoEvidence::Problem(problem)) => return Ok(blocked((*problem).into())),
     };
     let confirmed = decisions.confirmed(&pdf.fingerprint);
     let evidence = &confirmed.fill_gaps(evidence);
     if let Some(recorded) = find_recorded(evidence, records)? {
-        if recorded.details.is_none() {
+        if recorded.is_forgotten {
             return Ok(blocked(ReviewCause::DetailsForgotten));
         }
         if has_the_same_balances(&recorded, evidence) {
-            return Ok(decided(ItemResult::Unchanged(recorded.revision.key)));
+            return Ok(decided(ItemResult::Unchanged(recorded.key)));
         }
     }
     let pages = &evidence.text.pages;
@@ -88,18 +91,18 @@ pub fn assess_pdf(
 fn find_recorded(
     evidence: &StatementEvidence,
     history: &impl StatementHistory,
-) -> Result<Option<RecordedStatement>, StoreProblem> {
+) -> Result<Option<RecordedBalances>, StoreProblem> {
     let (Some(account), Some(period)) = (evidence.account.found(), evidence.period.found()) else {
         return Ok(None);
     };
-    let recorded = history.statements_sharing_days(account, *period)?;
+    let recorded = history.balances_sharing_days(account, *period)?;
     Ok(recorded.into_iter().find(|recorded| {
-        let key = &recorded.revision.key;
+        let key = &recorded.key;
         key.period == *period && does_not_differ(&evidence.currency, key.currency)
     }))
 }
 
-fn has_the_same_balances(recorded: &RecordedStatement, evidence: &StatementEvidence) -> bool {
+fn has_the_same_balances(recorded: &RecordedBalances, evidence: &StatementEvidence) -> bool {
     does_not_differ(&evidence.opening_balance, recorded.opening_balance)
         && does_not_differ(&evidence.closing_balance, recorded.closing_balance)
 }

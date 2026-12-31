@@ -3,14 +3,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use statementproof_application::{
     AssessmentRules, Misreading, ProposedTransaction, ReadingProblem, StatementIntake,
-    StatementReview, StoreProblem, UnreadPage, discard_wrong_reading, find_misreadings,
-    record_reading, unread_pages, unread_pages_of,
+    StatementPdf, StatementReview, StoreProblem, UnreadPage, discard_wrong_reading,
+    find_misreadings, record_reading, unread_pages, unread_pages_of,
 };
 use statementproof_domain::Fingerprint;
 use statementproof_hidden_pages::HiddenPage;
 use statementproof_workspace_store::WorkspaceStore;
 
-use crate::page_to_read::{PageReading, ReadingProgress, next_pages, page_id};
+use crate::page_to_read::{PageReading, ReadingProgress, next_pages, page_id, pdf_id};
 use crate::reading_tries::ReadingTries;
 
 #[derive(Debug, Clone)]
@@ -35,7 +35,20 @@ impl AssistantReading {
         unreadable: Vec<String>,
     ) -> Result<ReadingProgress, StoreProblem> {
         let mut tries = self.tries();
-        let unread = unread_pages(intake, rules, &self.store)?;
+        let answered: Vec<&str> = readings
+            .iter()
+            .map(|reading| reading.page.as_str())
+            .chain(unreadable.iter().map(String::as_str))
+            .collect();
+        let is_answered = |statement: &&StatementPdf| {
+            let pdf = pdf_id(statement.fingerprint);
+            answered.iter().any(|page| page.starts_with(&pdf))
+        };
+        let unread = unread_pages(
+            intake.statements.iter().filter(is_answered),
+            rules,
+            &self.store,
+        )?;
         let find = |id: &str| unread.iter().find(|page| id_of(page) == id);
         let mut progress = ReadingProgress::default();
         let mut read = BTreeSet::new();
@@ -63,7 +76,7 @@ impl AssistantReading {
             let misreadings = self.correct(pdf, intake, rules, &mut tries)?;
             progress.add_mistakes(pdf, misreadings);
         }
-        let mut unread = unread_pages(intake, rules, &self.store)?;
+        let mut unread = unread_pages(&intake.statements, rules, &self.store)?;
         unread.retain(|page| !tries.gives_up_on(page.pdf));
         progress.pages = next_pages(&unread);
         progress.pages_left = unread.len().saturating_sub(progress.pages.len());
@@ -105,10 +118,10 @@ impl AssistantReading {
 
     fn take(
         &self,
-        page: &UnreadPage,
+        page: &UnreadPage<'_>,
         read: Vec<ProposedTransaction>,
     ) -> Result<Vec<Misreading>, StoreProblem> {
-        let hidden = HiddenPage::of(&page.page);
+        let hidden = HiddenPage::of(page.page);
         let proposals: Vec<ProposedTransaction> = read
             .into_iter()
             .map(|transaction| hidden.reveal(transaction))
@@ -140,6 +153,6 @@ impl AssistantReading {
     }
 }
 
-fn id_of(page: &UnreadPage) -> String {
+fn id_of(page: &UnreadPage<'_>) -> String {
     page_id(page.pdf, page.page.number)
 }

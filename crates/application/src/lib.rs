@@ -34,7 +34,9 @@ pub use export_format::{ExportFiles, ExportFormat};
 pub use exported_contents::{
     ExportedContents, ExportedRow, ExportedStatement, ExportedTransaction,
 };
-pub use file_intake::{DuplicateFile, StatementIntake, StatementPdf, take_in_statements};
+pub use file_intake::{
+    DuplicateFile, NoEvidence, StatementIntake, StatementPdf, take_in_statements,
+};
 pub use misreading::{Misread, Misreading, Mistake, find_misreadings};
 pub use outbox::{Outbox, OutboxProblem, PublishedFile};
 pub use owner_decision::{
@@ -57,8 +59,8 @@ pub use statement_export::{
 };
 pub use statement_gaps::{StatementGap, find_gaps};
 pub use statement_history::{
-    Correction, HistoryComparison, HistoryConflict, RecordedStatement, StatementHistory,
-    StatementRevision, StoreProblem, compare_with_history,
+    Correction, HistoryComparison, HistoryConflict, RecordedBalances, RecordedStatement,
+    StatementHistory, StatementRevision, StoreProblem, compare_with_history,
 };
 pub use statement_processing::process_statements;
 pub use statement_review::{ReviewItem, StatementReview, review_statements};

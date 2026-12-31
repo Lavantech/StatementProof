@@ -17,6 +17,7 @@ Every change that you notice when you use StatementProof is listed here. The for
 - Install a ready-made program in seconds, with Homebrew or with one line for `curl`, on macOS and Linux.
 - Connect Claude Code, Claude Desktop, Codex and the ChatGPT desktop app with `statementproof setup`. No configuration file is needed.
 - Use StatementProof from several assistants at the same time.
+- Keep thousands of statements in one folder. A PDF that is already recorded is recognized and not read again.
 - Run on a home server in Docker, for assistants on your other devices.
 
 ### Changed

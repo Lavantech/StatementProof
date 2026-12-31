@@ -188,7 +188,9 @@ impl ExportRun {
         review: &StatementReview,
         unread: &UnreadPages,
     ) -> Result<Step, ToolProblem> {
-        let exports = export.workspace.export(export.scope, &export.formats)?;
+        let workspace = export.workspace;
+        let recorded = workspace.statements()?;
+        let exports = workspace.export(export.scope, &recorded, &export.formats);
         let mut waiting = Vec::new();
         let mut questions = Vec::new();
         for item in &review.items {
@@ -214,7 +216,7 @@ impl ExportRun {
             waiting,
             unread.values().sum(),
             review,
-            &export.workspace.statements()?,
+            &recorded,
             questions,
         )))
     }
