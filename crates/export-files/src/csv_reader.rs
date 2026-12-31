@@ -5,6 +5,7 @@ use statementproof_domain::ForeignDetails;
 use crate::amount::to_cents;
 use crate::columns::COLUMNS;
 use crate::formula_guard::without_guard;
+use crate::type_names::kind_named;
 
 pub(crate) fn read_csv(file: &[u8]) -> Option<Vec<ExportedRow>> {
     let mut reader = Reader::from_reader(file);
@@ -22,7 +23,9 @@ fn read_row(record: &StringRecord) -> Option<ExportedRow> {
     let [
         posted,
         transacted,
+        kind,
         description,
+        category,
         amount,
         currency,
         foreign_amount,
@@ -38,6 +41,10 @@ fn read_row(record: &StringRecord) -> Option<ExportedRow> {
         "" => None,
         date => Some(date.parse().ok()?),
     };
+    let kind = match kind {
+        "" => None,
+        name => Some(kind_named(name)?),
+    };
     let unless_empty = |text: &str| (!text.is_empty()).then(|| without_guard(text));
     Some(ExportedRow {
         account_digits: account.to_owned(),
@@ -45,8 +52,10 @@ fn read_row(record: &StringRecord) -> Option<ExportedRow> {
         transaction: ExportedTransaction {
             posted: posted.parse().ok()?,
             transacted,
+            kind,
             cents: to_cents(amount)?,
             description: without_guard(description),
+            category: unless_empty(category),
             foreign: ForeignDetails {
                 amount: unless_empty(foreign_amount),
                 currency: unless_empty(foreign_currency),

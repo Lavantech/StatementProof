@@ -59,13 +59,14 @@ fn transaction(
     };
     let date = |position: usize| known.dates.get(position).map(ToString::to_string);
     ProposedTransaction {
+        category: None,
         first_line: line,
         last_line: line + usize::from(foreign.is_some()),
         transaction_date: date(0),
         posting_date: date(1),
         description: (*description).to_owned(),
         amount: (*amount).to_owned(),
-        direction: known.direction,
+        kind: known.kind,
         foreign: foreign.unwrap_or_default(),
     }
 }

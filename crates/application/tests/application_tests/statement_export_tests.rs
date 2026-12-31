@@ -8,7 +8,7 @@ use statementproof_application::{
     ExportedRow, ExportedStatement, ExportedTransaction, Outbox, OutboxProblem, PostedTransaction,
     PublishedFile, StatementExport, StatementKey, StoreProblem, VerifiedExport, export_statements,
 };
-use statementproof_domain::{Fingerprint, ForeignDetails};
+use statementproof_domain::{Fingerprint, ForeignDetails, TransactionKind};
 
 use crate::in_memory_store::InMemoryStore;
 use crate::recorded::{day, key, purchase, recorded, statement};
@@ -102,12 +102,21 @@ fn store(transactions: Vec<PostedTransaction>) -> InMemoryStore {
 
 fn copy_of(transaction: &PostedTransaction) -> ExportedTransaction {
     ExportedTransaction {
+        kind: Some(TransactionKind::Purchase),
+        category: None,
         posted: transaction.posted,
         transacted: transaction.transacted,
         cents: transaction.amount.cents(),
         description: transaction.description.clone(),
         bank_id: transaction.bank_id.clone(),
         foreign: ForeignDetails::default(),
+    }
+}
+
+fn copy_in_a_statement(transaction: &PostedTransaction) -> ExportedTransaction {
+    ExportedTransaction {
+        kind: None,
+        ..copy_of(transaction)
     }
 }
 
@@ -128,7 +137,7 @@ fn faithful_copy(transactions: &[PostedTransaction], balance_cents: i64) -> Expo
         last_day: day(3, 31),
         balance_cents,
         balance_date: day(3, 31),
-        transactions: transactions.iter().map(copy_of).collect(),
+        transactions: transactions.iter().map(copy_in_a_statement).collect(),
     }
 }
 
@@ -457,9 +466,39 @@ fn one_format_that_cannot_hold_a_statement_does_not_stop_the_others() {
 }
 
 #[test]
+fn a_statement_only_names_the_types_that_say_more_than_a_sign() {
+    for (kind, named) in [
+        (TransactionKind::Purchase, None),
+        (TransactionKind::OtherCharge, None),
+        (
+            TransactionKind::CashAdvance,
+            Some(TransactionKind::CashAdvance),
+        ),
+        (TransactionKind::Interest, Some(TransactionKind::Interest)),
+        (TransactionKind::Fee, Some(TransactionKind::Fee)),
+    ] {
+        let charge = PostedTransaction {
+            kind: Some(kind),
+            ..cafe()
+        };
+        let mut copy = faithful_copy(&[cafe()], -10_450);
+        copy.transactions[0].kind = named;
+
+        let exports = export(
+            NewAndCorrected,
+            &mut store(vec![charge]),
+            Some(copy),
+            &outbox(None),
+        );
+
+        assert_eq!(exports, result(exported(1)), "{kind:?}");
+    }
+}
+
+#[test]
 fn any_difference_in_the_rows_stops_publication() {
     type Change = fn(&mut Vec<ExportedRow>);
-    let changes: [Change; 9] = [
+    let changes: [Change; 11] = [
         |rows| rows.clear(),
         |rows| rows.push(rows[0].clone()),
         |rows| rows[0].account_digits = "4321".to_owned(),
@@ -469,6 +508,8 @@ fn any_difference_in_the_rows_stops_publication() {
         |rows| rows[0].transaction.transacted = None,
         |rows| rows[0].transaction.description = "SYNTHETIC".to_owned(),
         |rows| rows[0].transaction.bank_id = None,
+        |rows| rows[0].transaction.kind = Some(TransactionKind::Fee),
+        |rows| rows[0].transaction.category = Some("TRAVEL".to_owned()),
     ];
 
     for change in changes {

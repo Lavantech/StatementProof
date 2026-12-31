@@ -33,6 +33,7 @@ pub enum Mistake {
     DateNotPrinted,
     DescriptionNotPrinted,
     AmountNotPrinted,
+    CategoryNotPrinted,
     ForeignDetailsNotPrinted,
     ExchangeRateLeftOut,
     SignLeftOut,
@@ -166,7 +167,40 @@ fn mistake_in(proposal: &ProposedTransaction, page: &PrintedPage) -> Option<Mist
     if !is_description_near {
         return Some(Mistake::DescriptionNotPrinted);
     }
+    if !is_category_printed(proposal, page, &lines) {
+        return Some(Mistake::CategoryNotPrinted);
+    }
     mistake_in_foreign_details(proposal, page, &lines)
+}
+
+fn is_category_printed(
+    proposal: &ProposedTransaction,
+    page: &PrintedPage,
+    lines: &RangeInclusive<usize>,
+) -> bool {
+    let Some(category) = &proposal.category else {
+        return true;
+    };
+    let mut columns: Vec<(usize, &str)> = page.columns_on(lines).collect();
+    let description = columns
+        .iter()
+        .position(|(_, column)| *column == proposal.description);
+    if let Some(description) = description {
+        columns.remove(description);
+    }
+    !category.is_empty() && fills_columns(category, &columns)
+}
+
+fn fills_columns(text: &str, columns: &[(usize, &str)]) -> bool {
+    columns.iter().any(|(line, column)| {
+        let rest = text.strip_prefix(column);
+        let continues_below = || {
+            let rest = rest?.strip_prefix(' ')?;
+            let below = columns.partition_point(|(other, _)| other <= line);
+            Some(fills_columns(rest, columns.get(below..)?))
+        };
+        rest == Some("") || continues_below().unwrap_or(false)
+    })
 }
 
 fn mistake_in_foreign_details(

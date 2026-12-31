@@ -2,8 +2,8 @@ use proptest::prelude::{any, prop_assert, prop_assert_eq, prop_assume};
 use proptest::proptest;
 use proptest::sample::Index;
 use statementproof_application::ExportScope::Everything;
-use statementproof_application::{Direction, ItemResult, ProposedTransaction};
-use statementproof_domain::ForeignDetails;
+use statementproof_application::{ItemResult, ProposedTransaction};
+use statementproof_domain::{ForeignDetails, TransactionKind};
 
 use crate::made_up_statement::{
     MadeUpStatement, exported_in, printed, same_statements_every_time, statement,
@@ -41,26 +41,28 @@ pub(crate) fn right_answer(made_up: &MadeUpStatement) -> Vec<ProposedTransaction
     let lines_above = made_up.pdf().lines().count() - made_up.rows.len();
     let rows = (lines_above + 1..).zip(&made_up.rows);
     rows.map(|(line, row)| ProposedTransaction {
+        category: None,
         first_line: line,
         last_line: line,
         transaction_date: Some(made_up.printed_day(row.made)),
         posting_date: Some(made_up.printed_day(row.posted)),
         description: row.name.to_owned(),
         amount: printed(row.spent),
-        direction: if row.spent < 0 {
-            Direction::ReducesDebt
+        kind: if row.spent < 0 {
+            TransactionKind::Payment
         } else {
-            Direction::IncreasesDebt
+            TransactionKind::Purchase
         },
         foreign: ForeignDetails::default(),
     })
     .collect()
 }
 
-pub(crate) fn turned(direction: Direction) -> Direction {
-    match direction {
-        Direction::IncreasesDebt => Direction::ReducesDebt,
-        Direction::ReducesDebt => Direction::IncreasesDebt,
+pub(crate) fn turned(kind: TransactionKind) -> TransactionKind {
+    if kind.increases_debt() {
+        TransactionKind::Payment
+    } else {
+        TransactionKind::Purchase
     }
 }
 
@@ -69,9 +71,9 @@ fn slip_up(answer: &mut Vec<ProposedTransaction>, slip: Slip, first: Index, seco
     let other = answer[second].clone();
     match slip {
         Slip::AmountsSwapped => {
-            (answer[second].amount, answer[second].direction) =
-                (answer[first].amount.clone(), answer[first].direction);
-            (answer[first].amount, answer[first].direction) = (other.amount, other.direction);
+            (answer[second].amount, answer[second].kind) =
+                (answer[first].amount.clone(), answer[first].kind);
+            (answer[first].amount, answer[first].kind) = (other.amount, other.kind);
         }
         Slip::NamesSwapped | Slip::NamesSwappedOnAWideRange => {
             answer[second].description = answer[first].description.clone();
@@ -101,11 +103,11 @@ fn slip_up(answer: &mut Vec<ProposedTransaction>, slip: Slip, first: Index, seco
         Slip::PairInvented => {
             let mut back = other.clone();
             back.amount = back.amount.replace('-', "");
-            back.direction = turned(back.direction);
+            back.kind = turned(back.kind);
             answer.extend([other, back]);
         }
         Slip::DirectionTurned => {
-            answer[first].direction = turned(answer[first].direction);
+            answer[first].kind = turned(answer[first].kind);
         }
         Slip::PostingDateLeftOut => answer[first].posting_date = None,
     }
@@ -164,12 +166,12 @@ proptest! {
     }
 }
 
-fn contents(row: &ProposedTransaction) -> (usize, [Option<&str>; 2], &str, &str, Direction) {
+fn contents(row: &ProposedTransaction) -> (usize, [Option<&str>; 2], &str, &str, TransactionKind) {
     (
         row.first_line,
         [row.transaction_date.as_deref(), row.posting_date.as_deref()],
         &row.description,
         &row.amount,
-        row.direction,
+        row.kind,
     )
 }

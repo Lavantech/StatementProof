@@ -12,12 +12,12 @@ use crate::processor::Processor;
 fn in_csv(file: &str) -> Vec<Exported> {
     let rows = file.lines().skip(1).map(|line| {
         let fields: Vec<&str> = line.split(',').collect();
-        assert_eq!(fields[4..9], ["CAD", "", "", "", "1234"]);
+        assert_eq!(fields[6..11], ["CAD", "", "", "", "1234"]);
         Exported {
-            id: fields[9].to_owned(),
+            id: fields[11].to_owned(),
             posted: fields[0].replace('-', ""),
-            amount: fields[3].to_owned(),
-            name: fields[2].to_owned(),
+            amount: fields[5].to_owned(),
+            name: fields[3].to_owned(),
         }
     });
     sorted(rows)
@@ -27,19 +27,19 @@ fn in_xlsx(file: Vec<u8>) -> Vec<Exported> {
     let mut workbook = Xlsx::new(Cursor::new(file)).unwrap();
     let sheet = workbook.worksheet_range("Transactions").unwrap();
     let rows = sheet.rows().skip(1).map(|cells| {
-        let (Data::DateTime(posted), Data::Float(amount)) = (&cells[0], &cells[3]) else {
+        let (Data::DateTime(posted), Data::Float(amount)) = (&cells[0], &cells[5]) else {
             panic!("{cells:?}");
         };
         let (year, month, day, ..) = posted.to_ymd_hms_milli();
         assert_eq!(
-            [&cells[4], &cells[8]].map(ToString::to_string),
+            [&cells[6], &cells[10]].map(ToString::to_string),
             ["CAD", "1234"]
         );
         Exported {
-            id: cells[9].to_string(),
+            id: cells[11].to_string(),
             posted: format!("{year}{month:02}{day:02}"),
             amount: format!("{amount:.2}"),
-            name: cells[2].to_string(),
+            name: cells[3].to_string(),
         }
     });
     sorted(rows)

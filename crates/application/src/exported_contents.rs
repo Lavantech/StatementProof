@@ -1,6 +1,9 @@
+use statementproof_domain::TransactionKind::{self, CashAdvance, Fee, Interest, Payment};
 use statementproof_domain::{Date, ForeignDetails, private_debug};
 
 use crate::{PostedTransaction, VerifiedExport};
+
+const NAMED_IN_A_STATEMENT: [TransactionKind; 4] = [CashAdvance, Interest, Fee, Payment];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExportedContents {
@@ -30,8 +33,10 @@ pub struct ExportedRow {
 pub struct ExportedTransaction {
     pub posted: Date,
     pub transacted: Option<Date>,
+    pub kind: Option<TransactionKind>,
     pub cents: i64,
     pub description: String,
+    pub category: Option<String>,
     pub foreign: ForeignDetails,
     pub bank_id: Option<String>,
 }
@@ -72,7 +77,12 @@ impl ExportedStatement {
             transactions: export
                 .transactions()
                 .iter()
-                .map(|transaction| ExportedTransaction::expected_from(transaction))
+                .map(|transaction| ExportedTransaction {
+                    kind: transaction
+                        .kind
+                        .filter(|kind| NAMED_IN_A_STATEMENT.contains(kind)),
+                    ..ExportedTransaction::expected_from(transaction)
+                })
                 .collect(),
         }
     }
@@ -83,8 +93,10 @@ impl ExportedTransaction {
         Self {
             posted: transaction.posted,
             transacted: transaction.transacted,
+            kind: transaction.kind,
             cents: transaction.amount.cents(),
             description: transaction.description.clone(),
+            category: transaction.category.clone(),
             foreign: transaction.foreign.clone(),
             bank_id: transaction.bank_id.clone(),
         }

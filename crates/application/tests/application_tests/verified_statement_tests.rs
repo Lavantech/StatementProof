@@ -4,7 +4,9 @@ use statementproof_application::{
     ProposedRow, StatementEvidence, StatementFact, VerifiedStatement,
 };
 use statementproof_domain::EntryDates::{Both, Posted, Transacted};
-use statementproof_domain::{AmountOwed, Currency, ForeignDetails, Money, StatementPeriod};
+use statementproof_domain::{
+    AmountOwed, Currency, ForeignDetails, Money, StatementPeriod, TransactionKind,
+};
 
 use crate::agreeing_statement::{Entry, agreeing_statement, march};
 
@@ -39,7 +41,9 @@ fn a_statement_that_agrees_with_its_pdf_is_verified() {
         10_000 + 450 - 2_000
     );
     assert_eq!(verified.contents().balance_date, march(31));
-    let transaction = |bank_id: Option<&str>, cents| PostedTransaction {
+    let transaction = |bank_id: Option<&str>, kind, cents| PostedTransaction {
+        kind: Some(kind),
+        category: None,
         posted: march(5),
         transacted: Some(march(4)),
         amount: Money::from_cents(cents, Currency::Cad),
@@ -49,8 +53,25 @@ fn a_statement_that_agrees_with_its_pdf_is_verified() {
     };
     assert_eq!(
         verified.contents().transactions,
-        [transaction(Some("bank-1"), -450), transaction(None, 2_000)]
+        [
+            transaction(Some("bank-1"), TransactionKind::Purchase, -450),
+            transaction(None, TransactionKind::Payment, 2_000)
+        ]
     );
+}
+
+#[test]
+fn a_type_and_a_printable_category_are_kept() {
+    let mut read = agreeing_statement(&[entry(None, -450)]);
+    let fee = read.0[0].outcome.as_mut().unwrap();
+    fee.kind = TransactionKind::Fee;
+    fee.category = Some("MONTHLY\tCOSTS ".to_owned());
+
+    let verified = verify(&read);
+
+    let transaction = &verified.contents().transactions[0];
+    assert_eq!(transaction.kind, Some(TransactionKind::Fee));
+    assert_eq!(transaction.category.as_deref(), Some("MONTHLY COSTS"));
 }
 
 #[test]

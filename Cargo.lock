@@ -2445,6 +2445,7 @@ dependencies = [
  "base16ct",
  "jiff",
  "rust_decimal",
+ "strum",
 ]
 
 [[package]]
@@ -2461,6 +2462,7 @@ dependencies = [
  "rust_xlsxwriter",
  "statementproof-application",
  "statementproof-domain",
+ "strum",
 ]
 
 [[package]]

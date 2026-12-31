@@ -31,7 +31,8 @@ Each PDF stands for itself. One that cannot be read or proven goes to review and
 | `MaskedAccount` | The last four digits of an account number. The rest is dropped as soon as it is read. |
 | `AmountOwed` | A statement balance in whole cents. Positive means the customer owes the bank. |
 | `ForeignDetails` | The foreign amount, its currency and the exchange rate as printed. Each may be missing. A number stays a text, so no digit is lost. |
-| `Transaction` | The bank's own transaction ID when there is one, the dates, the description, the amount and the foreign details. |
+| `TransactionKind` | What a transaction is: a purchase, a cash advance, interest, a fee or another charge, or a payment, a refund or another credit. It also says whether the debt increases. |
+| `Transaction` | The bank's own transaction ID when there is one, the dates, the kind, the description, the category when one is printed, the amount and the foreign details. |
 
 The amount of a `Transaction` is the customer's side of it. Purchases are negative. Payments and refunds are positive. A missing date stays missing and is never filled from the other one. A missing transaction ID stays missing too, and StatementProof never makes one up.
 
@@ -70,11 +71,13 @@ Banks print transactions in too many ways for fixed rules, so the owner's assist
 | `ProposalStore` | Keeps the proposals of each page, so no page is read twice. |
 | `ProposalReader` | Turns proposals into `ProposedRow`s. `PdfStatementReader` implements it with the same code that reads dates and amounts elsewhere on the PDF. |
 
-A `ProposedTransaction` holds text as printed, the lines it is printed on, and whether it increases or reduces the debt. It holds no number and no parsed date. A `ProposedRow` holds its number and either a `Transaction` or a `RowProblem`, which never contains statement data.
+A `ProposedTransaction` holds text as printed, the lines it is printed on, and its `TransactionKind`. It holds no number and no parsed date. A `ProposedRow` holds its number and either a `Transaction` or a `RowProblem`, which never contains statement data.
 
 - **A page is accepted** when every text is printed on the named lines. No line belongs to two transactions. The description stands on or beside a line with the date or the amount. Two dates need two places on the page, and a separate sign such as `CR` may not be left out. Otherwise the assistant gets a `Misreading` with its `Mistake`, never the printed text. After three wrong readings of a page the statement goes to review.
-- **Amounts** take their value from the print and their meaning from the direction. A printed minus or `CR` on something that increases the debt makes the row unreadable.
+- **Amounts** take their value from the print and their meaning from the kind. A printed minus or `CR` on something that increases the debt makes the row unreadable.
 - **Dates** without a year take it from the period. When the order of day and month is not certain, the order that makes more rows readable is used. If both read the same number of rows, the rows whose dates differ are unreadable. A posting date outside the period is unreadable too.
+- **The kind** comes from the page when a whole column on the lines of the transaction names it, such as `Cash advance`, and it has the same direction as what the assistant says. Otherwise the assistant's word counts.
+- **The category** must fill whole columns on the lines. The description does not count as one, so a model cannot take a category out of the name of a shop.
 - **The bank's transaction ID** never comes from the assistant. A transaction gets the ID that code found on its lines, exactly as it is printed. With no ID there, or with two, it has none.
 
 Only pages without kept proposals are given out. When two assistants read the same page at once, the first kept reading counts. When every page of a statement was read and the comparison below finds a mistake in the reading, `find_misreadings` names it. `discard_wrong_reading` then forgets the kept proposals once, so that the assistant reads the statement again. After that only the owner can ask for another reading.
@@ -86,7 +89,7 @@ Only pages without kept proposals are given out. When two assistants read the sa
 | Finding | Meaning |
 | --- | --- |
 | `NotFound`, `Conflicting` | A fact that the export needs is missing from the PDF or contradicts itself. |
-| `RowUnread` | A date or an amount that AI read is not clear, or its sign contradicts the direction. |
+| `RowUnread` | A date or an amount that AI read is not clear, or its sign contradicts the kind. |
 | `RowNotOnPdf` | A row matches no entry, and it cancels another such row or they total zero, so the balances cannot prove it. |
 | `EntryNotRead` | Code found an entry that no row matches. |
 | `BalanceDateOutsidePeriod` | The balance date falls outside the period. |
@@ -149,7 +152,7 @@ A statement is identified by its account digits, currency and period. `compare_w
 
 A statement of the same account, period and balances is unchanged before any page is read, so its PDF is not given to an assistant again.
 
-Transactions are paired by a bank ID that is unique on both sides, then by equal content, then by content that differs only in the foreign amount, currency or exchange rate, then by a posting date and amount that is unique on both sides. Two purchases of one amount on one day with changed names are not guessed apart. Two different bank IDs are never paired. A bank ID counts only while the transaction still resembles the recorded one. When its date, amount and description all differ, or another recorded transaction is closer, the ID has moved. The statement then goes to review. An ID that the bank gave to two transactions of an account goes to review too, because a finance app would skip one of them. A correction can add a bank ID or a transaction date, and never loses one that was recorded.
+Transactions are paired by a bank ID that is unique on both sides, then by equal content, then by content that differs only in the kind, the category or the foreign details, then by a posting date and amount that is unique on both sides. Two purchases of one amount on one day with changed names are not guessed apart. Two different bank IDs are never paired. A bank ID counts only while the transaction still resembles the recorded one. When its date, amount and description all differ, or another recorded transaction is closer, the ID has moved. The statement then goes to review. An ID that the bank gave to two transactions of an account goes to review too, because a finance app would skip one of them. A correction can add a bank ID, a transaction date, a kind, a category or foreign details, and never loses one that was recorded.
 
 The application port `StatementHistory` describes the storage, and `WorkspaceStore` implements it with SQLite. The database itself refuses to change a recorded revision. A stored statement is read back through `VerifiedStatement::from_record`, which checks that it still adds up.
 
@@ -212,9 +215,10 @@ An incremental OFX file still states the full statement's period and closing bal
 | --- | --- |
 | `ACCTID` | `XXXX` and the last four digits. The full number is never known. |
 | `DTPOSTED`, `DTUSER` | The posting date, and the transaction date when there is one. Every time is noon UTC, so no time zone from UTC-12 to UTC+11 moves the day. |
-| `TRNAMT`, `TRNTYPE` | Purchases are negative with `DEBIT`. Payments and refunds are positive with `CREDIT`. |
+| `TRNAMT` | Purchases are negative. Payments and refunds are positive. |
+| `TRNTYPE` | `CASH` for a cash advance, `INT` for interest, `FEE` for a fee and `PAYMENT` for a payment. Everything else is `DEBIT` when it is negative and `CREDIT` when it is not. |
 | `FITID` | The bank's own transaction ID. It is left out when there is none. |
-| `NAME`, `MEMO` | The description. OFX allows 32 characters in a name, so a longer one is shortened there and kept whole in the memo. The memo also names the foreign amount, its currency and the exchange rate. |
+| `NAME`, `MEMO` | The description. OFX allows 32 characters in a name, so a longer one is shortened there and kept whole in the memo. The memo also names the category, the foreign amount, its currency and the exchange rate. |
 | `ORIGCURRENCY` | The exchange rate and the foreign currency. It is there only when the currency is a code of three letters and the foreign amount times the rate is within 1 % of the charge, because the field means exactly that. |
 | `LEDGERBAL` | The closing balance, negative when the customer owes money, with its date. |
 | `DTSERVER` | The balance date, not the current time, so the same statement always gives the same file. |
@@ -224,13 +228,15 @@ An incremental OFX file still states the full statement's period and closing bal
 | Column | Value |
 | --- | --- |
 | `Posting date`, `Transaction date` | `2026-12-14` in CSV, a date cell in XLSX. The transaction date is empty when there is none. |
+| `Type` | The kind in words, such as `Cash advance`. Empty for a statement that an older version recorded. |
 | `Description` | Whole, at any length the format can hold |
+| `Category` | As printed, or empty |
 | `Amount` | As `TRNAMT` in OFX. A number cell in XLSX. |
 | `Foreign amount`, `Foreign currency`, `Exchange rate` | As printed, as text, or empty |
 | `Currency`, `Account ending` | The currency code and the last four digits, as text |
 | `Transaction ID` | The bank's own ID as text, or empty |
 
-A CSV cell cannot be marked as text. `CsvWriter` puts `'` before a description or an ID that starts with `=`, `+`, `-` or `@`, and `CsvReader` takes it away again before the comparison. It does the same after a semicolon, a tab and a line break, where some spreadsheet programs start a new cell. An XLSX file names the balance date as its creation date, so the same statement always gives the same file.
+A CSV cell cannot be marked as text. `CsvWriter` puts `'` before a description, a category or an ID that starts with `=`, `+`, `-` or `@`, and `CsvReader` takes it away again before the comparison. It does the same after a semicolon, a tab and a line break, where some spreadsheet programs start a new cell. An XLSX file names the balance date as its creation date, so the same statement always gives the same file.
 
 The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `card-1234-2026-12-14-139eeb3b.ofx`. The same export repeated is one file, and a different one gets a new name.
 

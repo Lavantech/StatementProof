@@ -9,7 +9,7 @@ use statementproof_application::{
 };
 use statementproof_domain::{
     AmountOwed, Currency, Date, EntryDates, ForeignDetails, MaskedAccount, Money, StatementPeriod,
-    Transaction,
+    Transaction, TransactionKind,
 };
 
 fn date(month: i8, day: i8) -> Date {
@@ -24,6 +24,8 @@ fn row(number: usize, dates: EntryDates, cents: i64) -> ProposedRow {
     ProposedRow {
         number,
         outcome: Ok(Transaction {
+            kind: TransactionKind::Purchase,
+            category: None,
             bank_id: None,
             dates,
             description: "SYNTHETIC".to_owned(),

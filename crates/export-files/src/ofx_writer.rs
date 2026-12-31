@@ -3,8 +3,9 @@ use statementproof_application::{PostedTransaction, VerifiedExport};
 use statementproof_domain::Date;
 
 use crate::amount::from_cents;
-use crate::foreign_note::write_note;
+use crate::memo::{short_name, write_memo};
 use crate::original_currency::OriginalCurrency;
+use crate::type_names::ofx_type;
 
 const HEADER: &str = concat!(
     r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>"#,
@@ -13,8 +14,6 @@ const HEADER: &str = concat!(
     "\n",
 );
 const NO_REQUEST: &str = "0";
-const LONGEST_NAME: usize = 32;
-pub(crate) const BETWEEN_NOTES: &str = " | ";
 
 pub(crate) fn write_ofx(export: &VerifiedExport<'_>) -> Vec<u8> {
     let signon = aggregate(
@@ -78,7 +77,7 @@ fn credit_card_statement(export: &VerifiedExport<'_>) -> String {
 fn transaction(transaction: &PostedTransaction) -> String {
     let cents = transaction.amount.cents();
     let mut fields = vec![
-        element("TRNTYPE", if cents < 0 { "DEBIT" } else { "CREDIT" }),
+        element("TRNTYPE", ofx_type(transaction.kind, cents)),
         element("DTPOSTED", &noon(transaction.posted)),
     ];
     if let Some(transacted) = transaction.transacted {
@@ -88,15 +87,9 @@ fn transaction(transaction: &PostedTransaction) -> String {
     if let Some(bank_id) = &transaction.bank_id {
         fields.push(element("FITID", bank_id));
     }
-    let name: String = transaction.description.chars().take(LONGEST_NAME).collect();
-    fields.push(element("NAME", name.trim_end()));
-    let full_name = (name != transaction.description).then(|| transaction.description.clone());
-    let notes: Vec<String> = full_name
-        .into_iter()
-        .chain(write_note(&transaction.foreign))
-        .collect();
-    if !notes.is_empty() {
-        fields.push(element("MEMO", &notes.join(BETWEEN_NOTES)));
+    fields.push(element("NAME", &short_name(&transaction.description)));
+    if let Some(memo) = write_memo(transaction) {
+        fields.push(element("MEMO", &memo));
     }
     if let Some(original) = OriginalCurrency::of(&transaction.foreign, cents) {
         let rate = element("CURRATE", &original.rate.to_string());

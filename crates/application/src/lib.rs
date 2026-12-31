@@ -25,7 +25,7 @@ mod statement_source;
 mod transaction_pairing;
 mod verified_statement;
 
-pub use ai_proposal::{Direction, ProposalStore, ProposedPages, ProposedTransaction};
+pub use ai_proposal::{ProposalStore, ProposedPages, ProposedTransaction};
 pub use assessment::{Assessment, AssessmentRules, ItemResult, StatementRecords, assess_pdf};
 pub use confirmation::Confirmation;
 pub use confirmed_statement::ConfirmedStatement;
@@ -46,7 +46,7 @@ pub use page_reading::{
     ReadingProblem, UnreadPage, discard_wrong_reading, record_reading, unread_pages,
     unread_pages_of,
 };
-pub use printed_text::{PrintedPage, PrintedText};
+pub use printed_text::{BETWEEN_COLUMNS, PrintedPage, PrintedText};
 pub use proposed_row::{ProposalReader, ProposedRow, RowProblem};
 pub use reconciliation::{Reconciliation, reconcile};
 pub use review_cause::{Finding, ReviewCause, StatementFact};

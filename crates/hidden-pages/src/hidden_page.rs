@@ -31,6 +31,7 @@ impl HiddenPage {
             transaction_date: read.transaction_date.map(reveal),
             posting_date: read.posting_date.map(reveal),
             description: reveal(read.description),
+            category: read.category.map(reveal),
             amount: reveal(read.amount),
             foreign: ForeignDetails {
                 amount: read.foreign.amount.map(reveal),

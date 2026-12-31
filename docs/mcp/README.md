@@ -73,9 +73,10 @@ The assistant reads the statements with this tool. The first call has no input a
 | `readings` | One entry per page: the `page` as it was named, and its `transactions`, empty when the page has none |
 | `first_line`, `last_line` | The lines a transaction is printed on |
 | `transaction_date`, `posting_date` | The dates as printed, or null |
+| `type` | What the transaction is. `purchase`, `cash_advance`, `interest`, `fee` and `other_charge` raise the debt. `payment`, `refund` and `other_credit` lower it. |
 | `description`, `amount` | The words and codes as printed, such as `W5 W6` and `A7` |
+| `category` | The spending category as printed, or null when the page prints none |
 | `foreign_amount`, `foreign_currency`, `exchange_rate` | Of a purchase or refund in another currency, what the page prints about it, or null |
-| `direction` | `increases_debt` or `reduces_debt` |
 | `cannot_read` | Pages the assistant cannot read. Their statements wait for you. |
 
 | Field | Meaning |
@@ -91,11 +92,12 @@ The assistant reads the statements with this tool. The first call has no input a
 | `lines_not_on_page` | The page has no such lines |
 | `lines_used_twice` | Two transactions name the same line |
 | `date_not_printed`, `description_not_printed`, `amount_not_printed` | The text is not printed on the named lines |
+| `category_not_printed` | No column on the named lines holds this category |
 | `foreign_details_not_printed` | The same for the foreign amount, its currency or the exchange rate, or the charge was named as the foreign amount |
 | `exchange_rate_left_out` | A line of the transaction names an exchange rate, and the reading leaves it out |
 | `sign_left_out` | A sign such as `CR` stands beside the amount and is missing |
 | `transaction_left_out` | StatementProof sees a transaction on this line that the assistant did not name |
-| `value_unclear` | A date, an amount, the foreign currency or the exchange rate is not clear, or a sign contradicts the direction |
+| `value_unclear` | A date, an amount, the foreign currency or the exchange rate is not clear, or a sign contradicts the type |
 | `not_a_transaction` | StatementProof cannot find this transaction on the PDF, and others cancel it out |
 | `does_not_add_up` | The transactions do not add up to the change between the two balances |
 

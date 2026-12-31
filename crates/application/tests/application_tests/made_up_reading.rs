@@ -1,8 +1,10 @@
 use statementproof_application::{
-    AssessmentRules, Direction, MissingPostingDates, PrintedPage, PrintedText, ProposalReader,
-    ProposedPages, ProposedRow, ProposedTransaction, RowProblem, StatementEvidence,
+    AssessmentRules, MissingPostingDates, PrintedPage, PrintedText, ProposalReader, ProposedPages,
+    ProposedRow, ProposedTransaction, RowProblem, StatementEvidence,
 };
-use statementproof_domain::{Currency, EntryDates, ForeignDetails, Money, Transaction};
+use statementproof_domain::{
+    Currency, EntryDates, ForeignDetails, Money, Transaction, TransactionKind,
+};
 
 use crate::agreeing_statement::march;
 
@@ -25,7 +27,7 @@ pub(crate) fn read_carefully(page: &PrintedPage) -> Vec<ProposedTransaction> {
         };
         let mut transaction = proposed(line, [day, &description.join(" "), amount]);
         if is_payment {
-            transaction.direction = Direction::ReducesDebt;
+            transaction.kind = TransactionKind::Payment;
         }
         Some(transaction)
     });
@@ -62,13 +64,14 @@ pub(crate) fn printed_pages(pages: &[&str]) -> PrintedText {
 pub(crate) fn proposed(line: usize, printed: [&str; 3]) -> ProposedTransaction {
     let [day, description, amount] = printed;
     ProposedTransaction {
+        category: None,
         first_line: line,
         last_line: line,
         transaction_date: Some(DAY_BEFORE.to_owned()),
         posting_date: Some(day.to_owned()),
         description: description.to_owned(),
         amount: amount.to_owned(),
-        direction: Direction::IncreasesDebt,
+        kind: TransactionKind::Purchase,
         foreign: ForeignDetails::default(),
     }
 }
@@ -87,13 +90,16 @@ fn read_cents(
     let cents = cents.map_err(|_| RowProblem::InvalidAmount)?;
     let bank_id = proposal.description.split_once('#').map(|(_, id)| id);
     Ok(Transaction {
+        kind: proposal.kind,
+        category: proposal.category.clone(),
         bank_id: bank_id.map(str::to_owned),
         dates,
         description: proposal.description.clone(),
         amount: Money::from_cents(
-            match proposal.direction {
-                Direction::IncreasesDebt => -cents,
-                Direction::ReducesDebt => cents,
+            if proposal.kind.increases_debt() {
+                -cents
+            } else {
+                cents
             },
             currency,
         ),

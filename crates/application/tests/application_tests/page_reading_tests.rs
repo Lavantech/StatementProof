@@ -1,13 +1,15 @@
 use std::collections::BTreeSet;
 
 use statementproof_application::{
-    Candidate, Confirmation, ConfirmedStatement, Direction, Evidence, ItemResult, Misread,
-    Misreading, Mistake, OwnerDecisions, PrintedDates, ProposalStore, ProposedTransaction,
-    ReadingProblem, ReviewCause, StatementEntry, StatementEvidence, StatementPdf, StoreProblem,
-    assess_pdf, discard_wrong_reading, find_misreadings, process_statements, record_reading,
-    unread_pages, unread_pages_of,
+    Candidate, Confirmation, ConfirmedStatement, Evidence, ItemResult, Misread, Misreading,
+    Mistake, OwnerDecisions, PrintedDates, ProposalStore, ProposedTransaction, ReadingProblem,
+    ReviewCause, StatementEntry, StatementEvidence, StatementPdf, StoreProblem, assess_pdf,
+    discard_wrong_reading, find_misreadings, process_statements, record_reading, unread_pages,
+    unread_pages_of,
 };
-use statementproof_domain::{AmountOwed, Currency, Date, ForeignDetails, StatementPeriod};
+use statementproof_domain::{
+    AmountOwed, Currency, Date, ForeignDetails, StatementPeriod, TransactionKind,
+};
 
 use crate::agreeing_statement::march;
 use crate::in_memory_store::InMemoryStore;
@@ -390,6 +392,72 @@ fn foreign_details_count_only_when_the_lines_print_them() {
 }
 
 #[test]
+fn a_category_counts_only_when_it_fills_columns_of_the_lines() {
+    let page = "4  5  FAR TRAVEL  Meals and  450\n\nFun  Sports\nTravel";
+    let pdf = pdf_printing(1, &[page], |_| {});
+    let answer = |last_line, category: Option<&str>| ProposedTransaction {
+        category: category.map(str::to_owned),
+        ..over_lines(
+            [1, last_line],
+            [Some("4"), Some("5")],
+            ["FAR TRAVEL", "450"],
+        )
+    };
+
+    for (last_line, category) in [
+        (3, ""),
+        (3, "Travel"),
+        (3, "TRAVEL"),
+        (3, "FAR TRAVEL"),
+        (3, "Meals"),
+        (3, "meals and"),
+        (3, "Meals and450"),
+        (3, "Meals and 450"),
+        (3, "Fun Sports"),
+        (3, "Fun Meals and"),
+        (3, "Meals and Fun Sports"),
+        (1, "Meals and Fun"),
+    ] {
+        assert_eq!(
+            mistakes(&pdf, &[answer(last_line, Some(category))]),
+            [(1, Mistake::CategoryNotPrinted)],
+            "{category}"
+        );
+    }
+    for (last_line, category) in [
+        (1, None),
+        (3, Some("Meals and Fun")),
+        (3, Some("Sports")),
+        (4, Some("Meals and Fun Travel")),
+        (4, Some("Travel")),
+    ] {
+        assert!(matches!(
+            read_and_process(&pdf, &[answer(last_line, category)]),
+            ItemResult::New(_)
+        ));
+    }
+}
+
+#[test]
+fn a_category_with_the_name_of_the_shop_is_printed_twice() {
+    let answer = || ProposedTransaction {
+        category: Some("Travel".to_owned()),
+        ..over_lines([1, 1], [Some("4"), Some("5")], ["Travel", "450"])
+    };
+    let once = pdf_printing(1, &["4  5  Travel  450"], |_| {});
+    let twice = pdf_printing(1, &["4  5  Travel  Travel  450"], |_| {});
+
+    assert_eq!(
+        mistakes(&once, &[answer()]),
+        [(1, Mistake::CategoryNotPrinted)]
+    );
+    assert!(matches!(
+        read_and_process(&twice, &[answer()]),
+        ItemResult::New(_)
+    ));
+}
+
+#[test]
 fn a_fee_named_after_the_exchange_rate_needs_no_rate() {
     for name in ["EXCHANGE RATE ADJUSTMENT", "EXCHANGE RATE FEE 2.5%"] {
         let pdf = pdf_printing(1, &[&format!("4  5  {name}  450")], |_| {});
@@ -465,7 +533,7 @@ fn a_posting_date_only_the_assistant_names_does_not_count() {
 fn transactions_that_cancel_out_and_are_not_on_the_pdf_block_the_statement() {
     let page = format!("{PAGE}\n1  2  Opened  300\n1  2  Paid  300\n1  2  Fee  0");
     let mut paid = over_lines([4, 4], [Some("1"), Some("2")], ["Paid", "300"]);
-    paid.direction = Direction::ReducesDebt;
+    paid.kind = TransactionKind::Payment;
     let opened = over_lines([3, 3], [Some("1"), Some("2")], ["Opened", "300"]);
     let free = over_lines([5, 5], [Some("1"), Some("2")], ["Fee", "0"]);
     let cafe = || proposed(2, ["5", "CAFE NORTH", "450"]);
@@ -485,7 +553,7 @@ fn transactions_that_cancel_out_and_are_not_on_the_pdf_block_the_statement() {
 fn a_purchase_and_two_payments_that_cancel_it_block_the_statement() {
     let page = format!("{PAGE}\n1  2  Opened  300\n1  2  Paid  100\n1  2  Paid  200");
     let paid = |line, amount| ProposedTransaction {
-        direction: Direction::ReducesDebt,
+        kind: TransactionKind::Payment,
         ..over_lines([line, line], [Some("1"), Some("2")], ["Paid", amount])
     };
     let answer = [
@@ -576,7 +644,7 @@ fn a_transaction_that_is_unclear_or_made_up_is_named_by_its_page() {
     let second = "4  5  CAFE NORTH  450\n4  5  SHOP  300-\n1  2  Opened  300\n1  2  Paid  300";
     let pdf = pdf_printing(1, &["7  8  LAKE  0", second], |_| {});
     let mut paid = over_lines([4, 4], [Some("1"), Some("2")], ["Paid", "300"]);
-    paid.direction = Direction::ReducesDebt;
+    paid.kind = TransactionKind::Payment;
     let mut store = InMemoryStore::default();
     let first = [over_lines([1, 1], [Some("7"), Some("8")], ["LAKE", "0"])];
     read_next_page(&mut store, &pdf, &first).unwrap();

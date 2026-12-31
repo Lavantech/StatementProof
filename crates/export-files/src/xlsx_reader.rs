@@ -2,10 +2,11 @@ use std::io::Cursor;
 
 use calamine::{Data, Reader, Xlsx};
 use statementproof_application::{ExportedRow, ExportedTransaction};
-use statementproof_domain::{Date, ForeignDetails};
+use statementproof_domain::{Date, ForeignDetails, TransactionKind};
 
 use crate::amount::to_cents;
 use crate::columns::COLUMNS;
+use crate::type_names::kind_named;
 
 pub(crate) fn read_xlsx(file: &[u8]) -> Option<Vec<ExportedRow>> {
     let mut workbook = Xlsx::new(Cursor::new(file)).ok()?;
@@ -22,7 +23,9 @@ fn read_row(cells: &[Data]) -> Option<ExportedRow> {
     let [
         posted,
         transacted,
+        kind,
         description,
+        category,
         amount,
         currency,
         foreign_amount,
@@ -43,8 +46,10 @@ fn read_row(cells: &[Data]) -> Option<ExportedRow> {
         transaction: ExportedTransaction {
             posted: day(posted)?,
             transacted: unless_empty(transacted, day)?,
+            kind: unless_empty(kind, transaction_kind)?,
             cents: to_cents(&amount.to_string())?,
             description: unless_empty(description, text)?.unwrap_or_default(),
+            category: unless_empty(category, text)?,
             foreign: ForeignDetails {
                 amount: unless_empty(foreign_amount, text)?,
                 currency: unless_empty(foreign_currency, text)?,
@@ -67,6 +72,10 @@ fn text(cell: &Data) -> Option<String> {
         Data::String(text) => Some(text.clone()),
         _ => None,
     }
+}
+
+fn transaction_kind(cell: &Data) -> Option<TransactionKind> {
+    kind_named(&text(cell)?)
 }
 
 fn day(cell: &Data) -> Option<Date> {

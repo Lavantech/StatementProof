@@ -5,7 +5,7 @@ use statementproof_application::{
 use statementproof_domain::ForeignDetails;
 use statementproof_export_files::OfxCsvXlsx;
 
-use crate::made_up::{foreign, march, named, purchase, purchase_abroad, write_text};
+use crate::made_up::{detailed_purchase, foreign, march, named, purchase, write_text};
 
 fn file() -> String {
     let long_name = PostedTransaction {
@@ -33,6 +33,8 @@ fn contents() -> ExportedStatement {
         balance_date: march(31),
         transactions: vec![
             ExportedTransaction {
+                kind: None,
+                category: None,
                 posted: march(5),
                 transacted: Some(march(4)),
                 cents: -123_405,
@@ -41,6 +43,8 @@ fn contents() -> ExportedStatement {
                 foreign: ForeignDetails::default(),
             },
             ExportedTransaction {
+                kind: None,
+                category: None,
                 posted: march(9),
                 transacted: None,
                 cents: 7,
@@ -83,11 +87,32 @@ fn foreign_details_read_back_the_same() {
 }
 
 #[test]
+fn a_category_reads_back_the_same() {
+    for category in ["TRAVEL", "FOOD | DINING", "Foreign travel", "R&D"] {
+        for details in [[None; 3], [Some("20.00"), Some("USD"), Some("1.5")]] {
+            for name in ["Cat", "Category", "SYNTHETIC B&B <NORTH> WITH A LONG NAME"] {
+                let read = read_first(PostedTransaction {
+                    category: Some(category.to_owned()),
+                    foreign: foreign(details),
+                    ..named(name)
+                });
+                assert_eq!(read.category.as_deref(), Some(category));
+                assert_eq!(read.description, name);
+                assert!(read.foreign == foreign(details), "{name}, {category}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_name_that_looks_like_a_note_is_still_a_name() {
     for name in [
         "Foreign currency conversion fee for a purchase",
         "Foreign amount 20.00 USD, exchange rate 1.5",
         "SYNTHETIC GROCER ON THE CORNER | NORTH",
+        "Category management course for a grocer",
+        "Foreign",
+        "Category TRAVEL",
     ] {
         for details in [[None; 3], [Some("20.00"), Some("USD"), Some("1.5")]] {
             let read = read_first(PostedTransaction {
@@ -95,17 +120,21 @@ fn a_name_that_looks_like_a_note_is_still_a_name() {
                 ..named(name)
             });
             assert_eq!(read.description, name);
+            assert_eq!(read.category, None);
             assert!(read.foreign == foreign(details), "{name}");
         }
     }
 }
 
 #[test]
-fn a_file_with_changed_foreign_details_never_reads_the_same() {
-    let file = write_text(Ofx, &[purchase_abroad()]);
+fn a_file_with_changed_details_never_reads_the_same() {
+    let file = write_text(Ofx, &[detailed_purchase()]);
     let original = read(&file);
     assert!(original.is_some());
     for (from, to) in [
+        ("<TRNTYPE>DEBIT", "<TRNTYPE>FEE"),
+        ("Category TRAVEL", "Category TRAVELS"),
+        ("Category TRAVEL, FOOD | ", ""),
         ("amount 1,002.80", "amount 1,002.81"),
         ("80 EUR", "80 USD"),
         ("rate 1.23060", "rate 1.23061"),

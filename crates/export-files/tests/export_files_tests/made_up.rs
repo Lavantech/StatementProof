@@ -4,6 +4,7 @@ use statementproof_application::{
 };
 use statementproof_domain::{
     AmountOwed, Currency, Date, ForeignDetails, MaskedAccount, Money, StatementPeriod,
+    TransactionKind,
 };
 use statementproof_export_files::OfxCsvXlsx;
 
@@ -13,6 +14,8 @@ pub(crate) fn march(day: i8) -> Date {
 
 pub(crate) fn purchase() -> PostedTransaction {
     PostedTransaction {
+        kind: Some(TransactionKind::Purchase),
+        category: None,
         posted: march(5),
         transacted: Some(march(4)),
         amount: Money::from_cents(-123_405, Currency::Cad),
@@ -29,6 +32,13 @@ pub(crate) fn purchase_abroad() -> PostedTransaction {
     }
 }
 
+pub(crate) fn detailed_purchase() -> PostedTransaction {
+    PostedTransaction {
+        category: Some("TRAVEL, FOOD".to_owned()),
+        ..purchase_abroad()
+    }
+}
+
 pub(crate) fn foreign(details: [Option<&str>; 3]) -> ForeignDetails {
     let [amount, currency, exchange_rate] = details.map(|text| text.map(str::to_owned));
     ForeignDetails {
@@ -40,6 +50,8 @@ pub(crate) fn foreign(details: [Option<&str>; 3]) -> ForeignDetails {
 
 pub(crate) fn refund() -> PostedTransaction {
     PostedTransaction {
+        kind: Some(TransactionKind::Refund),
+        category: None,
         posted: march(9),
         transacted: None,
         amount: Money::from_cents(7, Currency::Cad),
@@ -91,6 +103,8 @@ pub(crate) fn rows_of(transactions: &[PostedTransaction]) -> Vec<ExportedRow> {
         transaction: ExportedTransaction {
             posted: transaction.posted,
             transacted: transaction.transacted,
+            kind: transaction.kind,
+            category: transaction.category.clone(),
             cents: transaction.amount.cents(),
             description: transaction.description.clone(),
             bank_id: transaction.bank_id.clone(),

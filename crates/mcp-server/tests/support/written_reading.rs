@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use statementproof_application::{Direction, ProposedTransaction};
+use statementproof_application::ProposedTransaction;
 
 pub(crate) fn written_reading(
     pages: &Value,
@@ -20,14 +20,12 @@ fn written(transaction: &ProposedTransaction) -> Value {
         "last_line": transaction.last_line,
         "transaction_date": transaction.transaction_date,
         "posting_date": transaction.posting_date,
+        "type": transaction.kind.code(),
         "description": transaction.description,
+        "category": transaction.category,
         "amount": transaction.amount,
         "foreign_amount": transaction.foreign.amount,
         "foreign_currency": transaction.foreign.currency,
         "exchange_rate": transaction.foreign.exchange_rate,
-        "direction": match transaction.direction {
-            Direction::IncreasesDebt => "increases_debt",
-            Direction::ReducesDebt => "reduces_debt",
-        },
     })
 }

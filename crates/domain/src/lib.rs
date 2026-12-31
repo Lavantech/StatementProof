@@ -7,6 +7,7 @@ mod money;
 mod private_debug;
 mod statement_facts;
 mod transaction;
+mod transaction_kind;
 
 pub use amount_text::parse_cents;
 pub use currency::{Currency, UnsupportedCurrency};
@@ -17,3 +18,4 @@ pub use jiff::civil::Date;
 pub use money::Money;
 pub use statement_facts::{AmountOwed, MaskedAccount, StatementPeriod};
 pub use transaction::{EntryDates, Transaction};
+pub use transaction_kind::TransactionKind;

@@ -1,17 +1,12 @@
 use std::collections::BTreeSet;
 
-use rusqlite::types::FromSqlError;
 use rusqlite::{Connection, Row, params};
-use statementproof_application::{
-    Direction, ProposalStore, ProposedPages, ProposedTransaction, StoreProblem,
-};
+use statementproof_application::{ProposalStore, ProposedPages, ProposedTransaction, StoreProblem};
 use statementproof_domain::{Fingerprint, ForeignDetails};
 
 use crate::WorkspaceStore;
+use crate::stored_values::Stored;
 use crate::workspace_store::store_problem;
-
-const INCREASES_DEBT: &str = "increases_debt";
-const REDUCES_DEBT: &str = "reduces_debt";
 
 impl ProposalStore for WorkspaceStore {
     fn proposals(&self, pdf: &Fingerprint) -> Result<ProposedPages, StoreProblem> {
@@ -49,9 +44,9 @@ impl ProposalStore for WorkspaceStore {
                 .execute(
                     "INSERT INTO ai_proposals
                     (reading, position, first_line, last_line, transaction_date, posting_date,
-                        description, amount, direction, foreign_amount, foreign_currency,
+                        kind, description, category, amount, foreign_amount, foreign_currency,
                         exchange_rate)
-                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
                     params![
                         reading,
                         position,
@@ -59,9 +54,10 @@ impl ProposalStore for WorkspaceStore {
                         proposal.last_line,
                         proposal.transaction_date,
                         proposal.posting_date,
+                        proposal.kind.code(),
                         proposal.description,
+                        proposal.category,
                         proposal.amount,
-                        write_direction(proposal.direction),
                         proposal.foreign.amount,
                         proposal.foreign.currency,
                         proposal.foreign.exchange_rate,
@@ -100,30 +96,20 @@ fn read_page(connection: &Connection, reading: i64) -> rusqlite::Result<Vec<Prop
 }
 
 fn read_proposal(row: &Row<'_>) -> rusqlite::Result<ProposedTransaction> {
-    let direction: String = row.get("direction")?;
+    let Stored(kind) = row.get("kind")?;
     Ok(ProposedTransaction {
         first_line: row.get("first_line")?,
         last_line: row.get("last_line")?,
         transaction_date: row.get("transaction_date")?,
         posting_date: row.get("posting_date")?,
+        kind,
         description: row.get("description")?,
+        category: row.get("category")?,
         amount: row.get("amount")?,
-        direction: match direction.as_str() {
-            INCREASES_DEBT => Direction::IncreasesDebt,
-            REDUCES_DEBT => Direction::ReducesDebt,
-            _ => return Err(FromSqlError::InvalidType.into()),
-        },
         foreign: ForeignDetails {
             amount: row.get("foreign_amount")?,
             currency: row.get("foreign_currency")?,
             exchange_rate: row.get("exchange_rate")?,
         },
     })
-}
-
-fn write_direction(direction: Direction) -> &'static str {
-    match direction {
-        Direction::IncreasesDebt => INCREASES_DEBT,
-        Direction::ReducesDebt => REDUCES_DEBT,
-    }
 }

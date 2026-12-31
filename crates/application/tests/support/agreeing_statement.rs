@@ -3,7 +3,7 @@ use statementproof_application::{
 };
 use statementproof_domain::{
     AmountOwed, Currency, Date, EntryDates, ForeignDetails, MaskedAccount, Money, StatementPeriod,
-    Transaction,
+    Transaction, TransactionKind,
 };
 
 const OPENING_BALANCE: i64 = 10_000;
@@ -23,6 +23,12 @@ pub(crate) fn agreeing_statement(entries: &[Entry]) -> (Vec<ProposedRow>, Statem
     let rows = entries.iter().zip(1..).map(|(entry, number)| ProposedRow {
         number,
         outcome: Ok(Transaction {
+            kind: if entry.cents < 0 {
+                TransactionKind::Purchase
+            } else {
+                TransactionKind::Payment
+            },
+            category: None,
             bank_id: entry.id.map(str::to_owned),
             dates: entry.dates,
             description: entry.description.to_owned(),

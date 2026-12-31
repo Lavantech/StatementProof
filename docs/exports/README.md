@@ -14,7 +14,18 @@ An export holds every transaction that is new or corrected since the last one. E
 
 StatementProof never overwrites a file and never invents a transaction ID. The ID is the one that your bank prints in a column such as "Reference number", or it is missing. Every file is read back and compared with the statement before it appears.
 
-CSV and XLSX have the columns `Posting date`, `Transaction date`, `Description`, `Amount`, `Currency`, `Foreign amount`, `Foreign currency`, `Exchange rate`, `Account ending` and `Transaction ID`. Purchases are negative.
+CSV and XLSX have the columns `Posting date`, `Transaction date`, `Type`, `Description`, `Category`, `Amount`, `Currency`, `Foreign amount`, `Foreign currency`, `Exchange rate`, `Account ending` and `Transaction ID`. Purchases are negative.
+
+## Types and categories
+
+Every transaction has a type: `Purchase`, `Cash advance`, `Interest`, `Fee`, `Other charge`, `Payment`, `Refund` or `Other credit`. When your statement prints the type, that word counts. Otherwise your assistant chooses it from the description.
+
+A category is only there when your statement prints one, and it is exported exactly as printed. StatementProof never chooses a category. Your finance program does that better, because it knows your other accounts.
+
+- **CSV and XLSX** have a `Type` and a `Category` column.
+- **OFX** has its own list of types. A cash advance is `CASH`, interest is `INT`, a fee is `FEE` and a payment is `PAYMENT`. Every other charge is `DEBIT` and every other credit is `CREDIT`, because OFX has no better word for them. OFX has no field for a category, so the note of the transaction names it, such as `Category Restaurants`.
+
+Many finance programs show the note of an OFX transaction but not its type. If you want to see the types there, import the CSV file and choose what its `Type` column means.
 
 ## Purchases in another currency
 
@@ -33,4 +44,4 @@ The assistant only ever gives you counts and dates. To see the transactions, ope
 
 Prefer XLSX. A spreadsheet program may change long numbers and leading zeros of a CSV when it opens one.
 
-A CSV has no way to say that a text is not a formula. So when a description or an ID starts like one, with `=`, `+`, `-` or `@`, the CSV has a `'` in front of it. XLSX does not need that.
+A CSV has no way to say that a text is not a formula. So when a description, a category or an ID starts like one, with `=`, `+`, `-` or `@`, the CSV has a `'` in front of it. XLSX does not need that.

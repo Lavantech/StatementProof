@@ -79,7 +79,7 @@ proptest! {
         let turned_rows: Vec<_> = rows.filter_map(|(row, is_turned)| is_turned.then_some(row)).collect();
         prop_assume!(!turned_rows.is_empty());
         for row in turned_rows {
-            row.direction = turned(row.direction);
+            row.kind = turned(row.kind);
         }
 
         let (result, outbox) = process(&made_up, &answer);

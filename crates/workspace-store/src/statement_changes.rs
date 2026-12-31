@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use statementproof_application::{
     Correction, StatementContents, StatementKey, StoreProblem, VerifiedStatement,
 };
+use statementproof_domain::TransactionKind;
 
 use crate::workspace_store::store_problem;
 
@@ -99,8 +100,8 @@ fn insert_revision(
         .prepare_cached(
             "INSERT INTO transaction_revisions
             (statement, position, revision, posted, transacted, cents, description, bank_id,
-                foreign_amount, foreign_currency, exchange_rate)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                foreign_amount, foreign_currency, exchange_rate, kind, category)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         )
         .map_err(store_problem)?;
     let changed = contents
@@ -122,6 +123,8 @@ fn insert_revision(
                 posted.foreign.amount,
                 posted.foreign.currency,
                 posted.foreign.exchange_rate,
+                posted.kind.map(TransactionKind::code),
+                posted.category,
             ])
             .map_err(store_problem)?;
     }

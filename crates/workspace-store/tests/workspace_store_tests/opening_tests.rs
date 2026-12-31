@@ -1,8 +1,15 @@
+use std::collections::BTreeSet;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 
-use crate::state::{State, abroad, cafe, key, record, refund, statement};
-use statementproof_application::{PostedTransaction, StatementHistory};
+use crate::ai_records_tests::purchase;
+use crate::state::{State, cafe, detailed_purchase, key, pdf, record, refund, statement};
+use statementproof_application::Confirmation::{Direction, NoBankIds};
+use statementproof_application::{
+    ConfirmedStatement, DecisionStore, ItemResult, OwnerDecision, PostedTransaction, ProposalStore,
+    ProposedTransaction, StatementHistory,
+};
+use statementproof_domain::TransactionKind;
 use statementproof_workspace_store::Retention::Persistent;
 use statementproof_workspace_store::{OpenProblem, WorkspaceStore};
 
@@ -49,35 +56,105 @@ fn opening_again_keeps_the_version_and_the_data() {
 
     assert_eq!(state.open().statements().unwrap().len(), 1);
 
-    assert_eq!(before, 2);
+    assert_eq!(before, 3);
     assert_eq!(version(), before);
 }
 
-#[test]
-fn a_database_from_before_foreign_details_keeps_its_statements() {
-    let state = State::new();
-    let march = statement(key("1234", 3), vec![cafe(), refund()]);
-    record(&mut state.open(), &march);
-    let recorded = state.open().statements().unwrap();
+fn go_back_to_version(state: &State, version: i64) {
     let raw = state.raw();
+    let change = |command: &str| raw.execute_batch(command).unwrap();
     for table in ["ai_proposals", "transaction_revisions"] {
-        for column in ["foreign_amount", "foreign_currency", "exchange_rate"] {
-            raw.execute(&format!("ALTER TABLE {table} DROP COLUMN {column}"), [])
-                .unwrap();
+        change(&format!("ALTER TABLE {table} DROP COLUMN kind"));
+        change(&format!("ALTER TABLE {table} DROP COLUMN category"));
+    }
+    change(
+        "ALTER TABLE ai_proposals ADD COLUMN direction TEXT NOT NULL DEFAULT 'increases_debt'
+            CHECK (direction IN ('increases_debt', 'reduces_debt'));
+        UPDATE ai_proposals SET direction = 'reduces_debt' WHERE amount LIKE '-%';",
+    );
+    if version == 1 {
+        for table in ["ai_proposals", "transaction_revisions"] {
+            for column in ["foreign_amount", "foreign_currency", "exchange_rate"] {
+                change(&format!("ALTER TABLE {table} DROP COLUMN {column}"));
+            }
         }
     }
-    raw.pragma_update(None, "user_version", 1).unwrap();
-    drop(raw);
+    raw.pragma_update(None, "user_version", version).unwrap();
+}
 
+fn without_a_type(transaction: PostedTransaction) -> PostedTransaction {
+    PostedTransaction {
+        kind: None,
+        ..transaction
+    }
+}
+
+#[test]
+fn a_database_of_an_older_version_keeps_its_statements() {
+    for version in [1, 2] {
+        let state = State::new();
+        let march = [cafe(), refund()].map(without_a_type);
+        record(
+            &mut state.open(),
+            &statement(key("1234", 3), march.to_vec()),
+        );
+        let recorded = state.open().statements().unwrap();
+        go_back_to_version(&state, version);
+
+        let mut store = state.open();
+
+        assert_eq!(store.statements().unwrap(), recorded);
+        let april = statement(key("1234", 4), vec![detailed_purchase()]);
+        record(&mut store, &april);
+        let statements = state.open().statements().unwrap();
+        assert_eq!(statements[1].details.as_ref(), Some(&april));
+    }
+}
+
+#[test]
+fn an_older_reading_is_kept_for_a_recorded_statement_and_made_again_for_a_waiting_one() {
+    let state = State::new();
     let mut store = state.open();
-
-    assert_eq!(store.statements().unwrap(), recorded);
-    let abroad = PostedTransaction {
-        foreign: abroad(),
-        ..cafe()
+    let answered = |amount: &str| ProposedTransaction {
+        amount: amount.to_owned(),
+        ..purchase()
     };
-    record(&mut store, &statement(key("1234", 4), vec![abroad]));
-    assert_eq!(state.open().statements().unwrap().len(), 2);
+    for (number, amounts) in [(1, ["$4.50", "-$0.07"]), (2, ["$4.50", "-$0.07"])] {
+        let answers = amounts.map(answered);
+        store.record_proposals(&pdf(number), 1, &answers).unwrap();
+        let decision = OwnerDecision {
+            pdf: pdf(number),
+            revision: 1,
+            statement: ConfirmedStatement {
+                confirmations: BTreeSet::from([Direction, NoBankIds]),
+                ..ConfirmedStatement::default()
+            },
+        };
+        store.record_decision(&decision).unwrap();
+    }
+    let march = statement(key("1234", 3), vec![cafe(), refund()]);
+    store
+        .record_result(&pdf(1), &ItemResult::New(march))
+        .unwrap();
+    drop(store);
+    go_back_to_version(&state, 2);
+
+    let store = state.open();
+
+    let kinds: Vec<TransactionKind> = store.proposals(&pdf(1)).unwrap()[&1]
+        .iter()
+        .map(|proposal| proposal.kind)
+        .collect();
+    assert_eq!(
+        kinds,
+        [TransactionKind::OtherCharge, TransactionKind::OtherCredit]
+    );
+    assert_eq!(store.pages_read(&pdf(2)).unwrap(), BTreeSet::new());
+    assert_eq!(state.count("ai_proposals"), 2);
+    let decisions = store.decisions().unwrap();
+    let confirmed = |number| decisions.confirmed(&pdf(number)).confirmations;
+    assert_eq!(confirmed(1), BTreeSet::from([Direction, NoBankIds]));
+    assert_eq!(confirmed(2), BTreeSet::from([NoBankIds]));
 }
 
 #[test]

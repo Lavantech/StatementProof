@@ -1,5 +1,5 @@
-use statementproof_application::{Direction, ProposedTransaction};
-use statementproof_domain::ForeignDetails;
+use statementproof_application::ProposedTransaction;
+use statementproof_domain::{ForeignDetails, TransactionKind};
 
 pub(crate) fn read_rows(lines: &[String]) -> Vec<ProposedTransaction> {
     lines.iter().filter_map(|line| read_line(line)).collect()
@@ -19,16 +19,17 @@ fn read_line(line: &str) -> Option<ProposedTransaction> {
     let is_refund = description.ends_with("REFUND");
     let is_a_row = is_amount(amount) && !transacted.split(' ').any(is_amount);
     is_a_row.then(|| ProposedTransaction {
+        category: None,
         first_line: number,
         last_line: number,
         transaction_date: Some(transacted.to_owned()),
         posting_date: posted.map(str::to_owned),
         description: description.to_owned(),
         amount: amount.to_owned(),
-        direction: if is_refund {
-            Direction::ReducesDebt
+        kind: if is_refund {
+            TransactionKind::Refund
         } else {
-            Direction::IncreasesDebt
+            TransactionKind::Purchase
         },
         foreign: ForeignDetails::default(),
     })

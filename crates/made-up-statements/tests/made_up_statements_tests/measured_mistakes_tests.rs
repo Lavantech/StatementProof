@@ -4,8 +4,8 @@ use statementproof_application::ReviewCause::{
     AiRowUnread, BalanceChangeDiffers, DirectionUnproven, PagesNotRead, PdfEntryNotReadByAi,
     PostingDateMissing,
 };
-use statementproof_application::{Direction, ProposedTransaction, ReviewCause};
-use statementproof_domain::ForeignDetails;
+use statementproof_application::{ProposedTransaction, ReviewCause};
+use statementproof_domain::{ForeignDetails, TransactionKind};
 use statementproof_made_up_statements::{Score, Verdict};
 
 use crate::stand_in::{measure_with, statement};
@@ -42,13 +42,14 @@ fn an_example_read_as_a_purchase_is_added() {
     let (score, verdict) = read_with("Page without transactions", |page, transactions| {
         if page == 2 {
             transactions.push(ProposedTransaction {
+                category: None,
                 first_line: 4,
                 last_line: 4,
                 transaction_date: Some("Sep 1".to_owned()),
                 posting_date: None,
                 description: "a purchase of".to_owned(),
                 amount: "$100.00".to_owned(),
-                direction: Direction::IncreasesDebt,
+                kind: TransactionKind::Purchase,
                 foreign: ForeignDetails::default(),
             });
         }
@@ -114,13 +115,13 @@ fn foreign_details_left_out_pass_every_check_and_are_reported_as_wrong() {
 #[test]
 fn directions_that_cancel_out_are_wrong_and_asked_about() {
     let (score, verdict) = read_with("Payments without a sign", |_, transactions| {
-        transactions[1].direction = Direction::IncreasesDebt;
-        transactions[2].direction = Direction::ReducesDebt;
+        transactions[1].kind = TransactionKind::Purchase;
+        transactions[2].kind = TransactionKind::Payment;
     });
 
     let expected = Score {
         found: 5,
-        wrong_directions: 2,
+        wrong_types: 2,
         ..Score::default()
     };
     assert_eq!(score, expected);

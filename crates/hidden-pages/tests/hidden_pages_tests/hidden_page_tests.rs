@@ -1,5 +1,5 @@
-use statementproof_application::{Direction, PrintedPage, ProposedTransaction};
-use statementproof_domain::ForeignDetails;
+use statementproof_application::{PrintedPage, ProposedTransaction};
+use statementproof_domain::{ForeignDetails, TransactionKind};
 use statementproof_hidden_pages::HiddenPage;
 
 const README: &str = include_str!("../../../../README.md");
@@ -24,13 +24,14 @@ fn hidden(line: &str) -> String {
 fn read(dates: [Option<&str>; 2], description: &str, amount: &str) -> ProposedTransaction {
     let [transaction_date, posting_date] = dates.map(|date| date.map(str::to_owned));
     ProposedTransaction {
+        category: None,
         first_line: 2,
         last_line: 3,
         transaction_date,
         posting_date,
         description: description.to_owned(),
         amount: amount.to_owned(),
-        direction: Direction::ReducesDebt,
+        kind: TransactionKind::Payment,
         foreign: ForeignDetails::default(),
     }
 }
@@ -102,6 +103,24 @@ fn hidden_foreign_details_come_back_as_they_were_printed() {
     };
 
     assert!(page.reveal(answered).foreign == details(["$20.00", "EUR", "1.36950"]));
+}
+
+#[test]
+fn a_hidden_category_comes_back_as_it_was_printed() {
+    let page = page(&["Type  Category", "Cash advance  Home & Office"]);
+    let answered = ProposedTransaction {
+        category: Some("W1 & W2".to_owned()),
+        ..read([None, None], "", "")
+    };
+
+    assert_eq!(
+        page.reveal(answered).category.as_deref(),
+        Some("Home & Office")
+    );
+    assert_eq!(
+        page.into_lines(),
+        ["1| Type  Category", "2| Cash advance  W1 & W2"]
+    );
 }
 
 #[test]

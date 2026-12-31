@@ -98,6 +98,40 @@ fn a_foreign_purchase_says_so_and_names_its_exchange_rate() {
 }
 
 #[test]
+fn a_category_stands_between_the_full_name_and_the_foreign_details() {
+    let rate = "Foreign exchange rate 1.5";
+    for (name, details, memo) in [
+        ("SYNTHETIC REFUND", [None; 3], "Category TRAVEL".to_owned()),
+        (
+            "SYNTHETIC REFUND",
+            [None, None, Some("1.5")],
+            format!("Category TRAVEL | {rate}"),
+        ),
+        (
+            LONG_NAME,
+            [None; 3],
+            format!("{LONG_NAME} | Category TRAVEL"),
+        ),
+        (
+            LONG_NAME,
+            [None, None, Some("1.5")],
+            format!("{LONG_NAME} | Category TRAVEL | {rate}"),
+        ),
+    ] {
+        let refund = PostedTransaction {
+            category: Some("TRAVEL".to_owned()),
+            foreign: foreign(details),
+            ..named(name)
+        };
+        let file = write_text(Ofx, &[refund]);
+        assert!(
+            file.contains(&format!("<MEMO>{memo}</MEMO>\n</STMTTRN>")),
+            "{file}"
+        );
+    }
+}
+
+#[test]
 fn a_note_names_what_is_printed_after_a_name_that_was_cut() {
     for (details, note) in [
         (

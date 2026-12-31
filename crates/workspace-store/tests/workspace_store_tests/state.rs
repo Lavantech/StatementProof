@@ -7,6 +7,7 @@ use statementproof_application::{
 };
 use statementproof_domain::{
     AmountOwed, Currency, Date, Fingerprint, ForeignDetails, MaskedAccount, Money, StatementPeriod,
+    TransactionKind,
 };
 use statementproof_workspace_store::{Retention, WorkspaceStore};
 use tempfile::TempDir;
@@ -61,6 +62,8 @@ pub(crate) fn key(digits: &str, month: i8) -> StatementKey {
 
 pub(crate) fn cafe() -> PostedTransaction {
     PostedTransaction {
+        kind: Some(TransactionKind::Purchase),
+        category: None,
         posted: day(3, 5),
         transacted: Some(day(3, 4)),
         amount: Money::from_cents(-450, Currency::Cad),
@@ -78,8 +81,19 @@ pub(crate) fn abroad() -> ForeignDetails {
     }
 }
 
+pub(crate) fn detailed_purchase() -> PostedTransaction {
+    PostedTransaction {
+        kind: Some(TransactionKind::CashAdvance),
+        category: Some("TRAVEL 'FAR'".to_owned()),
+        foreign: abroad(),
+        ..cafe()
+    }
+}
+
 pub(crate) fn refund() -> PostedTransaction {
     PostedTransaction {
+        kind: Some(TransactionKind::Refund),
+        category: None,
         posted: day(3, 9),
         transacted: None,
         amount: Money::from_cents(7, Currency::Cad),

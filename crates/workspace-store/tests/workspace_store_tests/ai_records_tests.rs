@@ -2,30 +2,32 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use statementproof_application::{
-    Direction, ItemResult, ProposalStore, ProposedPages, ProposedTransaction, StatementHistory,
-    StoreProblem,
+    ItemResult, ProposalStore, ProposedPages, ProposedTransaction, StatementHistory, StoreProblem,
 };
-use statementproof_domain::ForeignDetails;
+use statementproof_domain::{ForeignDetails, TransactionKind};
 use statementproof_workspace_store::Retention::{Hybrid, Stateless};
 
 use crate::exports::export;
 use crate::state::{State, abroad, cafe, key, pdf, record, statement};
 
-fn purchase() -> ProposedTransaction {
+pub(crate) fn purchase() -> ProposedTransaction {
     ProposedTransaction {
+        category: None,
         first_line: 4,
         last_line: 5,
         transaction_date: Some("Mar 4".to_owned()),
         posting_date: Some("Mar 5".to_owned()),
         description: "SYNTHETIC CAFÉ 'NORTH'".to_owned(),
         amount: "$4.50".to_owned(),
-        direction: Direction::IncreasesDebt,
+        kind: TransactionKind::Purchase,
         foreign: ForeignDetails::default(),
     }
 }
 
-fn purchase_abroad() -> ProposedTransaction {
+fn detailed_purchase() -> ProposedTransaction {
     ProposedTransaction {
+        kind: TransactionKind::CashAdvance,
+        category: Some("TRAVEL 'FAR'".to_owned()),
         foreign: abroad(),
         ..purchase()
     }
@@ -33,13 +35,14 @@ fn purchase_abroad() -> ProposedTransaction {
 
 fn payment() -> ProposedTransaction {
     ProposedTransaction {
+        category: None,
         first_line: 6,
         last_line: 6,
         transaction_date: None,
         posting_date: None,
         description: "SYNTHETIC PAYMENT".to_owned(),
         amount: "$1.00".to_owned(),
-        direction: Direction::ReducesDebt,
+        kind: TransactionKind::Payment,
         foreign: ForeignDetails::default(),
     }
 }
@@ -49,7 +52,7 @@ fn proposals_come_back_as_they_were_kept_for_each_page() {
     let state = State::new();
     let mut store = state.open();
     store
-        .record_proposals(&pdf(1), 3, &[purchase_abroad(), payment()])
+        .record_proposals(&pdf(1), 3, &[detailed_purchase(), payment()])
         .unwrap();
     store.record_proposals(&pdf(1), 4, &[]).unwrap();
     store.record_proposals(&pdf(2), 1, &[payment()]).unwrap();
@@ -59,7 +62,7 @@ fn proposals_come_back_as_they_were_kept_for_each_page() {
 
     assert_eq!(
         store.proposals(&pdf(1)).unwrap(),
-        ProposedPages::from([(3, vec![purchase_abroad(), payment()]), (4, Vec::new())])
+        ProposedPages::from([(3, vec![detailed_purchase(), payment()]), (4, Vec::new())])
     );
     assert_eq!(
         store.proposals(&pdf(2)).unwrap(),
@@ -107,14 +110,14 @@ fn discarding_removes_every_page_of_one_pdf() {
 }
 
 #[test]
-fn an_unknown_direction_is_reported_as_damage() {
+fn an_unknown_kind_is_reported_as_damage() {
     let state = State::new();
     let mut store = state.open();
     store.record_proposals(&pdf(1), 1, &[purchase()]).unwrap();
     let raw = state.raw();
     raw.pragma_update(None, "ignore_check_constraints", true)
         .unwrap();
-    raw.execute("UPDATE ai_proposals SET direction = 'sideways'", [])
+    raw.execute("UPDATE ai_proposals SET kind = 'sideways'", [])
         .unwrap();
 
     assert_eq!(store.proposals(&pdf(1)), Err(StoreProblem::Damaged));

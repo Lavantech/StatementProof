@@ -1,13 +1,13 @@
 use serde::Deserialize;
 use statementproof_domain::{
     AmountOwed, Currency, Date, ForeignDetails, MaskedAccount, Money, StatementPeriod, Transaction,
-    private_debug,
+    TransactionKind, private_debug,
 };
 
 use crate::entry_matching::readable_rows;
 use crate::{Finding, ProposedRow, StatementEvidence, reconcile};
 
-const LONGEST_DESCRIPTION: usize = 255;
+const LONGEST_TEXT: usize = 255;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct VerifiedStatement {
@@ -34,8 +34,10 @@ pub struct StatementKey {
 pub struct PostedTransaction {
     pub posted: Date,
     pub transacted: Option<Date>,
+    pub kind: Option<TransactionKind>,
     pub amount: Money,
     pub description: String,
+    pub category: Option<String>,
     pub foreign: ForeignDetails,
     pub bank_id: Option<String>,
 }
@@ -137,16 +139,18 @@ impl PostedTransaction {
         Some(Self {
             posted,
             transacted,
+            kind: Some(transaction.kind),
             amount: transaction.amount,
             description: printable(&transaction.description),
+            category: transaction.category.as_deref().map(printable),
             foreign: transaction.foreign.clone(),
             bank_id: transaction.bank_id.clone(),
         })
     }
 }
 
-fn printable(description: &str) -> String {
-    let spaced: String = description
+fn printable(text: &str) -> String {
+    let spaced: String = text
         .chars()
         .map(|character| {
             if character.is_control() {
@@ -155,7 +159,7 @@ fn printable(description: &str) -> String {
                 character
             }
         })
-        .take(LONGEST_DESCRIPTION)
+        .take(LONGEST_TEXT)
         .collect();
     spaced.trim().to_owned()
 }
