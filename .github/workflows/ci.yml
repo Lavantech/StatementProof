@@ -81,9 +81,9 @@ jobs:
         uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd
         with:
           tool: cargo-deny@0.22.3,prek@0.6.2
-      - name: Run the checks that also run before every commit
+      - name: Run the checks before a commit that no other job runs
         env:
-          PREK_SKIP: no-commit-to-branch,gitleaks
+          PREK_SKIP: no-commit-to-branch,gitleaks,comments,compiled,format
         run: prek run --all-files --show-diff-on-failure
       - name: Check that every commit is signed off
         if: github.event_name == 'pull_request'
