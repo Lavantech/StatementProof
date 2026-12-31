@@ -156,8 +156,8 @@ fn in_ofx(file: Vec<u8>) -> Vec<[String; 2]> {
             .collect()
     };
     let types = texts_in("<TRNTYPE>", "</TRNTYPE>").into_iter();
-    let categories = texts_in("<MEMO>Category ", "</MEMO>").into_iter();
-    types.zip(categories).map(Into::into).collect()
+    let memos = texts_in("<MEMO>", "</MEMO>").into_iter();
+    types.zip(memos).map(Into::into).collect()
 }
 
 proptest! {
@@ -178,19 +178,23 @@ proptest! {
             let [file] = processor.outbox_files().try_into().unwrap();
             file
         };
-        let expected = |name: fn(TransactionKind) -> &'static str| -> Vec<[String; 2]> {
-            let entries = entries.iter();
-            entries
-                .map(|entry| {
-                    let kind = if prints_types { entry.kind } else { entry.guess };
-                    [name(kind), entry.category].map(str::to_owned)
-                })
-                .collect()
-        };
+        let expected = entries.iter().map(|entry| {
+            let kind = if prints_types { entry.kind } else { entry.guess };
+            (names_of(kind), entry.category)
+        });
+        let columns: Vec<[String; 2]> = expected
+            .clone()
+            .map(|((name, _), category)| [name, category].map(str::to_owned))
+            .collect();
+        let types_and_memos: Vec<[String; 2]> = expected
+            .map(|((name, ofx_type), category)| {
+                [ofx_type.to_owned(), format!("{name} | Category {category}")]
+            })
+            .collect();
 
-        prop_assert_eq!(in_csv(&exported_as(Csv)), expected(|kind| names_of(kind).0));
-        prop_assert_eq!(in_xlsx(&exported_as(XlsxFormat)), expected(|kind| names_of(kind).0));
-        prop_assert_eq!(in_ofx(exported_as(Ofx)), expected(|kind| names_of(kind).1));
+        prop_assert_eq!(in_csv(&exported_as(Csv)), &columns[..]);
+        prop_assert_eq!(in_xlsx(&exported_as(XlsxFormat)), &columns[..]);
+        prop_assert_eq!(in_ofx(exported_as(Ofx)), types_and_memos);
     }
 
     #[test]

@@ -2,7 +2,7 @@ use statementproof_application::ExportFormat::Ofx;
 use statementproof_application::{
     ExportFiles, ExportedContents, ExportedStatement, ExportedTransaction, PostedTransaction,
 };
-use statementproof_domain::ForeignDetails;
+use statementproof_domain::{ForeignDetails, TransactionKind};
 use statementproof_export_files::OfxCsvXlsx;
 
 use crate::made_up::{detailed_purchase, foreign, march, named, purchase, write_text};
@@ -33,7 +33,7 @@ fn contents() -> ExportedStatement {
         balance_date: march(31),
         transactions: vec![
             ExportedTransaction {
-                kind: None,
+                kind: Some(TransactionKind::Purchase),
                 category: None,
                 posted: march(5),
                 transacted: Some(march(4)),
@@ -43,7 +43,7 @@ fn contents() -> ExportedStatement {
                 foreign: ForeignDetails::default(),
             },
             ExportedTransaction {
-                kind: None,
+                kind: Some(TransactionKind::Refund),
                 category: None,
                 posted: march(9),
                 transacted: None,
@@ -113,15 +113,21 @@ fn a_name_that_looks_like_a_note_is_still_a_name() {
         "Category management course for a grocer",
         "Foreign",
         "Category TRAVEL",
+        "Refund",
+        "Refund of a purchase from another shop",
     ] {
         for details in [[None; 3], [Some("20.00"), Some("USD"), Some("1.5")]] {
-            let read = read_first(PostedTransaction {
-                foreign: foreign(details),
-                ..named(name)
-            });
-            assert_eq!(read.description, name);
-            assert_eq!(read.category, None);
-            assert!(read.foreign == foreign(details), "{name}");
+            for kind in [None, Some(TransactionKind::Refund)] {
+                let read = read_first(PostedTransaction {
+                    kind,
+                    foreign: foreign(details),
+                    ..named(name)
+                });
+                assert_eq!(read.description, name);
+                assert_eq!(read.kind, kind);
+                assert_eq!(read.category, None);
+                assert!(read.foreign == foreign(details), "{name}");
+            }
         }
     }
 }
@@ -173,7 +179,7 @@ fn a_changed_file_never_reads_the_same() {
         ("<TRNAMT>0.07", "<TRNAMT>0.70"),
         ("<FITID>bank-1</FITID>\n", ""),
         ("<NAME>REFUND", "<NAME>REFUNDS"),
-        ("LONG NAME</MEMO>", "LONGER NAME</MEMO>"),
+        ("LONG NAME | Purchase<", "LONGER NAME | Purchase<"),
     ] {
         let changed = file().replacen(from, to, 1);
         assert_ne!(changed, file(), "{from}");

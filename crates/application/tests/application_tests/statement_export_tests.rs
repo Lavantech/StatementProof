@@ -113,13 +113,6 @@ fn copy_of(transaction: &PostedTransaction) -> ExportedTransaction {
     }
 }
 
-fn copy_in_a_statement(transaction: &PostedTransaction) -> ExportedTransaction {
-    ExportedTransaction {
-        kind: None,
-        ..copy_of(transaction)
-    }
-}
-
 fn faithful_rows(transactions: &[PostedTransaction]) -> Vec<ExportedRow> {
     let copies = transactions.iter().map(|transaction| ExportedRow {
         account_digits: "1234".to_owned(),
@@ -137,7 +130,7 @@ fn faithful_copy(transactions: &[PostedTransaction], balance_cents: i64) -> Expo
         last_day: day(3, 31),
         balance_cents,
         balance_date: day(3, 31),
-        transactions: transactions.iter().map(copy_in_a_statement).collect(),
+        transactions: transactions.iter().map(copy_of).collect(),
     }
 }
 
@@ -463,36 +456,6 @@ fn one_format_that_cannot_hold_a_statement_does_not_stop_the_others() {
         BTreeMap::from([(Xlsx, BTreeSet::from([0]))])
     );
     assert_eq!(outbox.published.into_inner().unwrap()[0].1, "xlsx");
-}
-
-#[test]
-fn a_statement_only_names_the_types_that_say_more_than_a_sign() {
-    for (kind, named) in [
-        (TransactionKind::Purchase, None),
-        (TransactionKind::OtherCharge, None),
-        (
-            TransactionKind::CashAdvance,
-            Some(TransactionKind::CashAdvance),
-        ),
-        (TransactionKind::Interest, Some(TransactionKind::Interest)),
-        (TransactionKind::Fee, Some(TransactionKind::Fee)),
-    ] {
-        let charge = PostedTransaction {
-            kind: Some(kind),
-            ..cafe()
-        };
-        let mut copy = faithful_copy(&[cafe()], -10_450);
-        copy.transactions[0].kind = named;
-
-        let exports = export(
-            NewAndCorrected,
-            &mut store(vec![charge]),
-            Some(copy),
-            &outbox(None),
-        );
-
-        assert_eq!(exports, result(exported(1)), "{kind:?}");
-    }
 }
 
 #[test]

@@ -218,7 +218,7 @@ An incremental OFX file still states the full statement's period and closing bal
 | `TRNAMT` | Purchases are negative. Payments and refunds are positive. |
 | `TRNTYPE` | `CASH` for a cash advance, `INT` for interest, `FEE` for a fee and `PAYMENT` for a payment. Everything else is `DEBIT` when it is negative and `CREDIT` when it is not. |
 | `FITID` | The bank's own transaction ID. It is left out when there is none. |
-| `NAME`, `MEMO` | The description. OFX allows 32 characters in a name, so a longer one is shortened there and kept whole in the memo. The memo also names the category, the foreign amount, its currency and the exchange rate. |
+| `NAME`, `MEMO` | The description. OFX allows 32 characters in a name, so a longer one is shortened there and kept whole in the memo. The memo also names the kind in words, the category, the foreign amount, its currency and the exchange rate. |
 | `ORIGCURRENCY` | The exchange rate and the foreign currency. It is there only when the currency is a code of three letters and the foreign amount times the rate is within 1 % of the charge, because the field means exactly that. |
 | `LEDGERBAL` | The closing balance, negative when the customer owes money, with its date. |
 | `DTSERVER` | The balance date, not the current time, so the same statement always gives the same file. |

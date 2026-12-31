@@ -43,13 +43,14 @@ const EXPECTED: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <TRNAMT>-1234.05</TRNAMT>
 <FITID>bank-1</FITID>
 <NAME>SYNTHETIC B&amp;B &lt;NORTH&gt;</NAME>
+<MEMO>Purchase</MEMO>
 </STMTTRN>
 <STMTTRN>
 <TRNTYPE>CREDIT</TRNTYPE>
 <DTPOSTED>20260309120000</DTPOSTED>
 <TRNAMT>0.07</TRNAMT>
 <NAME>REFUND FROM A SHOP WITH A RATHER</NAME>
-<MEMO>REFUND FROM A SHOP WITH A RATHER LONG NAME</MEMO>
+<MEMO>REFUND FROM A SHOP WITH A RATHER LONG NAME | Refund</MEMO>
 </STMTTRN>
 </BANKTRANLIST>
 <LEDGERBAL>
@@ -87,7 +88,7 @@ fn a_statement_is_written_as_a_credit_card_ofx_file() {
 
 #[test]
 fn a_foreign_purchase_says_so_and_names_its_exchange_rate() {
-    let written = "<MEMO>Foreign amount 1,002.80 EUR, exchange rate 1.23060</MEMO>
+    let written = "<MEMO>Purchase | Foreign amount 1,002.80 EUR, exchange rate 1.23060</MEMO>
 <ORIGCURRENCY>
 <CURRATE>1.23060</CURRATE>
 <CURSYM>EUR</CURSYM>
@@ -98,24 +99,28 @@ fn a_foreign_purchase_says_so_and_names_its_exchange_rate() {
 }
 
 #[test]
-fn a_category_stands_between_the_full_name_and_the_foreign_details() {
+fn a_memo_names_the_full_name_the_type_the_category_and_the_foreign_details() {
     let rate = "Foreign exchange rate 1.5";
     for (name, details, memo) in [
-        ("SYNTHETIC REFUND", [None; 3], "Category TRAVEL".to_owned()),
+        (
+            "SYNTHETIC REFUND",
+            [None; 3],
+            "Refund | Category TRAVEL".to_owned(),
+        ),
         (
             "SYNTHETIC REFUND",
             [None, None, Some("1.5")],
-            format!("Category TRAVEL | {rate}"),
+            format!("Refund | Category TRAVEL | {rate}"),
         ),
         (
             LONG_NAME,
             [None; 3],
-            format!("{LONG_NAME} | Category TRAVEL"),
+            format!("{LONG_NAME} | Refund | Category TRAVEL"),
         ),
         (
             LONG_NAME,
             [None, None, Some("1.5")],
-            format!("{LONG_NAME} | Category TRAVEL | {rate}"),
+            format!("{LONG_NAME} | Refund | Category TRAVEL | {rate}"),
         ),
     ] {
         let refund = PostedTransaction {
@@ -155,8 +160,8 @@ fn a_note_names_what_is_printed_after_a_name_that_was_cut() {
         ([None, None, Some("1.5")], "Foreign exchange rate 1.5"),
     ] {
         for (name, memo) in [
-            ("SYNTHETIC REFUND", note.to_owned()),
-            (LONG_NAME, format!("{LONG_NAME} | {note}")),
+            ("SYNTHETIC REFUND", format!("Refund | {note}")),
+            (LONG_NAME, format!("{LONG_NAME} | Refund | {note}")),
         ] {
             let refund = PostedTransaction {
                 foreign: foreign(details),

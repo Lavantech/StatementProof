@@ -5,7 +5,7 @@ use statementproof_domain::{Date, ForeignDetails};
 use crate::amount::to_cents;
 use crate::memo::{Memo, read_memo};
 use crate::original_currency::OriginalCurrency;
-use crate::type_names::{kind_of_ofx_type, ofx_type};
+use crate::type_names::ofx_type;
 
 const DATE_DIGITS: usize = 8;
 const ACCOUNT_DIGITS: usize = 4;
@@ -40,18 +40,17 @@ fn read_statement(ofx: Node<'_, '_>) -> Option<ExportedStatement> {
 
 fn read_transaction(node: Node<'_, '_>) -> Option<ExportedTransaction> {
     let cents = to_cents(&text(child(node, "TRNAMT")?))?;
-    let printed_type = text(child(node, "TRNTYPE")?);
-    let kind = kind_of_ofx_type(&printed_type);
     let name = text(child(node, "NAME")?);
     let Memo {
         full_name,
+        kind,
         category,
         foreign,
     } = child(node, "MEMO")
         .map(|memo| read_memo(&name, &text(memo)))
         .unwrap_or_default();
     let description = full_name.unwrap_or_else(|| name.clone());
-    let is_consistent = printed_type == ofx_type(kind, cents)
+    let is_consistent = text(child(node, "TRNTYPE")?) == ofx_type(kind, cents)
         && description.starts_with(&name)
         && has_its_original_currency(node, &foreign, cents);
     if !is_consistent {

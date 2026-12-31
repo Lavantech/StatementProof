@@ -3,13 +3,6 @@ use statementproof_domain::TransactionKind::{
 };
 use strum::IntoEnumIterator;
 
-const OFX_TYPES: [(TransactionKind, &str); 4] = [
-    (CashAdvance, "CASH"),
-    (Interest, "INT"),
-    (Fee, "FEE"),
-    (Payment, "PAYMENT"),
-];
-
 pub(crate) fn name_of(kind: TransactionKind) -> &'static str {
     match kind {
         Purchase => "Purchase",
@@ -28,16 +21,12 @@ pub(crate) fn kind_named(name: &str) -> Option<TransactionKind> {
 }
 
 pub(crate) fn ofx_type(kind: Option<TransactionKind>, cents: i64) -> &'static str {
-    let by_sign = if cents < 0 { "DEBIT" } else { "CREDIT" };
-    let mut named = OFX_TYPES.iter();
-    named
-        .find(|(named, _)| Some(*named) == kind)
-        .map_or(by_sign, |(_, ofx_type)| ofx_type)
-}
-
-pub(crate) fn kind_of_ofx_type(ofx_type: &str) -> Option<TransactionKind> {
-    let mut named = OFX_TYPES.iter();
-    named
-        .find(|(_, named)| *named == ofx_type)
-        .map(|(kind, _)| *kind)
+    match kind {
+        Some(CashAdvance) => "CASH",
+        Some(Interest) => "INT",
+        Some(Fee) => "FEE",
+        Some(Payment) => "PAYMENT",
+        _ if cents < 0 => "DEBIT",
+        _ => "CREDIT",
+    }
 }
