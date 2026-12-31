@@ -1,4 +1,4 @@
-use statementproof_domain::{Fingerprint, ForeignDetails, private_debug};
+use statementproof_domain::{Fingerprint, ForeignDetails, TransactionKind, private_debug};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::StoreProblem;
@@ -20,21 +20,16 @@ pub trait ProposalStore {
     fn discard_proposals(&mut self, pdf: &Fingerprint) -> Result<(), StoreProblem>;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
-    IncreasesDebt,
-    ReducesDebt,
-}
-
 #[derive(Clone, PartialEq, Eq)]
 pub struct ProposedTransaction {
     pub first_line: usize,
     pub last_line: usize,
     pub transaction_date: Option<String>,
     pub posting_date: Option<String>,
+    pub kind: TransactionKind,
     pub description: String,
+    pub category: Option<String>,
     pub amount: String,
-    pub direction: Direction,
     pub foreign: ForeignDetails,
 }
 

@@ -9,6 +9,7 @@ use statementproof_application::{
 };
 use statementproof_domain::{
     AmountOwed, Date, Fingerprint, ForeignDetails, MaskedAccount, Money, StatementPeriod,
+    TransactionKind,
 };
 
 use crate::WorkspaceStore;
@@ -38,7 +39,7 @@ const BANK_IDS_OUTSIDE: &str = "
         AND NOT (first_day = ?3 AND last_day = ?4)";
 const TRANSACTIONS: &str = "
     SELECT posted, transacted, cents, description, bank_id, foreign_amount, foreign_currency,
-        exchange_rate
+        exchange_rate, kind, category
     FROM current_transactions
     WHERE statement = ?1
     ORDER BY position";
@@ -255,13 +256,18 @@ fn read_statement(
                 foreign_amount,
                 foreign_currency,
                 exchange_rate,
+                kind,
+                category,
             ) = row.try_into()?;
             let transacted: Option<Stored<Date>> = transacted;
+            let kind: Option<Stored<TransactionKind>> = kind;
             Ok(PostedTransaction {
                 posted,
                 transacted: transacted.map(|Stored(date)| date),
+                kind: kind.map(|Stored(kind)| kind),
                 amount: Money::from_cents(cents, currency),
                 description,
+                category,
                 foreign: ForeignDetails {
                     amount: foreign_amount,
                     currency: foreign_currency,

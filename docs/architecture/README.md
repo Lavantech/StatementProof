@@ -108,7 +108,7 @@ Stages are listed in the order they were built. All of them are done except the 
 | Stage | Completion evidence |
 | --- | --- |
 | Foundation | Cargo workspace, build, format, tests and CI configuration |
-| Financial model | Exact money, currency, signed direction, dates and tested invariants |
+| Financial model | Exact money, currency, signed direction, transaction kinds, dates and tested invariants |
 | PDF evidence | Balances, period, masked account and recognizable transactions read from a PDF without AI, with contradictions named and never settled |
 | File intake | Permitted folders and exact duplicate filtering |
 | OFX | Validated credit card exports that keep the bank's own transaction IDs and never invent one, tested against independent readers and a manual import of synthetic data into a budget program |

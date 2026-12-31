@@ -1,10 +1,9 @@
 use std::collections::BTreeMap;
 
 use statementproof_application::{
-    Direction, EvidenceReader, ProposalReader, ProposedPages, ProposedTransaction,
-    StatementEvidence,
+    EvidenceReader, ProposalReader, ProposedPages, ProposedTransaction, StatementEvidence,
 };
-use statementproof_domain::{Currency, ForeignDetails};
+use statementproof_domain::{Currency, ForeignDetails, TransactionKind};
 use statementproof_made_up_statements::draw_pages;
 use statementproof_pdf_statements::PdfStatementReader;
 
@@ -44,13 +43,14 @@ fn on_line_two(id: &str) -> Vec<(usize, String)> {
 
 fn grocer(first_line: usize, last_line: usize) -> ProposedTransaction {
     ProposedTransaction {
+        category: None,
         first_line,
         last_line,
         transaction_date: Some("Nov 16".to_owned()),
         posting_date: None,
         description: "SYNTHETIC GROCER".to_owned(),
         amount: "$84.75".to_owned(),
-        direction: Direction::IncreasesDebt,
+        kind: TransactionKind::Purchase,
         foreign: ForeignDetails::default(),
     }
 }

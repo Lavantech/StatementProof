@@ -1,7 +1,9 @@
-pub(crate) const COLUMNS: [&str; 10] = [
+pub(crate) const COLUMNS: [&str; 12] = [
     "Posting date",
     "Transaction date",
+    "Type",
     "Description",
+    "Category",
     "Amount",
     "Currency",
     "Foreign amount",

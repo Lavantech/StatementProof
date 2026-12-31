@@ -30,7 +30,7 @@ An assistant that can open files could read a PDF directly, and would then see e
 
 ## What happens to a reading
 
-1. Every date, description, amount and exchange rate must be printed on the lines the assistant names, and a line counts for one transaction only. Otherwise the assistant is told what is wrong and reads the page again. After three wrong readings the statement waits for you.
+1. Every date, description, category, amount and exchange rate must be printed on the lines the assistant names, and a line counts for one transaction only. Otherwise the assistant is told what is wrong and reads the page again. After three wrong readings the statement waits for you.
 2. StatementProof reads the printed dates and amounts itself. The assistant never supplies a number.
 3. The opening balance and the transactions must add up to the closing balance. The balances, the period and the account come from the PDF without AI, or from you.
 4. A transaction that StatementProof finds on the PDF and the assistant left out blocks the statement. So do transactions that cancel each other out and that StatementProof cannot find. The assistant is told once and reads the PDF again.
@@ -45,6 +45,7 @@ One amount that is missing, invented or wrong is found, because the statement no
 
 - **A wrong description.** The text from the line above or below a transaction can be taken for its description, or a part of it can be missing.
 - **Swapped directions that cancel exactly.** On a PDF that marks no payment with a sign, two purchases that together equal one payment add up either way.
+- **A wrong type or a category left out.** A type that the page prints counts more than what the assistant says. When the page prints none, the assistant can take a fee for a purchase. Whether you owe more or less is checked all the same.
 - **Foreign details left out.** The assistant is told when it leaves out a rate that the page calls an exchange rate. A foreign amount without a rate, or a rate that has no such name beside it, can be missing in the export. The charged amount is still right.
 - **Two transactions left out that cancel exactly**, such as a purchase and its refund, when StatementProof cannot recognize their lines on the PDF itself.
 
@@ -71,16 +72,16 @@ statementproof measure-model opus
 The report has one line for each statement. These are example values.
 
 ```text
-Reading 1 of 3             Found Missed Added Wrong dates  amounts  directions  texts  foreign  Result
-Two printed dates              6      0     0           0        0           0      0        0  right
-Payments with a sign           5      1     0           0        0           0      0        0  waits: pdf_entry_not_read_by_ai, balance_change_differs
-Foreign amounts                4      0     0           0        0           0      0        1  WRONG, but passes every check
+Reading 1 of 3             Found Missed Added Wrong dates  amounts  types  texts  foreign  Result
+Two printed dates              6      0     0           0        0      0      0        0  right
+Payments with a sign           5      1     0           0        0      0      0        0  waits: pdf_entry_not_read_by_ai, balance_change_differs
+Foreign amounts                4      0     0           0        0      0      0        1  WRONG, but passes every check
 ```
 
 | Column | Meaning |
 | --- | --- |
 | Found, Missed, Added | Transactions the model read, left out and made up |
-| Wrong dates, amounts, directions, texts, foreign | Mistakes in the transactions it found. The last one counts wrong or missing foreign amounts, currencies and exchange rates. |
+| Wrong dates, amounts, types, texts, foreign | Mistakes in the transactions it found. The last one counts wrong or missing foreign amounts, currencies and exchange rates. |
 | Result | `right`, or `waits` with the [reasons](../domain/README.md#review-causes) why such a statement would wait for you. `WRONG, but passes every check` is the worst result: such a mistake would get into an export. A statement that only asks for a posting date or which amounts are payments counts as right, because no model can avoid that question. |
 
 A model is good enough when it reads every statement right three times in a row. The made-up statements cover one and two printed dates, payments with and without a sign, foreign amounts, several pages, and a page without transactions. Your bank can print something they do not cover.

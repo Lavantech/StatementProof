@@ -4,9 +4,11 @@ mod csv_reader;
 mod csv_writer;
 mod foreign_note;
 mod formula_guard;
+mod memo;
 mod ofx_reader;
 mod ofx_writer;
 mod original_currency;
+mod type_names;
 mod xlsx_reader;
 mod xlsx_writer;
 

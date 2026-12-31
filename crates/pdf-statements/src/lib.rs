@@ -10,6 +10,7 @@ mod pdf_statement_reader;
 mod period;
 mod printed_amount;
 mod printed_date;
+mod printed_kind;
 mod proposals;
 mod text_budget;
 mod transaction_ids;

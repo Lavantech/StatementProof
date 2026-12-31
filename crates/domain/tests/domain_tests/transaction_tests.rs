@@ -1,4 +1,6 @@
-use statementproof_domain::{Currency, Date, EntryDates, ForeignDetails, Money, Transaction};
+use statementproof_domain::{
+    Currency, Date, EntryDates, ForeignDetails, Money, Transaction, TransactionKind,
+};
 
 fn date(day: i8) -> Date {
     Date::new(2026, 1, day).unwrap()
@@ -6,6 +8,8 @@ fn date(day: i8) -> Date {
 
 fn dated(dates: EntryDates) -> Transaction {
     Transaction {
+        kind: TransactionKind::Purchase,
+        category: None,
         bank_id: Some("SYNTHETIC-0001".to_owned()),
         dates,
         description: "SYNTHETIC Coffee #12".to_owned(),

@@ -8,7 +8,7 @@ use statementproof_application::{
     Correction, HistoryComparison, PostedTransaction, StatementKey, StatementRevision,
     VerifiedStatement, compare_with_history,
 };
-use statementproof_domain::{AmountOwed, Currency, ForeignDetails, MaskedAccount};
+use statementproof_domain::{AmountOwed, Currency, ForeignDetails, MaskedAccount, TransactionKind};
 
 use crate::recorded::{day, key, purchase, recorded, statement};
 
@@ -218,6 +218,58 @@ fn foreign_details_are_added_and_never_lost() {
     assert_eq!(added.statement.contents().transactions, [abroad.clone()]);
     assert_eq!(compare(vec![abroad.clone()], vec![hotel(None)]), Unchanged);
     assert_eq!(compare(vec![with_a_rate], vec![abroad]), Unchanged);
+}
+
+#[test]
+fn a_type_and_a_category_are_added_and_never_lost() {
+    let without_details = || PostedTransaction {
+        kind: None,
+        ..hotel(None)
+    };
+    let detailed = PostedTransaction {
+        category: Some("TRAVEL".to_owned()),
+        ..hotel(None)
+    };
+
+    let added = corrected(compare(vec![without_details()], vec![detailed.clone()]));
+    assert_eq!(added.statement.contents().transactions, [detailed.clone()]);
+    assert_eq!(
+        compare(vec![detailed.clone()], vec![without_details()]),
+        Unchanged
+    );
+    assert_eq!(
+        compare(vec![detailed.clone()], vec![hotel(None)]),
+        Unchanged
+    );
+
+    let changed = PostedTransaction {
+        kind: Some(TransactionKind::CashAdvance),
+        category: Some("FUN".to_owned()),
+        ..hotel(None)
+    };
+    let correction = corrected(compare(vec![detailed], vec![changed.clone()]));
+    assert_eq!(correction.statement.contents().transactions, [changed]);
+}
+
+#[test]
+fn equal_purchases_of_one_day_gain_a_type_in_their_order() {
+    let without_a_type = || PostedTransaction {
+        kind: None,
+        ..cafe(None)
+    };
+    let advance = PostedTransaction {
+        kind: Some(TransactionKind::CashAdvance),
+        category: Some("CASH".to_owned()),
+        ..cafe(None)
+    };
+    let typed = vec![advance, cafe(None)];
+
+    let added = corrected(compare(
+        vec![without_a_type(), without_a_type()],
+        typed.clone(),
+    ));
+
+    assert_eq!(added.statement.contents().transactions, typed);
 }
 
 #[test]

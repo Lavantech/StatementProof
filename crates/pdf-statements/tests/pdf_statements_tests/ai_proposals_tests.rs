@@ -1,6 +1,9 @@
 use statementproof_application::{
-    Direction, EvidenceReader, PrintedPage, ProposalReader, ProposedPages, ProposedTransaction,
-    RowProblem, StatementEvidence,
+    EvidenceReader, PrintedPage, ProposalReader, ProposedPages, ProposedTransaction, RowProblem,
+    StatementEvidence,
+};
+use statementproof_domain::TransactionKind::{
+    self, CashAdvance, Fee, Interest, OtherCharge, OtherCredit, Payment, Purchase, Refund,
 };
 use statementproof_domain::{Currency, Date, DateOrder, ForeignDetails, Transaction};
 use statementproof_pdf_statements::PdfStatementReader;
@@ -24,22 +27,23 @@ fn evidence(pages: &[&str]) -> StatementEvidence {
         .unwrap()
 }
 
-fn proposed(dates: [Option<&str>; 2], amount: &str, direction: Direction) -> ProposedTransaction {
+fn proposed(dates: [Option<&str>; 2], amount: &str, kind: TransactionKind) -> ProposedTransaction {
     let [transaction_date, posting_date] = dates.map(|date| date.map(str::to_owned));
     ProposedTransaction {
+        category: None,
         first_line: 1,
         last_line: 1,
         transaction_date,
         posting_date,
         description: "SYNTHETIC GROCER".to_owned(),
         amount: amount.to_owned(),
-        direction,
+        kind,
         foreign: ForeignDetails::default(),
     }
 }
 
 fn posted_on(date: &str) -> ProposedTransaction {
-    proposed([None, Some(date)], "1.00", Direction::IncreasesDebt)
+    proposed([None, Some(date)], "1.00", Purchase)
 }
 
 fn read(evidence: &StatementEvidence, proposals: &[ProposedTransaction]) -> Vec<Row> {
@@ -106,12 +110,8 @@ fn the_date_order_follows_the_period_of_the_statement() {
 
 #[test]
 fn printed_dates_are_completed_from_the_statement_period() {
-    let both = proposed(
-        [Some("Nov 16"), Some("Nov 17")],
-        "$84.75",
-        Direction::IncreasesDebt,
-    );
-    let transacted = proposed([Some("Dec 1"), None], "$84.75", Direction::IncreasesDebt);
+    let both = proposed([Some("Nov 16"), Some("Nov 17")], "$84.75", Purchase);
+    let transacted = proposed([Some("Dec 1"), None], "$84.75", Purchase);
 
     let rows = read(
         &evidence(&[SUMMARY]),
@@ -139,7 +139,7 @@ fn a_date_that_is_not_a_date_is_refused() {
             Err(RowProblem::InvalidPostingDate),
             "{text}"
         );
-        let transacted = proposed([Some(text), None], "1.00", Direction::IncreasesDebt);
+        let transacted = proposed([Some(text), None], "1.00", Purchase);
         assert_eq!(
             read_one(transacted),
             Err(RowProblem::InvalidTransactionDate),
@@ -147,20 +147,15 @@ fn a_date_that_is_not_a_date_is_refused() {
         );
     }
     assert_eq!(
-        read_one(proposed([None, None], "1.00", Direction::IncreasesDebt)),
+        read_one(proposed([None, None], "1.00", Purchase)),
         Err(RowProblem::InvalidTransactionDate)
     );
 }
 
 #[test]
 fn a_posting_date_cannot_be_before_the_transaction_date() {
-    let from_to = |transacted, posted| {
-        read_one(proposed(
-            [Some(transacted), Some(posted)],
-            "1.00",
-            Direction::IncreasesDebt,
-        ))
-    };
+    let from_to =
+        |transacted, posted| read_one(proposed([Some(transacted), Some(posted)], "1.00", Purchase));
 
     assert!(from_to("Nov 16", "Nov 16").is_ok());
     assert_eq!(
@@ -170,23 +165,28 @@ fn a_posting_date_cannot_be_before_the_transaction_date() {
 }
 
 #[test]
-fn the_direction_decides_what_an_amount_means() {
-    use Direction::{IncreasesDebt, ReducesDebt};
-    let read = |amount, direction| {
-        read_one(proposed([None, Some("Nov 16")], amount, direction)).map(|row| row.amount.cents())
+fn the_kind_decides_what_an_amount_means() {
+    let read = |amount, kind| {
+        read_one(proposed([None, Some("Nov 16")], amount, kind)).map(|row| row.amount.cents())
     };
 
-    assert_eq!(read("$84.75", IncreasesDebt), Ok(-84_75));
-    assert_eq!(read("$84.75", ReducesDebt), Ok(84_75));
-    assert_eq!(read("$0.00", IncreasesDebt), Ok(0));
-    for amount in ["–$84.75", "$84.75 CR"] {
-        assert_eq!(read(amount, ReducesDebt), Ok(84_75));
-        assert_eq!(
-            read(amount, IncreasesDebt),
-            Err(RowProblem::SignContradictsDirection)
-        );
+    for charge in [Purchase, CashAdvance, Interest, Fee, OtherCharge] {
+        assert_eq!(read("$84.75", charge), Ok(-84_75));
+        assert_eq!(read("$0.00", charge), Ok(0));
+        assert_eq!(read("$84", charge), Err(RowProblem::InvalidAmount));
+        for amount in ["–$84.75", "$84.75 CR"] {
+            assert_eq!(
+                read(amount, charge),
+                Err(RowProblem::SignContradictsDirection)
+            );
+        }
     }
-    assert_eq!(read("$84", IncreasesDebt), Err(RowProblem::InvalidAmount));
+    for credit in [Payment, Refund, OtherCredit] {
+        for amount in ["$84.75", "–$84.75", "$84.75 CR"] {
+            assert_eq!(read(amount, credit), Ok(84_75));
+        }
+        assert_eq!(read("$84", credit), Err(RowProblem::InvalidAmount));
+    }
 }
 
 #[test]

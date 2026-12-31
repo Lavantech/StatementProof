@@ -6,6 +6,7 @@ use statementproof_application::{
 };
 use statementproof_domain::{
     AmountOwed, Currency, Date, ForeignDetails, MaskedAccount, Money, StatementPeriod,
+    TransactionKind,
 };
 
 const OPENING_BALANCE: i64 = 10_000;
@@ -29,6 +30,8 @@ pub(crate) fn purchase(
     cents: i64,
 ) -> PostedTransaction {
     PostedTransaction {
+        kind: Some(TransactionKind::Purchase),
+        category: None,
         posted,
         transacted: None,
         amount: Money::from_cents(-cents, Currency::Cad),

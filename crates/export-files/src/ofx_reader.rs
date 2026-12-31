@@ -3,9 +3,9 @@ use statementproof_application::{ExportedStatement, ExportedTransaction};
 use statementproof_domain::{Date, ForeignDetails};
 
 use crate::amount::to_cents;
-use crate::foreign_note::read_note;
-use crate::ofx_writer::BETWEEN_NOTES;
+use crate::memo::{Memo, read_memo};
 use crate::original_currency::OriginalCurrency;
+use crate::type_names::{kind_of_ofx_type, ofx_type};
 
 const DATE_DIGITS: usize = 8;
 const ACCOUNT_DIGITS: usize = 4;
@@ -40,17 +40,18 @@ fn read_statement(ofx: Node<'_, '_>) -> Option<ExportedStatement> {
 
 fn read_transaction(node: Node<'_, '_>) -> Option<ExportedTransaction> {
     let cents = to_cents(&text(child(node, "TRNAMT")?))?;
-    let is_charge = match text(child(node, "TRNTYPE")?).as_str() {
-        "DEBIT" => true,
-        "CREDIT" => false,
-        _ => return None,
-    };
+    let printed_type = text(child(node, "TRNTYPE")?);
+    let kind = kind_of_ofx_type(&printed_type);
     let name = text(child(node, "NAME")?);
-    let (description, foreign) = match child(node, "MEMO").map(text) {
-        Some(memo) => read_memo(&name, memo),
-        None => (name.clone(), ForeignDetails::default()),
-    };
-    let is_consistent = is_charge == (cents < 0)
+    let Memo {
+        full_name,
+        category,
+        foreign,
+    } = child(node, "MEMO")
+        .map(|memo| read_memo(&name, &text(memo)))
+        .unwrap_or_default();
+    let description = full_name.unwrap_or_else(|| name.clone());
+    let is_consistent = printed_type == ofx_type(kind, cents)
         && description.starts_with(&name)
         && has_its_original_currency(node, &foreign, cents);
     if !is_consistent {
@@ -63,8 +64,10 @@ fn read_transaction(node: Node<'_, '_>) -> Option<ExportedTransaction> {
     Some(ExportedTransaction {
         posted: date(child(node, "DTPOSTED")?)?,
         transacted,
+        kind,
         cents,
         description,
+        category,
         foreign,
         bank_id: child(node, "FITID").map(text),
     })
@@ -76,20 +79,6 @@ fn has_its_original_currency(node: Node<'_, '_>, foreign: &ForeignDetails, cents
     });
     let expected = OriginalCurrency::of(foreign, cents);
     printed == expected.map(|original| [original.code.to_owned(), original.rate.to_string()])
-}
-
-fn read_memo(name: &str, memo: String) -> (String, ForeignDetails) {
-    if !memo.starts_with(name)
-        && let Some(foreign) = read_note(&memo)
-    {
-        return (name.to_owned(), foreign);
-    }
-    let parts = memo.rsplit_once(BETWEEN_NOTES);
-    let with_a_note = parts.and_then(|(full_name, note)| Some((full_name, read_note(note)?)));
-    match with_a_note {
-        Some((full_name, foreign)) => (full_name.to_owned(), foreign),
-        None => (memo, ForeignDetails::default()),
-    }
 }
 
 fn descend<'a, 'input>(from: Node<'a, 'input>, path: &[&str]) -> Option<Node<'a, 'input>> {

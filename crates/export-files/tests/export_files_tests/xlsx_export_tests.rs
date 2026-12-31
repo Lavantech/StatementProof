@@ -8,12 +8,16 @@ use statementproof_application::{ExportFiles, ExportFormat, ExportedContents, Po
 use statementproof_domain::{Currency, Money};
 use statementproof_export_files::OfxCsvXlsx;
 
-use crate::made_up::{march, named, purchase, purchase_abroad, refund, rows_of, write};
+use crate::made_up::{
+    detailed_purchase, march, named, purchase, purchase_abroad, refund, rows_of, write,
+};
 
-const NAMES: [&str; 10] = [
+const NAMES: [&str; 12] = [
     "Posting date",
     "Transaction date",
+    "Type",
     "Description",
+    "Category",
     "Amount",
     "Currency",
     "Foreign amount",
@@ -33,13 +37,15 @@ fn file_with(change: fn(&mut Worksheet) -> Written<'_>) -> Vec<u8> {
     sheet
         .write_with_format(1, 0, &march(9), &day)
         .unwrap()
-        .write_string(1, 2, "SYNTHETIC REFUND")
+        .write_string(1, 2, "Refund")
         .unwrap()
-        .write_number(1, 3, 0.07)
+        .write_string(1, 3, "SYNTHETIC REFUND")
         .unwrap()
-        .write_string(1, 4, "CAD")
+        .write_number(1, 5, 0.07)
         .unwrap()
-        .write_string(1, 8, "0234")
+        .write_string(1, 6, "CAD")
+        .unwrap()
+        .write_string(1, 10, "0234")
         .unwrap();
     change(sheet).unwrap();
     workbook.save_to_buffer().unwrap()
@@ -47,7 +53,7 @@ fn file_with(change: fn(&mut Worksheet) -> Written<'_>) -> Vec<u8> {
 
 #[test]
 fn dates_and_amounts_are_values_and_everything_else_is_text() {
-    let file = write(ExportFormat::Xlsx, &[purchase_abroad(), refund()]).unwrap();
+    let file = write(ExportFormat::Xlsx, &[detailed_purchase(), refund()]).unwrap();
 
     let mut workbook = Xlsx::new(Cursor::new(file)).unwrap();
 
@@ -58,8 +64,8 @@ fn dates_and_amounts_are_values_and_everything_else_is_text() {
         rows.next().unwrap(),
         NAMES.map(|name| Data::String(name.to_owned()))
     );
-    let [posted, transacted, description, amount, text @ ..] = rows.next().unwrap() else {
-        panic!("a row starts with four cells");
+    let [posted, transacted, kind, name, category, amount, text @ ..] = rows.next().unwrap() else {
+        panic!("a row starts with six cells");
     };
     let days = [posted, transacted].map(|cell| match cell {
         Data::DateTime(moment) => moment.to_ymd_hms_milli(),
@@ -67,8 +73,10 @@ fn dates_and_amounts_are_values_and_everything_else_is_text() {
     });
     assert_eq!(days, [(2026, 3, 5, 0, 0, 0, 0), (2026, 3, 4, 0, 0, 0, 0)]);
     assert_eq!(*amount, Data::Float(-1234.05));
-    let name = Data::String("CAFÉ SYNTHÉTIQUE, \"NORTH\"".to_owned());
-    assert_eq!(*description, name);
+    let in_text = |text: &str| Data::String(text.to_owned());
+    assert_eq!(*kind, in_text("Purchase"));
+    assert_eq!(*name, in_text("CAFÉ SYNTHÉTIQUE, \"NORTH\""));
+    assert_eq!(*category, in_text("TRAVEL, FOOD"));
     let expected = [
         "CAD",
         "1,002.80",
@@ -77,19 +85,27 @@ fn dates_and_amounts_are_values_and_everything_else_is_text() {
         "0234",
         "0012345678901234567890",
     ];
-    assert_eq!(text, expected.map(|text| Data::String(text.to_owned())));
+    assert_eq!(text, expected.map(in_text));
     let refund = rows.next().unwrap();
-    for empty in [1, 5, 6, 7, 9] {
+    for empty in [1, 4, 7, 8, 9, 11] {
         assert_eq!(refund[empty], Data::Empty, "{empty}");
     }
     assert_eq!(rows.next(), None);
+}
+
+fn without_a_type() -> PostedTransaction {
+    PostedTransaction {
+        kind: None,
+        ..refund()
+    }
 }
 
 #[test]
 fn a_written_xlsx_file_reads_back_the_same() {
     for transactions in [
         vec![purchase(), refund()],
-        vec![purchase_abroad(), refund()],
+        vec![detailed_purchase(), refund()],
+        vec![purchase_abroad(), without_a_type()],
         vec![refund()],
         vec![],
     ] {
@@ -142,7 +158,7 @@ fn an_xlsx_file_with_a_wrong_cell_is_refused() {
         OfxCsvXlsx.read(ExportFormat::Xlsx, &file_with(|sheet| Ok(sheet))),
         expected
     );
-    let changes: [fn(&mut Worksheet) -> Written<'_>; 12] = [
+    let changes: [fn(&mut Worksheet) -> Written<'_>; 15] = [
         |sheet| sheet.write_string(0, 0, "Posted"),
         |sheet| sheet.write_string(1, 0, "2026-03-09"),
         |sheet| {
@@ -151,13 +167,16 @@ fn an_xlsx_file_with_a_wrong_cell_is_refused() {
         },
         |sheet| sheet.write_number(1, 1, 7),
         |sheet| sheet.write_number(1, 2, 7),
-        |sheet| sheet.write_string(1, 3, "0.07"),
-        |sheet| sheet.write_number(1, 3, 0.075),
-        |sheet| sheet.write_number(1, 5, 20),
-        |sheet| sheet.write_number(1, 6, 7),
-        |sheet| sheet.write_number(1, 7, 1.5),
-        |sheet| sheet.write_number(1, 8, 234),
-        |sheet| sheet.write_string(1, 10, "more"),
+        |sheet| sheet.write_string(1, 2, "Return"),
+        |sheet| sheet.write_number(1, 3, 7),
+        |sheet| sheet.write_number(1, 4, 7),
+        |sheet| sheet.write_string(1, 5, "0.07"),
+        |sheet| sheet.write_number(1, 5, 0.075),
+        |sheet| sheet.write_number(1, 7, 20),
+        |sheet| sheet.write_number(1, 8, 7),
+        |sheet| sheet.write_number(1, 9, 1.5),
+        |sheet| sheet.write_number(1, 10, 234),
+        |sheet| sheet.write_string(1, 12, "more"),
     ];
     for (position, change) in changes.into_iter().enumerate() {
         assert_eq!(

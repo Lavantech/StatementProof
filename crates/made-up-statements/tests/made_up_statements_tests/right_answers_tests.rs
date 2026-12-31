@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
-use statementproof_application::{Direction, ReviewCause};
+use statementproof_application::ReviewCause;
+use statementproof_domain::TransactionKind;
 use statementproof_made_up_statements::{
     KnownTransaction, Line, MADE_UP_STATEMENTS, MadeUpStatement, Score, Verdict,
 };
@@ -19,7 +20,7 @@ const DOES_NOT_ADD_UP: MadeUpStatement = MadeUpStatement {
             dates: &["Mar 3"],
             description: "CORNER CAFE",
             amount: "$12.40",
-            direction: Direction::IncreasesDebt,
+            kind: TransactionKind::Purchase,
             foreign: None,
         }),
     ]],

@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::Deserialize;
-use statementproof_application::{Direction, ProposedTransaction};
-use statementproof_domain::ForeignDetails;
+use statementproof_application::ProposedTransaction;
+use statementproof_domain::{ForeignDetails, TransactionKind};
 use statementproof_local_workspace::PageReading;
 
 #[derive(Deserialize, JsonSchema)]
@@ -54,9 +54,23 @@ struct WrittenTransaction {
     posting_date: Option<String>,
     #[schemars(
         description = "All words and codes of the description, in the same order, without dates, \
-            amounts and the exchange rate."
+            amounts, the exchange rate and the columns for the type and the category."
     )]
     description: String,
+    #[serde(rename = "type")]
+    #[schemars(
+        description = "What the transaction is. The page may print it, such as Purchase or Cash \
+            advance, or its description may say it. These raise the debt: purchase, \
+            cash_advance, interest, fee, and other_charge when it is none of them. These lower \
+            it: payment for money paid to the card, refund for money back from a shop, and \
+            other_credit for anything else, such as cash back or a correction."
+    )]
+    kind: WrittenKind,
+    #[schemars(
+        description = "The spending category that the page prints for it, exactly as printed, \
+            such as W5. Not its type. Null when the page prints none."
+    )]
+    category: Option<String>,
     #[schemars(
         description = "The amount in the currency of the statement with its sign, exactly as \
             printed, such as A7 or -A7. Of a foreign purchase, the converted amount."
@@ -77,18 +91,19 @@ struct WrittenTransaction {
             when it is not printed."
     )]
     exchange_rate: Option<String>,
-    #[schemars(
-        description = "increases_debt for a purchase, cash advance, fee or interest. \
-            reduces_debt for a payment, refund or credit."
-    )]
-    direction: WrittenDirection,
 }
 
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
-enum WrittenDirection {
-    IncreasesDebt,
-    ReducesDebt,
+enum WrittenKind {
+    Purchase,
+    CashAdvance,
+    Interest,
+    Fee,
+    OtherCharge,
+    Payment,
+    Refund,
+    OtherCredit,
 }
 
 impl From<WrittenReading> for PageReading {
@@ -108,17 +123,30 @@ impl From<WrittenTransaction> for ProposedTransaction {
             last_line: written.last_line,
             transaction_date: written.transaction_date,
             posting_date: written.posting_date,
+            kind: written.kind.into(),
             description: written.description,
+            category: written.category,
             amount: written.amount,
-            direction: match written.direction {
-                WrittenDirection::IncreasesDebt => Direction::IncreasesDebt,
-                WrittenDirection::ReducesDebt => Direction::ReducesDebt,
-            },
             foreign: ForeignDetails {
                 amount: written.foreign_amount,
                 currency: written.foreign_currency,
                 exchange_rate: written.exchange_rate,
             },
+        }
+    }
+}
+
+impl From<WrittenKind> for TransactionKind {
+    fn from(written: WrittenKind) -> Self {
+        match written {
+            WrittenKind::Purchase => Self::Purchase,
+            WrittenKind::CashAdvance => Self::CashAdvance,
+            WrittenKind::Interest => Self::Interest,
+            WrittenKind::Fee => Self::Fee,
+            WrittenKind::OtherCharge => Self::OtherCharge,
+            WrittenKind::Payment => Self::Payment,
+            WrittenKind::Refund => Self::Refund,
+            WrittenKind::OtherCredit => Self::OtherCredit,
         }
     }
 }

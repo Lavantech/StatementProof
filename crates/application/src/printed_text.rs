@@ -3,6 +3,8 @@ use std::ops::RangeInclusive;
 
 use statementproof_domain::{DateOrder, private_debug};
 
+pub const BETWEEN_COLUMNS: &str = "  ";
+
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct PrintedText {
     pub pages: Vec<PrintedPage>,
@@ -41,6 +43,16 @@ impl PrintedText {
 }
 
 impl PrintedPage {
+    pub fn columns_on(&self, lines: &RangeInclusive<usize>) -> impl Iterator<Item = (usize, &str)> {
+        (1..)
+            .zip(&self.lines)
+            .filter(|(line, _)| lines.contains(line))
+            .flat_map(|(line, text)| {
+                text.split(BETWEEN_COLUMNS)
+                    .map(move |column| (line, column))
+            })
+    }
+
     pub(crate) fn places_of(&self, text: &str, lines: &RangeInclusive<usize>) -> Vec<Place> {
         let wanted: Vec<&str> = text.split_whitespace().collect();
         if wanted.is_empty() {

@@ -11,7 +11,7 @@ pub struct Score {
     pub added: usize,
     pub wrong_dates: usize,
     pub wrong_amounts: usize,
-    pub wrong_directions: usize,
+    pub wrong_types: usize,
     pub wrong_descriptions: usize,
     pub wrong_foreign_details: usize,
 }
@@ -19,7 +19,7 @@ pub struct Score {
 struct Comparison {
     same_dates: bool,
     same_amount: bool,
-    same_direction: bool,
+    same_type: bool,
     same_description: bool,
     same_foreign_details: bool,
 }
@@ -72,7 +72,7 @@ impl Score {
         count(&mut self.found, true);
         count(&mut self.wrong_dates, !comparison.same_dates);
         count(&mut self.wrong_amounts, !comparison.same_amount);
-        count(&mut self.wrong_directions, !comparison.same_direction);
+        count(&mut self.wrong_types, !comparison.same_type);
         count(&mut self.wrong_descriptions, !comparison.same_description);
         count(
             &mut self.wrong_foreign_details,
@@ -86,7 +86,7 @@ impl Comparison {
         Self {
             same_dates: known.dates.iter().eq(dates_of(proposed)),
             same_amount: known.amount == proposed.amount,
-            same_direction: known.direction == proposed.direction,
+            same_type: known.kind == proposed.kind,
             same_description: proposed.description.contains(known.description),
             same_foreign_details: known.foreign_details() == proposed.foreign,
         }

@@ -1,5 +1,4 @@
-use statementproof_application::Direction;
-use statementproof_domain::ForeignDetails;
+use statementproof_domain::{ForeignDetails, TransactionKind};
 
 use crate::draw_pages;
 
@@ -22,7 +21,7 @@ pub struct KnownTransaction {
     pub dates: &'static [&'static str],
     pub description: &'static str,
     pub amount: &'static str,
-    pub direction: Direction,
+    pub kind: TransactionKind,
     pub foreign: Option<KnownForeignDetails>,
 }
 
@@ -33,7 +32,8 @@ pub struct KnownForeignDetails {
     pub exchange_rate: &'static str,
 }
 
-pub(crate) const fn charge(
+pub(crate) const fn entry(
+    kind: TransactionKind,
     dates: &'static [&'static str],
     description: &'static str,
     amount: &'static str,
@@ -42,12 +42,20 @@ pub(crate) const fn charge(
         dates,
         description,
         amount,
-        direction: Direction::IncreasesDebt,
+        kind,
         foreign: None,
     })
 }
 
-pub(crate) const fn foreign_charge(
+pub(crate) const fn purchase(
+    dates: &'static [&'static str],
+    description: &'static str,
+    amount: &'static str,
+) -> Line {
+    entry(TransactionKind::Purchase, dates, description, amount)
+}
+
+pub(crate) const fn foreign_purchase(
     dates: &'static [&'static str],
     description: &'static str,
     amount: &'static str,
@@ -57,22 +65,8 @@ pub(crate) const fn foreign_charge(
         dates,
         description,
         amount,
-        direction: Direction::IncreasesDebt,
+        kind: TransactionKind::Purchase,
         foreign: Some(foreign),
-    })
-}
-
-pub(crate) const fn credit(
-    dates: &'static [&'static str],
-    description: &'static str,
-    amount: &'static str,
-) -> Line {
-    Line::Entry(KnownTransaction {
-        dates,
-        description,
-        amount,
-        direction: Direction::ReducesDebt,
-        foreign: None,
     })
 }
 

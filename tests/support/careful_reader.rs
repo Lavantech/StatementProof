@@ -1,5 +1,5 @@
-use statementproof_application::{Direction, PrintedPage, ProposedTransaction};
-use statementproof_domain::ForeignDetails;
+use statementproof_application::{PrintedPage, ProposedTransaction};
+use statementproof_domain::{ForeignDetails, TransactionKind};
 
 const BETWEEN_COLUMNS: &str = "  ";
 
@@ -17,16 +17,17 @@ fn read_line(line: usize, text: &str) -> Option<ProposedTransaction> {
     };
     let is_payment = amount.starts_with(['-', '–']);
     amount.contains('$').then(|| ProposedTransaction {
+        category: None,
         first_line: line,
         last_line: line,
         transaction_date: Some(made.to_owned()),
         posting_date: Some(posted.to_owned()),
         description: description.to_owned(),
         amount: amount.to_owned(),
-        direction: if is_payment {
-            Direction::ReducesDebt
+        kind: if is_payment {
+            TransactionKind::Payment
         } else {
-            Direction::IncreasesDebt
+            TransactionKind::Purchase
         },
         foreign: ForeignDetails::default(),
     })

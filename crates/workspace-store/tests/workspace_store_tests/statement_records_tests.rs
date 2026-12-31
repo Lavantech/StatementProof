@@ -4,7 +4,9 @@ use std::os::unix::fs::PermissionsExt;
 
 use crate::correction::correction;
 use crate::exports::{export, export_as, exported, not_exported};
-use crate::state::{State, abroad, cafe, day, key, pdf, record, refund, statement};
+use crate::state::{
+    State, abroad, cafe, day, detailed_purchase, key, pdf, record, refund, statement,
+};
 use statementproof_application::ExportFormat::{Csv, Ofx, Xlsx};
 use statementproof_application::{
     ItemResult, PostedTransaction, RecordedBalances, RecordedStatement, StatementHistory,
@@ -53,6 +55,23 @@ fn a_statement_reads_back_the_same_after_a_restart() {
     record(&mut state.open(), &march());
 
     assert_eq!(state.open().statements().unwrap(), [recorded(&march(), 1)]);
+}
+
+#[test]
+fn types_and_categories_read_back_the_same_after_a_restart() {
+    let without_a_type = PostedTransaction {
+        kind: None,
+        ..refund()
+    };
+    let transactions = vec![detailed_purchase(), without_a_type, refund()];
+    let state = State::new();
+    let statement = statement(key("1234", 3), transactions);
+    record(&mut state.open(), &statement);
+
+    assert_eq!(
+        state.open().statements().unwrap(),
+        [recorded(&statement, 1)]
+    );
 }
 
 #[test]

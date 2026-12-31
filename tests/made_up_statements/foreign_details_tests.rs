@@ -6,8 +6,8 @@ use proptest::proptest;
 use proptest::sample::select;
 use statementproof_application::ExportFormat::{Csv, Ofx, Xlsx as XlsxFormat};
 use statementproof_application::ExportScope::Everything;
-use statementproof_application::{Direction, ItemResult, ProposedTransaction};
-use statementproof_domain::ForeignDetails;
+use statementproof_application::{ItemResult, ProposedTransaction};
+use statementproof_domain::{ForeignDetails, TransactionKind};
 
 use crate::made_up_statement::{printed, same_statements_every_time};
 use crate::processor::Processor;
@@ -15,7 +15,7 @@ use crate::processor::Processor;
 const OPENING: i64 = 10_000;
 const CAFE: i64 = 450;
 const FIRST_ROW: usize = 6;
-const FOREIGN_COLUMNS: [usize; 3] = [5, 6, 7];
+const FOREIGN_COLUMNS: [usize; 3] = [7, 8, 9];
 
 #[derive(Debug, Clone)]
 struct Abroad {
@@ -114,13 +114,14 @@ impl Abroad {
 fn purchase(line: usize, dates: [&str; 2], description: &str, cents: i64) -> ProposedTransaction {
     let [transaction_date, posting_date] = dates.map(|date| Some(date.to_owned()));
     ProposedTransaction {
+        category: None,
         first_line: line,
         last_line: line,
         transaction_date,
         posting_date,
         description: description.to_owned(),
         amount: printed(cents),
-        direction: Direction::IncreasesDebt,
+        kind: TransactionKind::Purchase,
         foreign: ForeignDetails::default(),
     }
 }
