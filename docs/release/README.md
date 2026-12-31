@@ -62,7 +62,7 @@ A release contains the program for macOS and Linux, each for Arm and for Intel o
 
 1. Check every condition in the table above, on the exact revision to release.
 2. In one pull request, set `version` under `[workspace.package]` in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, and give the text under **Unreleased** in the changelog a heading with the version and the date, such as `## [0.2.0] - 2027-01-31`.
-3. Try the update from the previous release on a copy of a workspace. A database migration cannot be undone.
+3. Try the update from the previous release on a copy of a state folder. A database migration cannot be undone.
 4. After the merge, check that everything fits together and create the tag.
 
    ```sh

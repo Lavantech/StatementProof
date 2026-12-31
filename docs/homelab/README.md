@@ -18,7 +18,7 @@ You need Docker 28 or newer with Compose on Linux or macOS, about 4 GB of free d
 2. Create the folders, outside the source. Only your user account should read them.
 
    ```sh
-   mkdir -p ~/statementproof/statements/personal ~/statementproof/exports/personal ~/statementproof/state/personal ~/statementproof/settings
+   mkdir -p ~/statementproof/statements ~/statementproof/exports ~/statementproof/state ~/statementproof/settings
    chmod -R go= ~/statementproof
    ```
 
@@ -32,10 +32,9 @@ You need Docker 28 or newer with Compose on Linux or macOS, about 4 GB of free d
 4. Write `~/statementproof/settings/statementproof.toml`. The paths are the ones inside the container. Leave out `address` until you have [an encrypted address](#reach-it-from-other-devices).
 
    ```toml
-   [workspaces.personal]
-   statements = ["/statements/personal"]
-   outbox = "/exports/personal"
-   state = "/state/personal"
+   statements = ["/statements"]
+   outbox = "/exports"
+   state = "/state"
 
    [server]
    listen = "0.0.0.0:8420"
@@ -64,7 +63,7 @@ On the server itself, the assistant tools are now at `http://localhost:8420/mcp`
 | --- | --- | --- |
 | `statements` | `/statements` | Read only. Docker refuses every change. |
 | `exports` | `/exports` | Write exported files |
-| `state` | `/state` | Keep the database of each workspace |
+| `state` | `/state` | Keep the database |
 | `settings` | `/settings` | Read the configuration, and save the key when you make a new one |
 
 Every other part of the container is read-only. The program runs as your user, without any special rights and with at most 2 GB of memory.

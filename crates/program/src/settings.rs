@@ -1,7 +1,7 @@
 use std::fmt::Display;
 use std::path::Path;
 
-use statementproof_local_processor::{Configuration, LocalProcessor, ServerSettings};
+use statementproof_local_workspace::{Configuration, LocalWorkspace, ServerSettings};
 
 use crate::default_places::DefaultPlaces;
 
@@ -14,11 +14,11 @@ pub(crate) fn read_configuration(named: Option<&Path>) -> Result<Configuration, 
         return Configuration::read(&places.config).map_err(describe);
     }
     places.create_folders()?;
-    places.configuration()
+    Ok(places.configuration())
 }
 
-pub(crate) fn open_processor(configuration: &Configuration) -> Result<LocalProcessor, String> {
-    LocalProcessor::open(configuration).map_err(describe)
+pub(crate) fn open_workspace(config: Option<&Path>) -> Result<LocalWorkspace, String> {
+    LocalWorkspace::open(read_configuration(config)?).map_err(describe)
 }
 
 pub(crate) fn server_settings(configuration: &Configuration) -> Result<&ServerSettings, String> {

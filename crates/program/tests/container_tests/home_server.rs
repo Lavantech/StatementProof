@@ -14,10 +14,9 @@ const OVERRIDES: &str = "overrides.yaml";
 const PORT: &str = "18420";
 const LONGEST_START: Duration = Duration::from_secs(60);
 const SETTINGS: &str = "\
-[workspaces.home]
-statements = [\"/statements/home\"]
-outbox = \"/exports/home\"
-state = \"/state/home\"
+statements = [\"/statements\"]
+outbox = \"/exports\"
+state = \"/state\"
 
 [server]
 listen = \"0.0.0.0:8420\"
@@ -40,7 +39,7 @@ impl HomeServer {
     pub(crate) fn new() -> Self {
         let turn = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
         let root = tempfile::tempdir().unwrap();
-        for folder in ["statements/home", "exports/home", "state/home", "settings"] {
+        for folder in ["statements", "exports", "state", "settings"] {
             fs::create_dir_all(root.path().join(folder)).unwrap();
         }
         let server = Self { root, _turn: turn };
@@ -54,7 +53,7 @@ impl HomeServer {
     }
 
     pub(crate) fn write(&self, name: &str, content: impl AsRef<[u8]>) {
-        fs::write(self.folder("statements/home").join(name), content).unwrap();
+        fs::write(self.folder("statements").join(name), content).unwrap();
     }
 
     pub(crate) fn make_key(&self) -> String {

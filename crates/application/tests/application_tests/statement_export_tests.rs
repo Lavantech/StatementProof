@@ -4,43 +4,34 @@ use std::collections::{BTreeMap, BTreeSet};
 use statementproof_application::ExportFormat::{Csv, Ofx, Xlsx};
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
 use statementproof_application::{
-    ExportFormat, ExportProblem, ExportReader, ExportScope, ExportWriter, ExportedContents,
-    ExportedFile, ExportedRow, ExportedStatement, ExportedTransaction, FormatTools, Outbox,
-    OutboxProblem, PostedTransaction, PublishedFile, StatementExport, StatementKey, StoreProblem,
-    UnreadableExport, UnwritableExport, VerifiedExport, export_statements,
+    ExportFiles, ExportFormat, ExportProblem, ExportScope, ExportedContents, ExportedFile,
+    ExportedRow, ExportedStatement, ExportedTransaction, Outbox, OutboxProblem, PostedTransaction,
+    PublishedFile, StatementExport, StatementKey, StoreProblem, VerifiedExport, export_statements,
 };
 use statementproof_domain::Fingerprint;
 
 use crate::in_memory_store::InMemoryStore;
 use crate::recorded::{day, key, purchase, recorded, statement};
 
-struct CountingWriter;
-
-struct RefusingWriter;
-
-struct Reads(Result<ExportedContents, UnreadableExport>);
+struct Files {
+    refused: Option<ExportFormat>,
+    read_back: Option<ExportedContents>,
+}
 
 struct RecordingOutbox {
     published: RefCell<Vec<(String, String, Vec<u8>)>>,
     problem: Option<OutboxProblem>,
 }
 
-impl ExportWriter for CountingWriter {
-    fn write(&self, export: &VerifiedExport<'_>) -> Result<Vec<u8>, UnwritableExport> {
-        Ok(format!("{} transactions", export.transactions().len()).into_bytes())
+impl ExportFiles for Files {
+    fn write(&self, format: ExportFormat, export: &VerifiedExport<'_>) -> Option<Vec<u8>> {
+        let file = format!("{} transactions", export.transactions().len());
+        (self.refused != Some(format)).then(|| file.into_bytes())
     }
-}
 
-impl ExportWriter for RefusingWriter {
-    fn write(&self, _: &VerifiedExport<'_>) -> Result<Vec<u8>, UnwritableExport> {
-        Err(UnwritableExport)
-    }
-}
-
-impl ExportReader for Reads {
-    fn read(&self, file: &[u8]) -> Result<ExportedContents, UnreadableExport> {
+    fn read(&self, _: ExportFormat, file: &[u8]) -> Option<ExportedContents> {
         assert!(file.ends_with(b" transactions"));
-        self.0.clone()
+        self.read_back.clone()
     }
 }
 
@@ -131,16 +122,14 @@ fn faithful_copy(transactions: &[PostedTransaction], balance_cents: i64) -> Expo
 fn export(
     scope: ExportScope,
     store: &mut InMemoryStore,
-    copy: Result<ExportedStatement, UnreadableExport>,
+    copy: Option<ExportedStatement>,
     outbox: &RecordingOutbox,
 ) -> Vec<StatementExport> {
-    let reader = Reads(copy.map(ExportedContents::Statement));
-    let tools = FormatTools {
-        format: Ofx,
-        writer: &CountingWriter,
-        reader: &reader,
+    let files = Files {
+        refused: None,
+        read_back: copy.map(ExportedContents::Statement),
     };
-    export_statements(scope, store, &[tools], outbox).unwrap()
+    export_statements(scope, store, &[Ofx].into(), &files, outbox).unwrap()
 }
 
 fn export_rows(
@@ -149,13 +138,12 @@ fn export_rows(
     rows: Vec<ExportedRow>,
     outbox: &RecordingOutbox,
 ) -> Vec<Result<ExportedFile, ExportProblem>> {
-    let reader = Reads(Ok(ExportedContents::Rows(rows)));
-    let tools = FormatTools {
-        format,
-        writer: &CountingWriter,
-        reader: &reader,
+    let files = Files {
+        refused: None,
+        read_back: Some(ExportedContents::Rows(rows)),
     };
-    let exports = export_statements(NewAndCorrected, store, &[tools], outbox).unwrap();
+    let exports =
+        export_statements(NewAndCorrected, store, &[format].into(), &files, outbox).unwrap();
     exports.into_iter().map(|export| export.result).collect()
 }
 
@@ -182,7 +170,7 @@ fn a_file_that_reads_back_the_same_is_published_and_remembered() {
     let exports = export(
         NewAndCorrected,
         &mut store,
-        Ok(faithful_copy(&[cafe()], -10_450)),
+        Some(faithful_copy(&[cafe()], -10_450)),
         &outbox,
     );
 
@@ -205,7 +193,7 @@ fn a_file_that_reads_back_the_same_is_published_and_remembered() {
 fn an_incremental_export_contains_only_what_was_not_exported() {
     let mut store = store(vec![cafe(), hotel()]);
     store.recorded[0].exported = BTreeMap::from([(Ofx, BTreeSet::from([0]))]);
-    let copy = || Ok(faithful_copy(&[hotel()], -100_450));
+    let copy = || Some(faithful_copy(&[hotel()], -100_450));
     let outbox = outbox(None);
 
     let first = export(NewAndCorrected, &mut store, copy(), &outbox);
@@ -221,7 +209,7 @@ fn an_incremental_export_contains_only_what_was_not_exported() {
 fn a_full_export_repeats_what_was_exported_before() {
     let mut store = store(vec![cafe(), hotel()]);
     store.recorded[0].exported = BTreeMap::from([(Ofx, BTreeSet::from([0, 1]))]);
-    let copy = Ok(faithful_copy(&[cafe(), hotel()], -100_450));
+    let copy = Some(faithful_copy(&[cafe(), hotel()], -100_450));
 
     let exports = export(Everything, &mut store, copy, &outbox(None));
 
@@ -255,7 +243,7 @@ fn any_difference_in_the_file_stops_publication() {
         let mut store = store(vec![cafe()]);
         let outbox = outbox(None);
 
-        let exports = export(NewAndCorrected, &mut store, Ok(copy), &outbox);
+        let exports = export(NewAndCorrected, &mut store, Some(copy), &outbox);
 
         assert_eq!(exports, result(Err(ExportProblem::FileDiffers)));
         assert_eq!(outbox.published.into_inner(), []);
@@ -268,7 +256,7 @@ fn a_file_the_reader_cannot_read_is_never_published() {
     let mut store = store(vec![cafe()]);
     let outbox = outbox(None);
 
-    let exports = export(NewAndCorrected, &mut store, Err(UnreadableExport), &outbox);
+    let exports = export(NewAndCorrected, &mut store, None, &outbox);
 
     assert_eq!(exports, result(Err(ExportProblem::FileUnreadable)));
     assert_eq!(outbox.published.into_inner(), []);
@@ -278,7 +266,7 @@ fn a_file_the_reader_cannot_read_is_never_published() {
 #[test]
 fn a_file_that_was_not_published_is_exported_again_next_time() {
     let mut store = store(vec![cafe()]);
-    let copy = || Ok(faithful_copy(&[cafe()], -10_450));
+    let copy = || Some(faithful_copy(&[cafe()], -10_450));
 
     let refused = export(
         NewAndCorrected,
@@ -326,7 +314,7 @@ fn one_blocked_statement_does_not_stop_the_others() {
     let exports = export(
         NewAndCorrected,
         &mut store,
-        Ok(faithful_copy(&[cafe()], -10_450)),
+        Some(faithful_copy(&[cafe()], -10_450)),
         &outbox(None),
     );
 
@@ -348,7 +336,7 @@ fn a_statement_without_its_details_is_only_missed_by_a_full_export() {
     let mut store = store(vec![cafe()]);
     store.recorded[0].details = None;
     store.recorded[0].exported = BTreeMap::from([(Ofx, BTreeSet::from([0]))]);
-    let copy = || Ok(faithful_copy(&[], 0));
+    let copy = || Some(faithful_copy(&[], 0));
 
     let incremental = export(NewAndCorrected, &mut store, copy(), &outbox(None));
     let full = export(Everything, &mut store, copy(), &outbox(None));
@@ -395,21 +383,19 @@ fn every_format_has_its_own_history() {
 fn one_format_that_cannot_hold_a_statement_does_not_stop_the_others() {
     let mut store = store(vec![cafe()]);
     let outbox = outbox(None);
-    let reader = Reads(Ok(ExportedContents::Rows(faithful_rows(&[cafe()]))));
-    let formats = [
-        FormatTools {
-            format: Xlsx,
-            writer: &RefusingWriter,
-            reader: &reader,
-        },
-        FormatTools {
-            format: Csv,
-            writer: &CountingWriter,
-            reader: &reader,
-        },
-    ];
+    let files = Files {
+        refused: Some(Csv),
+        read_back: Some(ExportedContents::Rows(faithful_rows(&[cafe()]))),
+    };
 
-    let exports = export_statements(NewAndCorrected, &mut store, &formats, &outbox).unwrap();
+    let exports = export_statements(
+        NewAndCorrected,
+        &mut store,
+        &[Csv, Xlsx].into(),
+        &files,
+        &outbox,
+    )
+    .unwrap();
 
     let results: Vec<_> = exports
         .into_iter()
@@ -418,15 +404,15 @@ fn one_format_that_cannot_hold_a_statement_does_not_stop_the_others() {
     assert_eq!(
         results,
         [
-            (Xlsx, Err(ExportProblem::DoesNotFitTheFormat)),
-            (Csv, exported(1))
+            (Csv, Err(ExportProblem::DoesNotFitTheFormat)),
+            (Xlsx, exported(1))
         ]
     );
     assert_eq!(
         store.recorded[0].exported,
-        BTreeMap::from([(Csv, BTreeSet::from([0]))])
+        BTreeMap::from([(Xlsx, BTreeSet::from([0]))])
     );
-    assert_eq!(outbox.published.into_inner()[0].1, "csv");
+    assert_eq!(outbox.published.into_inner()[0].1, "xlsx");
 }
 
 #[test]

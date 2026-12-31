@@ -18,8 +18,8 @@ impl Configured {
     }
 
     pub(crate) fn with(files: BankFiles, more: &str) -> Self {
-        let path = files.folder("home", "statementproof.toml");
-        fs::write(&path, files.settings("home", more)).unwrap();
+        let path = files.folder("statementproof.toml");
+        fs::write(&path, files.settings(more)).unwrap();
         Self { files, path }
     }
 }

@@ -43,7 +43,7 @@
         needed: source: tool:
         lib.throwIf (tool.version != needed) ''
           nixpkgs has ${tool.pname} ${tool.version}, but ${baseNameOf source} needs ${needed}.
-          Run "nix flake update nixpkgs", or change the version there, in ci.yml, in CONTRIBUTING.md and in the dev container.
+          Run "nix flake update nixpkgs", or change the version there, in ci.yml and in CONTRIBUTING.md.
         '' tool;
 
       neededBy = script: exactly (versionInScript script) script;

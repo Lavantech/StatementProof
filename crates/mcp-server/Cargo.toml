@@ -9,8 +9,7 @@ publish.workspace = true
 [dependencies]
 statementproof-application.workspace = true
 statementproof-domain.workspace = true
-statementproof-local-processor.workspace = true
-statementproof-statement-text.workspace = true
+statementproof-local-workspace.workspace = true
 axum.workspace = true
 base16ct.workspace = true
 getrandom.workspace = true
@@ -24,7 +23,7 @@ strum.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
-statementproof-pdf-drawing.workspace = true
+statementproof-made-up-statements.workspace = true
 http-body-util.workspace = true
 rmcp = { workspace = true, features = ["client"] }
 rusqlite.workspace = true

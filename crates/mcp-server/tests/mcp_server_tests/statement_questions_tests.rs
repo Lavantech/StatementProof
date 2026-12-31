@@ -8,13 +8,13 @@ use crate::shown_forms::{
     without_facts,
 };
 use crate::synthetic_statement::text_of;
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 #[tokio::test]
 async fn both_printed_values_are_shown_and_the_right_one_can_be_chosen() {
-    let files = BankFiles::new(&["home"]);
+    let files = BankFiles::new();
     let pages = draw_pages(&[&*text_of(0), "New balance|$1,699.75"]);
-    files.write("home", "january.pdf", pages);
+    files.write("january.pdf", pages);
 
     let (result, forms) = read_and_export(&files, |shown, _| {
         accept(match shown {
@@ -155,7 +155,7 @@ async fn a_transaction_that_ai_could_not_date_is_named() {
 #[tokio::test]
 async fn an_answer_never_reaches_a_file_that_changed_meanwhile() {
     let files = with_january(&without_facts(0));
-    let changed = files.folder("home", "statements").join("january.pdf");
+    let changed = files.folder("statements").join("january.pdf");
 
     let readings = [Mood::Careful; 2];
     let (result, forms) = export_with(&files, &readings, move |shown, _| {

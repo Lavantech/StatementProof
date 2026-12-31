@@ -35,7 +35,7 @@ fn configure(statements: &Path, results: &Path) -> PathBuf {
     }
     let configuration = results.join("statementproof.toml");
     let settings = format!(
-        "[workspaces.acceptance]\nstatements = [{statements:?}]\noutbox = {:?}\nstate = {:?}\n",
+        "statements = [{statements:?}]\noutbox = {:?}\nstate = {:?}\n",
         results.join("outbox"),
         results.join("state"),
     );
@@ -77,7 +77,7 @@ async fn every_real_statement_is_recorded_and_exported_once() {
     assert_eq!(causes, [&Value::Null; 0]);
     assert_eq!(again["exports"], json!([]));
     let listed = ask(&assistant, "list_statements").await;
-    let statements = &listed["workspaces"][0]["files"]["pdf"];
+    let statements = &listed["files"]["pdf"];
     println!("{statements} statements exported");
     assert_ne!(*statements, 0);
     let files = fs::read_dir(results.join("outbox")).unwrap().count();

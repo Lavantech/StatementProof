@@ -10,7 +10,7 @@ use rmcp::service::{
 };
 use rmcp::{ClientHandler, RoleClient};
 use serde_json::{Value, json};
-use statementproof_local_processor::{Configuration, LocalProcessor};
+use statementproof_local_workspace::{Configuration, LocalWorkspace};
 use statementproof_mcp_server::{ServerStopped, serve_assistant};
 use tokio::io::{duplex, split};
 use tokio::task::JoinHandle;
@@ -142,11 +142,10 @@ impl Assistant {
         way: ClientLifecycleMode,
     ) -> Self {
         let configuration = Configuration::parse(configuration).unwrap();
-        let settings = configuration.assistant;
-        let processor = LocalProcessor::open(&configuration).unwrap();
+        let workspace = LocalWorkspace::open(configuration).unwrap();
         let (assistant_end, server_end) = duplex(BUFFER);
         let (requests, responses) = split(server_end);
-        let server = tokio::spawn(serve_assistant(processor, settings, requests, responses));
+        let server = tokio::spawn(serve_assistant(workspace, requests, responses));
         let client = serve_client_with_lifecycle(owner.clone(), assistant_end, way);
         Self {
             client: client.await.unwrap(),

@@ -1,18 +1,13 @@
 use std::collections::BTreeMap;
-use std::fmt;
 use std::ops::RangeInclusive;
+
+use statementproof_domain::{DateOrder, private_debug};
 
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct PrintedText {
     pub pages: Vec<PrintedPage>,
     pub date_orders: Vec<DateOrder>,
     pub transaction_ids: BTreeMap<(usize, usize), String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DateOrder {
-    MonthFirst,
-    DayFirst,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -75,20 +70,5 @@ impl PrintedPage {
     }
 }
 
-impl fmt::Debug for PrintedText {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("PrintedText")
-            .field("pages", &self.pages)
-            .finish_non_exhaustive()
-    }
-}
-
-impl fmt::Debug for PrintedPage {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("PrintedPage")
-            .field("number", &self.number)
-            .finish_non_exhaustive()
-    }
-}
+private_debug!(PrintedText { pages });
+private_debug!(PrintedPage { number });

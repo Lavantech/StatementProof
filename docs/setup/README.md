@@ -56,7 +56,7 @@ StatementProof needs no configuration file. It creates two folders on the first 
 | What | Where |
 | --- | --- |
 | Exported files | `~/StatementProof/exports` |
-| Database | `~/.local/share/statementproof/personal`, or in the folder of the variable `XDG_DATA_HOME` |
+| Database | `~/.local/share/statementproof`, or in the folder of the variable `XDG_DATA_HOME` |
 
 Only you can read them. Statements stay where they are, and nothing in their folder is changed.
 
@@ -66,7 +66,7 @@ A permission counts for the folder and everything in it, and is remembered. This
 statementproof folders
 ```
 
-Write a [configuration file](../settings/README.md) when you want other places, several workspaces or another export format.
+Write a [configuration file](../settings/README.md) when you want other places or another export format.
 
 Running `setup` again changes no statement and no database. When others can read a folder from your configuration file, `setup` leaves it as it is, and every run says so.
 
@@ -90,7 +90,7 @@ gh attestation verify statementproof-aarch64-apple-darwin.tar.gz --repo Lavantec
 
 **Homebrew says that the Command Line Tools are too old.** Homebrew then installs nothing until macOS has updated them. Do that, or use the line without Homebrew, which does not need them.
 
-**The program does not start.** Run `statementproof mcp` in a terminal. It names the folder, workspace or setting that is wrong.
+**The program does not start.** Run `statementproof mcp` in a terminal. It names the folder or setting that is wrong.
 
 **The folder cannot be read.** macOS protects some folders, such as Downloads, Documents and Desktop. Open System Settings, then **Privacy & Security** and **Files and Folders**, and allow the program in which your assistant runs, such as your terminal.
 

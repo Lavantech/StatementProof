@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 statementproof-domain.workspace = true
+serde.workspace = true
 strum.workspace = true
 
 [lints]

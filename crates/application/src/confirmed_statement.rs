@@ -1,7 +1,7 @@
+use statementproof_domain::{
+    AmountOwed, Currency, Date, MaskedAccount, StatementPeriod, private_debug,
+};
 use std::collections::BTreeSet;
-use std::fmt;
-
-use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
 
 use crate::{Confirmation, Evidence, StatementEvidence};
 
@@ -52,10 +52,4 @@ fn fill_gap<T: Clone>(evidence: &Evidence<T>, confirmed: Option<&T>) -> Evidence
     }
 }
 
-impl fmt::Debug for ConfirmedStatement {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("ConfirmedStatement")
-            .finish_non_exhaustive()
-    }
-}
+private_debug!(ConfirmedStatement {});

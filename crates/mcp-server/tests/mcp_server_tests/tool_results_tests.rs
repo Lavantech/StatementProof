@@ -8,25 +8,25 @@ use crate::full_disk::{accept_results, refuse_results};
 use crate::mood::Mood;
 use crate::synthetic_statement::{pdf_of, text_of};
 use serde_json::{Value, json};
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 fn with_a_wrong_balance(month: usize) -> Vec<u8> {
     draw_pages(&[text_of(month).replace("$615.50", "$616.50")])
 }
 
 fn one_of_each() -> BankFiles {
-    let files = BankFiles::new(&["home", "unread"]);
-    files.add_month("home", 0);
-    files.write("home", "copy.pdf", pdf_of(0));
-    files.write("home", "damaged.pdf", "%PDF-1.7 damaged");
-    files.write("home", "differs.pdf", with_a_wrong_balance(1));
-    files.write("home", "notes.txt", "SYNTHETIC NOTES");
-    files.write("home", "january.csv", "SYNTHETIC CSV");
+    let files = BankFiles::new();
+    files.add_month(0);
+    files.write("copy.pdf", pdf_of(0));
+    files.write("damaged.pdf", "%PDF-1.7 damaged");
+    files.write("differs.pdf", with_a_wrong_balance(1));
+    files.write("notes.txt", "SYNTHETIC NOTES");
+    files.write("january.csv", "SYNTHETIC CSV");
     files
 }
 
 async fn assistant(files: &BankFiles) -> Assistant {
-    Assistant::connect(&files.settings("home", "")).await
+    Assistant::connect(&files.settings("")).await
 }
 
 fn january(problem: Option<&str>) -> Value {
@@ -41,17 +41,17 @@ fn january(problem: Option<&str>) -> Value {
 
 #[tokio::test]
 async fn results_that_cannot_be_saved_are_reported() {
-    let files = BankFiles::new(&["home"]);
-    files.add_month("home", 0);
+    let files = BankFiles::new();
+    files.add_month(0);
     let assistant = assistant(&files).await;
     assistant.read_pages(Mood::Careful).await;
-    refuse_results(&files, "home");
+    refuse_results(&files);
 
     assert_eq!(
         assistant.refusal("export_statements", json!({})).await,
         json!({"error": "state_unavailable"})
     );
-    accept_results(&files, "home");
+    accept_results(&files);
     let result = assistant.ask("export_statements", json!({})).await;
     assert_eq!(result["exports"], january(None));
 }
@@ -59,41 +59,23 @@ async fn results_that_cannot_be_saved_are_reported() {
 #[tokio::test]
 async fn the_files_are_counted_by_what_can_be_done_with_them() {
     let files = one_of_each();
-    let link = files.folder("unread", "statements").join("linked.pdf");
-    symlink("/etc/hosts", link).unwrap();
-    let both = format!(
-        "{}{}",
-        files.settings("home", ""),
-        files.settings("unread", "")
-    );
-    let assistant = Assistant::connect(&both).await;
+    symlink("/etc/hosts", files.folder("statements").join("link.pdf")).unwrap();
 
     assert_eq!(
-        assistant.ask("list_statements", json!({})).await,
-        json!({"workspaces": [
-            {
-                "workspace": "home",
-                "files": {
-                    "pdf": 3,
-                    "exact_copies": 1,
-                    "not_opened": 0,
-                    "not_pdf": 2
-                },
-                "recorded_statements": [],
-                "statement_gaps": []
+        assistant(&files)
+            .await
+            .ask("list_statements", json!({}))
+            .await,
+        json!({
+            "files": {
+                "pdf": 3,
+                "exact_copies": 1,
+                "not_opened": 1,
+                "not_pdf": 2
             },
-            {
-                "workspace": "unread",
-                "files": {
-                    "pdf": 0,
-                    "exact_copies": 0,
-                    "not_opened": 1,
-                    "not_pdf": 0
-                },
-                "recorded_statements": [],
-                "statement_gaps": []
-            }
-        ]})
+            "recorded_statements": [],
+            "statement_gaps": []
+        })
     );
 }
 
@@ -109,7 +91,6 @@ async fn every_statement_is_exported_or_waits_with_its_reasons() {
     assert_eq!(
         assistant.export(json!({})).await,
         json!({
-            "workspace": "home",
             "exports": january(None),
             "waiting": [
                 {
@@ -131,17 +112,17 @@ async fn every_statement_is_exported_or_waits_with_its_reasons() {
             "statement_gaps": []
         })
     );
-    assert_eq!(file_names(&files.folder("home", "outbox")).len(), 1);
+    assert_eq!(file_names(&files.folder("outbox")).len(), 1);
 }
 
 #[tokio::test]
 async fn files_that_are_not_read_are_counted() {
-    let files = BankFiles::new(&["home"]);
-    files.add_month("home", 0);
-    files.write("home", "january.csv", "SYNTHETIC CSV");
-    let elsewhere = files.folder("home", "state").join("elsewhere.pdf");
+    let files = BankFiles::new();
+    files.add_month(0);
+    files.write("january.csv", "SYNTHETIC CSV");
+    let elsewhere = files.folder("state").join("elsewhere.pdf");
     fs::write(&elsewhere, pdf_of(2)).unwrap();
-    let link = files.folder("home", "statements").join("link.pdf");
+    let link = files.folder("statements").join("link.pdf");
     symlink(&elsewhere, link).unwrap();
 
     let exported = assistant(&files).await.export(json!({})).await;
@@ -153,8 +134,8 @@ async fn files_that_are_not_read_are_counted() {
 
 #[tokio::test]
 async fn a_recorded_statement_shows_its_days_and_what_was_not_exported() {
-    let files = BankFiles::new(&["home"]);
-    files.add_month("home", 0);
+    let files = BankFiles::new();
+    files.add_month(0);
     let assistant = assistant(&files).await;
     let recorded = |not_exported: usize| {
         json!([{
@@ -166,10 +147,10 @@ async fn a_recorded_statement_shows_its_days_and_what_was_not_exported() {
     };
     let statements = async || {
         let listed = assistant.ask("list_statements", json!({})).await;
-        listed["workspaces"][0]["recorded_statements"].clone()
+        listed["recorded_statements"].clone()
     };
 
-    let outbox = files.folder("home", "outbox");
+    let outbox = files.folder("outbox");
     fs::set_permissions(&outbox, Permissions::from_mode(0o500)).unwrap();
     assistant.export(json!({})).await;
     assert_eq!(statements().await, recorded(2));
@@ -181,8 +162,8 @@ async fn a_recorded_statement_shows_its_days_and_what_was_not_exported() {
 
 #[tokio::test]
 async fn an_export_repeats_a_file_only_when_everything_is_asked_for() {
-    let files = BankFiles::new(&["home"]);
-    files.add_month("home", 0);
+    let files = BankFiles::new();
+    files.add_month(0);
     let assistant = assistant(&files).await;
 
     let first = assistant.export(json!({})).await;
@@ -200,11 +181,11 @@ async fn an_export_repeats_a_file_only_when_everything_is_asked_for() {
 
 #[tokio::test]
 async fn an_export_that_fails_says_why() {
-    let files = BankFiles::new(&["home"]);
-    files.add_month("home", 0);
+    let files = BankFiles::new();
+    files.add_month(0);
     let assistant = assistant(&files).await;
     assistant.export(json!({})).await;
-    let outbox = files.folder("home", "outbox");
+    let outbox = files.folder("outbox");
     let exported = outbox.join(&file_names(&outbox)[0]);
     fs::write(exported, "something else").unwrap();
 
@@ -222,9 +203,9 @@ async fn an_export_that_fails_says_why() {
 
 #[tokio::test]
 async fn a_forgotten_statement_keeps_its_days_only() {
-    let files = BankFiles::new(&["home"]);
-    files.add_month("home", 0);
-    let short = files.settings("home", "retention = { hybrid = { days_after_export = 0 } }");
+    let files = BankFiles::new();
+    files.add_month(0);
+    let short = files.settings("retention = { hybrid = { days_after_export = 0 } }");
     let first = Assistant::connect(&short).await;
     first.export(json!({})).await;
     first.leave().await.unwrap();
@@ -233,7 +214,7 @@ async fn a_forgotten_statement_keeps_its_days_only() {
 
     let listed = second.ask("list_statements", json!({})).await;
     assert_eq!(
-        listed["workspaces"][0]["recorded_statements"],
+        listed["recorded_statements"],
         json!([{
             "first_day": "2020-01-01",
             "last_day": "2020-01-28",
@@ -249,10 +230,10 @@ async fn a_forgotten_statement_keeps_its_days_only() {
 
 #[tokio::test]
 async fn a_database_that_disappears_is_reported() {
-    let files = BankFiles::new(&["home"]);
-    files.add_month("home", 0);
+    let files = BankFiles::new();
+    files.add_month(0);
     let assistant = assistant(&files).await;
-    let state = files.folder("home", "state");
+    let state = files.folder("state");
     let database = state.join(&file_names(&state)[0]);
     fs::write(database, "not a database").unwrap();
 

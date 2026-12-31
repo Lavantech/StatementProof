@@ -21,9 +21,7 @@ async fn permit(home: &Home, name: &str) -> PathBuf {
 
 fn listed(folders: &[&Path]) -> String {
     let lines = folders.iter().map(|folder| folder.display());
-    lines
-        .map(|folder| format!("personal: {folder}\n"))
-        .collect()
+    lines.map(|folder| format!("{folder}\n")).collect()
 }
 
 #[tokio::test]

@@ -3,19 +3,16 @@ use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use statementproof_local_processor::Configuration;
+use statementproof_local_workspace::Configuration;
 
 const EVERYONE_ELSE: u32 = 0o077;
 
 pub(crate) fn warnings(configuration: &Configuration) -> io::Result<Vec<String>> {
     let mut warnings = Vec::new();
-    for workspace in configuration.workspaces.values() {
-        let folders = &workspace.folders;
-        let others = [&folders.outbox, &folders.state];
-        for folder in folders.statements.iter().chain(others) {
-            if is_open_to_others(folder)? {
-                warnings.push(warning(folder));
-            }
+    let others = [&configuration.outbox, &configuration.state];
+    for folder in configuration.statements.iter().chain(others) {
+        if is_open_to_others(folder)? {
+            warnings.push(warning(folder));
         }
     }
     Ok(warnings)

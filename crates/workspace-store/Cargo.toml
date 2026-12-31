@@ -11,6 +11,7 @@ statementproof-domain.workspace = true
 statementproof-application.workspace = true
 rusqlite.workspace = true
 rusqlite_migration.workspace = true
+serde.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

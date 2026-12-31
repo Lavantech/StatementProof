@@ -1,7 +1,6 @@
-use std::fmt;
 use std::path::{Path, PathBuf};
 
-use statementproof_domain::Fingerprint;
+use statementproof_domain::{Fingerprint, private_debug};
 
 pub trait StatementSource {
     fn list(&self) -> Result<FileListing, TooManyFiles>;
@@ -62,16 +61,5 @@ impl StatementFile {
     }
 }
 
-impl fmt::Debug for StatementFile {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("StatementFile")
-            .finish_non_exhaustive()
-    }
-}
-
-impl fmt::Debug for Document {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("Document").finish_non_exhaustive()
-    }
-}
+private_debug!(StatementFile {});
+private_debug!(Document {});

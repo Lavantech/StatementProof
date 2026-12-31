@@ -9,7 +9,7 @@ use crate::bank_files::BankFiles;
 use crate::file_names::file_names;
 use crate::mood::Mood;
 use crate::synthetic_statement::text_of;
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 pub(crate) fn january() -> Value {
     json!({
@@ -48,8 +48,8 @@ pub(crate) fn message(form: &Value) -> &str {
 }
 
 pub(crate) fn with_january(text: &str) -> BankFiles {
-    let files = BankFiles::new(&["home"]);
-    files.write("home", "january.pdf", draw_pages(&[text]));
+    let files = BankFiles::new();
+    files.write("january.pdf", draw_pages(&[text]));
     files
 }
 
@@ -60,7 +60,7 @@ pub(crate) fn without_facts(month: usize) -> String {
 }
 
 pub(crate) fn ofx_in(files: &BankFiles) -> String {
-    let outbox = files.folder("home", "outbox");
+    let outbox = files.folder("outbox");
     let names = file_names(&outbox);
     assert_eq!(names.len(), 1);
     fs::read_to_string(outbox.join(&names[0])).unwrap()
@@ -72,7 +72,7 @@ pub(crate) async fn export(
     way: ClientLifecycleMode,
     answer: impl Fn(usize, &Value) -> ElicitResult + Send + Sync + 'static,
 ) -> (Value, Vec<Value>) {
-    let configuration = files.settings("home", "");
+    let configuration = files.settings("");
     let owner = Owner::answering(answer);
     let assistant = Assistant::connect_for(owner, &configuration, way).await;
     let result = assistant.export_after(readings, json!({})).await;

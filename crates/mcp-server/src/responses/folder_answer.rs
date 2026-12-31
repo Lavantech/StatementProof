@@ -3,7 +3,6 @@ use serde::Serialize;
 
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct FolderAnswer {
-    workspace: String,
     permission: Permission,
     #[serde(skip_serializing_if = "Option::is_none")]
     question: Option<String>,
@@ -18,21 +17,20 @@ enum Permission {
 }
 
 impl FolderAnswer {
-    pub(crate) fn given(workspace: String) -> Self {
-        Self::new(workspace, Permission::Given, None)
+    pub(crate) fn given() -> Self {
+        Self::new(Permission::Given, None)
     }
 
-    pub(crate) fn refused(workspace: String) -> Self {
-        Self::new(workspace, Permission::Refused, None)
+    pub(crate) fn refused() -> Self {
+        Self::new(Permission::Refused, None)
     }
 
-    pub(crate) fn open(workspace: String, question: String) -> Self {
-        Self::new(workspace, Permission::AskTheUser, Some(question))
+    pub(crate) fn open(question: String) -> Self {
+        Self::new(Permission::AskTheUser, Some(question))
     }
 
-    fn new(workspace: String, permission: Permission, question: Option<String>) -> Self {
+    fn new(permission: Permission, question: Option<String>) -> Self {
         Self {
-            workspace,
             permission,
             question,
         }

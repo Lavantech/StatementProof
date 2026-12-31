@@ -6,8 +6,8 @@ use crate::file_names::file_names;
 use crate::shown_forms::{january, with_january, without_facts};
 
 fn with_one_month() -> BankFiles {
-    let files = BankFiles::new(&["home"]);
-    files.add_month("home", 0);
+    let files = BankFiles::new();
+    files.add_month(0);
     files
 }
 
@@ -25,7 +25,7 @@ fn formats_in(result: &Value) -> Vec<&str> {
 }
 
 fn endings(files: &BankFiles) -> Vec<String> {
-    let names = file_names(&files.folder("home", "outbox")).into_iter();
+    let names = file_names(&files.folder("outbox")).into_iter();
     let mut endings: Vec<String> = names
         .map(|name| name.rsplit_once('.').unwrap().1.to_owned())
         .collect();
@@ -36,7 +36,7 @@ fn endings(files: &BankFiles) -> Vec<String> {
 #[tokio::test]
 async fn the_user_can_ask_for_any_format_and_each_one_remembers_its_own_exports() {
     let files = with_one_month();
-    let assistant = Assistant::connect(&files.settings("home", "")).await;
+    let assistant = Assistant::connect(&files.settings("")).await;
     let export = async |formats: Value| {
         let result = assistant.export(json!({ "formats": formats }));
         formats_in(&result.await).join(" ")
@@ -52,7 +52,7 @@ async fn the_user_can_ask_for_any_format_and_each_one_remembers_its_own_exports(
 #[tokio::test]
 async fn the_configuration_chooses_the_formats_nobody_asked_for() {
     let files = with_one_month();
-    let settings = files.settings("home", "export_formats = [\"xlsx\", \"ofx\"]");
+    let settings = files.settings("export_formats = [\"xlsx\", \"ofx\"]");
     let assistant = Assistant::connect(&settings).await;
 
     let result = assistant.export(json!({})).await;
@@ -64,7 +64,7 @@ async fn the_configuration_chooses_the_formats_nobody_asked_for() {
 #[tokio::test]
 async fn an_answer_in_words_continues_with_the_same_format() {
     let files = with_january(&without_facts(0));
-    let settings = files.settings("home", "[assistant]\nmay_pass_answers = true");
+    let settings = files.settings("[assistant]\nmay_pass_answers = true");
     let assistant = Assistant::connect(&settings).await;
     let formats = json!(["csv"]);
     let request = json!({ "formats": formats });

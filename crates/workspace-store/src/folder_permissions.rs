@@ -11,11 +11,11 @@ use crate::workspace_store::store_problem;
 
 impl WorkspaceStore {
     pub fn permitted_folders(&self) -> Result<BTreeSet<PathBuf>, StoreProblem> {
-        read_folders(&self.connection).map_err(store_problem)
+        read_folders(&self.connection()).map_err(store_problem)
     }
 
     pub fn permit_folder(&self, real_path: &Path) -> Result<(), StoreProblem> {
-        self.connection
+        self.connection()
             .execute(
                 "INSERT OR IGNORE INTO permitted_folders (real_path) VALUES (?1)",
                 [real_path.as_os_str().as_bytes()],
@@ -25,7 +25,7 @@ impl WorkspaceStore {
     }
 
     pub fn forget_folder(&self, real_path: &Path) -> Result<bool, StoreProblem> {
-        self.connection
+        self.connection()
             .execute(
                 "DELETE FROM permitted_folders WHERE real_path = ?1",
                 [real_path.as_os_str().as_bytes()],

@@ -4,19 +4,19 @@ use rmcp::handler::server::tool::IntoCallToolResult;
 use rmcp::handler::server::wrapper::Json;
 use rmcp::model::CallToolResponse;
 use serde_json::Value;
-use statementproof_local_processor::AssistantSettings;
+use statementproof_local_workspace::AssistantSettings;
 
 use crate::asked_questions::AskedQuestions;
 use crate::export_run::{Asking, Export, ExportRun, Step};
 use crate::form_window::{FormWindow, Reply, ask_on_a_retry, replies_on_a_retry};
 use crate::requests::ExportRequest;
 use crate::tool_problem::ToolProblem;
-use crate::workspace_access::{Place, WorkspaceAccess};
+use crate::workspace_access::WorkspaceAccess;
 
 const MOST_FORMS: usize = 200;
 
 pub(crate) struct ExportConversation<'a> {
-    pub(crate) workspaces: &'a WorkspaceAccess,
+    pub(crate) workspace: &'a WorkspaceAccess,
     pub(crate) asked: &'a AskedQuestions,
     pub(crate) settings: AssistantSettings,
     pub(crate) window: FormWindow<'a>,
@@ -90,17 +90,12 @@ impl ExportConversation<'_> {
         replies: Option<Vec<(String, Reply)>>,
         asking: Asking,
     ) -> Result<(ExportRun, Step), ToolProblem> {
-        let place = Place {
-            workspace: request.workspace.clone(),
-            folder: request.folder.clone(),
-        };
         let scope = request.scope.into();
         let formats = request.formats.iter().copied().map(Into::into).collect();
         let asked = self.asked.clone();
-        self.workspaces
-            .within(place, move |name, workspace| {
+        self.workspace
+            .within(request.folder.clone(), move |workspace| {
                 let export = Export {
-                    name,
                     workspace,
                     scope,
                     formats,

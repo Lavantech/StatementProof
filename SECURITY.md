@@ -12,19 +12,19 @@ The owner answers within seven days and says whether the report is confirmed. A 
 
 ## Opening files
 
-Each workspace has its own list of permitted folders, and only files inside them are opened. The owner writes them into the configuration file or [permits them in the conversation](#permitting-a-folder). `cap-std` resolves every path from the open folder, one step at a time. A path with `..`, an absolute path or a link that leads outside is refused, even when a file is replaced by a link after it was listed. Folders of two workspaces may not overlap, so a file cannot belong to both. A hard link cannot be told apart from an ordinary file, so do not create one in a permitted folder for a file that should stay private.
+Only files inside a permitted folder are opened. The owner writes these folders into the configuration file or [permits them in the conversation](#permitting-a-folder). `cap-std` resolves every path from the open folder, one step at a time. A path with `..`, an absolute path or a link that leads outside is refused, even when a file is replaced by a link after it was listed. A hard link cannot be told apart from an ordinary file, so do not create one in a permitted folder for a file that should stay private.
 
-Statement files are opened for reading only. Nothing in their folders is written, moved or deleted, and no write permission is needed there. Only names that end in `.pdf` are opened. Other files are counted, never read. Hidden files are ignored, unless a link with a visible name leads to one in the same folder. A file over 20 MB is refused, and so is a workspace with more than 10,000 files and folders. File names can hold account digits, so debug output leaves them out.
+Statement files are opened for reading only. Nothing in their folders is written, moved or deleted, and no write permission is needed there. Only names that end in `.pdf` are opened. Other files are counted, never read. Hidden files are ignored, unless a link with a visible name leads to one in the same folder. A file over 20 MB is refused, and so are more than 10,000 files and folders at once. File names can hold account digits, so debug output leaves them out.
 
 ## Writing an export
 
-Each workspace has one outbox, and it may not overlap any other folder of any workspace. Only a statement that passed every check is exported. Each file is read back by separate code and compared with the verified statement before it is published. A file that differs in any way is never published.
+There is one outbox, and it may not overlap any other folder. Only a statement that passed every check is exported. Each file is read back by separate code and compared with the verified statement before it is published. A file that differs in any way is never published.
 
 A file appears in the outbox complete or not at all. A file that is already there is never overwritten, unless another program creates the same name in the very moment between the check and the write. Publishing the same content again leaves the content alone. Only the owner's user account can read or write the file. If others were allowed to read it, publishing it again takes that away. It is not encrypted. It holds dates, amounts, descriptions, any transaction IDs from the bank and the last four digits of the account number, never the full number. Its name holds those four digits and the balance date.
 
 ## Keeping state
 
-Each workspace has one state folder with its own SQLite file, so no query can reach another workspace. It may not overlap any other folder of any workspace. Only the owner's user account can read or write the file, and a link in its place is refused. A database that others can read, for example after a restore, becomes private when StatementProof opens it. The folder itself keeps the rights the owner gave it.
+There is one state folder with one SQLite file. It may not overlap any other folder. Only the owner's user account can read or write the file, and a link in its place is refused. A database that others can read, for example after a restore, becomes private when StatementProof opens it. The folder itself keeps the rights the owner gave it.
 
 The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs and balances of recorded statements, the answers of the owner, what the assistant read from a PDF, the last four digits of account numbers, fingerprints of source files, the names of exported files and the paths of permitted folders. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
 
@@ -66,7 +66,7 @@ An assistant that can write files or use a terminal could still change the confi
 
 The program does not encrypt. The owner puts a private network or a reverse proxy with HTTPS in front of it. To make a forgotten step visible, the program answers only to `localhost` and to the one HTTPS name in the configuration. An assistant that uses the IP address of the server is refused. Another program can claim any name in its request, so this rule guards against mistakes and web pages, not against an attacker in the network. That one still needs the key. The same rule stops a web page that points its own name at this computer. StatementProof cannot tell whether the proxy really encrypts.
 
-An assistant needs a key of 256 random bits in every request. The key is shown once, and the file holds only its SHA-256 hash. A new key replaces the earlier one after a restart. There is one key for every assistant and every workspace. A request from a web page is refused, even with the key. The key gives access to the tools and nothing else. Whoever has it can also answer the questions, so keep it like a password.
+An assistant needs a key of 256 random bits in every request. The key is shown once, and the file holds only its SHA-256 hash. A new key replaces the earlier one after a restart. There is one key for every assistant. A request from a web page is refused, even with the key. The key gives access to the tools and nothing else. Whoever has it can also answer the questions, so keep it like a password.
 
 The program sets no limit on slow or many connections. Let only your own devices reach it, or use a reverse proxy that limits them.
 
@@ -90,5 +90,5 @@ The assistant finds the transactions on a page, so its model gets the text of ea
 
 ## Rules for changes
 
-- Keep application state isolated by workspace. Do not log financial values or statement text. An internal error prints only its place in the code. Encrypted retention of original documents requires explicit opt-in. Never delete user-owned sources.
+- Do not log financial values or statement text. An internal error prints only its place in the code. Encrypted retention of original documents requires explicit opt-in. Never delete user-owned sources.
 - Use synthetic fixtures in CI. Ignore patterns reduce accidental inclusion but do not detect sensitive data embedded in source, documentation or arbitrary files.

@@ -1,6 +1,6 @@
 # Exports
 
-Ask your assistant to export your statements, and name a format if you want, such as "export my statements as XLSX". Without a name, StatementProof writes the formats in the setting [`export_formats`](../settings/README.md#workspaces). The files appear in your export folder.
+Ask your assistant to export your statements, and name a format if you want, such as "export my statements as XLSX". Without a name, StatementProof writes the formats in the setting [`export_formats`](../settings/README.md#folders-and-exports). The files appear in your export folder.
 
 | Format | Use it for |
 | --- | --- |

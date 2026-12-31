@@ -1,7 +1,5 @@
+use statementproof_domain::{Fingerprint, private_debug};
 use std::collections::BTreeMap;
-use std::fmt;
-
-use statementproof_domain::Fingerprint;
 
 use crate::StoreProblem;
 
@@ -37,12 +35,7 @@ pub struct ProposedTransaction {
     pub direction: Direction,
 }
 
-impl fmt::Debug for ProposedTransaction {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("ProposedTransaction")
-            .field("first_line", &self.first_line)
-            .field("last_line", &self.last_line)
-            .finish_non_exhaustive()
-    }
-}
+private_debug!(ProposedTransaction {
+    first_line,
+    last_line
+});

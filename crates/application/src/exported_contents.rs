@@ -1,6 +1,4 @@
-use std::fmt;
-
-use statementproof_domain::Date;
+use statementproof_domain::{Date, private_debug};
 
 use crate::{PostedTransaction, VerifiedExport};
 
@@ -91,26 +89,6 @@ impl ExportedTransaction {
     }
 }
 
-impl fmt::Debug for ExportedStatement {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("ExportedStatement")
-            .finish_non_exhaustive()
-    }
-}
-
-impl fmt::Debug for ExportedRow {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("ExportedRow")
-            .finish_non_exhaustive()
-    }
-}
-
-impl fmt::Debug for ExportedTransaction {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("ExportedTransaction")
-            .finish_non_exhaustive()
-    }
-}
+private_debug!(ExportedStatement {});
+private_debug!(ExportedRow {});
+private_debug!(ExportedTransaction {});

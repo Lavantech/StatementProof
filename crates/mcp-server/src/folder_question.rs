@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use rmcp::handler::server::tool::IntoCallToolResult;
 use rmcp::handler::server::wrapper::Json;
@@ -14,7 +15,7 @@ use crate::tool_problem::ToolProblem;
 use crate::workspace_access::WorkspaceAccess;
 
 pub(crate) struct FolderQuestion<'a> {
-    pub(crate) workspaces: &'a WorkspaceAccess,
+    pub(crate) workspace: &'a WorkspaceAccess,
     pub(crate) asked: &'a AskedQuestions,
     pub(crate) window: FormWindow<'a>,
 }
@@ -26,11 +27,11 @@ impl FolderQuestion<'_> {
         replies: BTreeMap<String, Value>,
     ) -> Result<CallToolResponse, ToolProblem> {
         let folder = self
-            .workspaces
-            .find_folder(request.workspace, request.folder);
-        let (workspace, folder) = folder.await?;
+            .workspace
+            .run(move |workspace| Ok(workspace.find_folder(Path::new(&request.folder))?))
+            .await?;
         if folder.is_permitted {
-            return answer(FolderAnswer::given(workspace));
+            return answer(FolderAnswer::given());
         }
         let form = folder_form(&folder.real_path);
         let mut replies = replies_on_a_retry(replies).into_iter();
@@ -45,18 +46,19 @@ impl FolderQuestion<'_> {
         };
         let is_given = match reply {
             Some((_, reply)) => matches!(reply, Reply::Answered(_)),
-            None if request.user_agreed && self.asked.forget(&workspace, &form.id) => true,
+            None if request.user_agreed && self.asked.forget(&form.id) => true,
             None => {
-                self.asked.remember(&workspace, std::slice::from_ref(&form));
-                return answer(FolderAnswer::open(workspace, form.message));
+                self.asked.remember(std::slice::from_ref(&form));
+                return answer(FolderAnswer::open(form.message));
             }
         };
         if !is_given {
-            return answer(FolderAnswer::refused(workspace));
+            return answer(FolderAnswer::refused());
         }
-        let permitted = self.workspaces.permit(workspace.clone(), folder.real_path);
-        permitted.await?;
-        answer(FolderAnswer::given(workspace))
+        self.workspace
+            .run(move |workspace| Ok(workspace.permit(&folder.real_path)?))
+            .await?;
+        answer(FolderAnswer::given())
     }
 }
 

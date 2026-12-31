@@ -13,7 +13,7 @@ const REDUCES_DEBT: &str = "reduces_debt";
 
 impl ProposalStore for WorkspaceStore {
     fn proposals(&self, pdf: &Fingerprint) -> Result<ProposedPages, StoreProblem> {
-        read_pages(&self.connection, pdf).map_err(store_problem)
+        read_pages(&self.connection(), pdf).map_err(store_problem)
     }
 
     fn record_proposals(
@@ -22,7 +22,8 @@ impl ProposalStore for WorkspaceStore {
         page: usize,
         proposals: &[ProposedTransaction],
     ) -> Result<(), StoreProblem> {
-        let transaction = self.connection.transaction().map_err(store_problem)?;
+        let mut connection = self.connection();
+        let transaction = connection.transaction().map_err(store_problem)?;
         transaction
             .execute(
                 "INSERT INTO ai_page_readings (pdf_sha256, page) VALUES (?1, ?2)",
@@ -55,7 +56,7 @@ impl ProposalStore for WorkspaceStore {
     }
 
     fn discard_proposals(&mut self, pdf: &Fingerprint) -> Result<(), StoreProblem> {
-        self.connection
+        self.connection()
             .execute(
                 "DELETE FROM ai_page_readings WHERE pdf_sha256 = ?1",
                 [pdf.sha256().as_slice()],

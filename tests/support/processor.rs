@@ -1,28 +1,23 @@
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use statementproof_application::{
-    AssessmentRules, EvidenceMemory, ExportFormat, ExportReader, ExportScope, ExportWriter,
-    FormatTools, ItemResult, MissingPostingDates, PrintedPage, ProposalReader, ProposedTransaction,
-    StatementExport, StatementIntake, export_statements, process_statements, record_reading,
-    take_in_statements, unread_pages,
+    AssessmentRules, EvidenceMemory, ExportFormat, ExportScope, ItemResult, MissingPostingDates,
+    PrintedPage, ProposalReader, ProposedTransaction, StatementExport, StatementIntake,
+    export_statements, process_statements, record_reading, take_in_statements, unread_pages,
 };
-use statementproof_csv_xlsx_export::{CsvReader, CsvWriter, XlsxReader, XlsxWriter};
-use statementproof_ofx_export::{OfxReader, OfxWriter};
+use statementproof_export_files::OfxCsvXlsx;
 use statementproof_pdf_statements::PdfStatementReader;
-use statementproof_statement_files::{DeclaredFolders, StatementFolders, Workspace, Workspaces};
+use statementproof_statement_files::{StatementFolders, Workspace};
 use statementproof_workspace_store::{Retention, WorkspaceStore};
 
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 use crate::careful_reader::read_carefully;
 
-const WORKSPACE: &str = "home";
-
 pub(crate) struct Processor {
     root: PathBuf,
-    workspaces: Workspaces,
+    workspace: Workspace,
 }
 
 impl Processor {
@@ -32,15 +27,11 @@ impl Processor {
             fs::create_dir_all(&folder).unwrap();
             folder
         };
-        let folders = DeclaredFolders {
-            statements: vec![folder("statements")],
-            outbox: folder("outbox"),
-            state: folder("state"),
-        };
-        let declared = BTreeMap::from([(WORKSPACE.to_owned(), folders)]);
+        let statements = [folder("statements")];
+        let workspace = Workspace::open(&statements, &folder("outbox"), &folder("state"));
         Self {
             root: root.to_path_buf(),
-            workspaces: Workspaces::open(&declared).unwrap(),
+            workspace: workspace.unwrap(),
         }
     }
 
@@ -52,17 +43,13 @@ impl Processor {
         fs::write(self.root.join("statements").join(name), content).unwrap();
     }
 
-    fn workspace(&self) -> &Workspace {
-        self.workspaces.get(WORKSPACE).unwrap()
-    }
-
     pub(crate) fn store(&self) -> WorkspaceStore {
-        WorkspaceStore::open(self.workspace().state(), Retention::Persistent).unwrap()
+        WorkspaceStore::open(self.workspace.state(), Retention::Persistent).unwrap()
     }
 
     pub(crate) fn take_in(&self) -> StatementIntake {
         take_in_statements(
-            &StatementFolders::open(self.workspace().statements()),
+            &StatementFolders::open(self.workspace.statements()),
             &PdfStatementReader,
             &EvidenceMemory::default(),
         )
@@ -108,18 +95,15 @@ impl Processor {
         format: ExportFormat,
         scope: ExportScope,
     ) -> Vec<StatementExport> {
-        let (writer, reader): (&dyn ExportWriter, &dyn ExportReader) = match format {
-            ExportFormat::Ofx => (&OfxWriter, &OfxReader),
-            ExportFormat::Csv => (&CsvWriter, &CsvReader),
-            ExportFormat::Xlsx => (&XlsxWriter, &XlsxReader),
-        };
-        let tools = FormatTools {
-            format,
-            writer,
-            reader,
-        };
-        let outbox = self.workspace().outbox();
-        export_statements(scope, &mut self.store(), &[tools], outbox).unwrap()
+        let outbox = self.workspace.outbox();
+        export_statements(
+            scope,
+            &mut self.store(),
+            &[format].into(),
+            &OfxCsvXlsx,
+            outbox,
+        )
+        .unwrap()
     }
 
     pub(crate) fn outbox(&self) -> Vec<String> {

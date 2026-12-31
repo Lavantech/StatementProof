@@ -3,11 +3,10 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
 
 use etcetera::{BaseStrategy, choose_base_strategy, home_dir};
-use statementproof_local_processor::{Configuration, SingleWorkspace};
+use statementproof_local_workspace::Configuration;
 
 use crate::settings::describe;
 
-const WORKSPACE: &str = "personal";
 const PROGRAM_FOLDER: &str = "statementproof";
 const OWNER_FOLDER: &str = "StatementProof";
 const OWNER_ONLY: u32 = 0o700;
@@ -28,7 +27,7 @@ impl DefaultPlaces {
                 .join(PROGRAM_FOLDER)
                 .join("config.toml"),
             exports: for_the_owner.join("exports"),
-            state: for_programs.data_dir().join(PROGRAM_FOLDER).join(WORKSPACE),
+            state: for_programs.data_dir().join(PROGRAM_FOLDER),
         })
     }
 
@@ -45,13 +44,7 @@ impl DefaultPlaces {
         Ok(())
     }
 
-    pub(crate) fn configuration(&self) -> Result<Configuration, String> {
-        let workspace = SingleWorkspace {
-            statements: &[],
-            outbox: &self.exports,
-            state: &self.state,
-        };
-        let written = workspace.write_configuration(WORKSPACE);
-        Configuration::parse(&written.map_err(describe)?).map_err(describe)
+    pub(crate) fn configuration(&self) -> Configuration {
+        Configuration::with_folders(self.exports.clone(), self.state.clone())
     }
 }

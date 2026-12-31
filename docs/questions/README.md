@@ -24,7 +24,7 @@ Most statements need no answer. Your [assistant](../ai/README.md) finds the tran
 
 The two balances usually prove which amounts are purchases and which are payments. They cannot when a PDF marks no payment and two amounts are exactly the same, such as a purchase of 50.00 and a payment of 50.00. Only then the form asks.
 
-An answer belongs to exactly the PDF it was given for, in one workspace. A new download of the same statement has to be answered again, unless the file is identical. If the PDF changes while the form is open, your answer is not used and a new form opens.
+An answer belongs to exactly the PDF it was given for. A new download of the same statement has to be answered again, unless the file is identical. If the PDF changes while the form is open, your answer is not used and a new form opens.
 
 ## Skipping a question
 
@@ -34,7 +34,7 @@ Decline a form to leave its statement for later. Cancel it to stop all questions
 
 - **A value the PDF states clearly** cannot be replaced. When it shows several account numbers, you can choose only one of those.
 - **A transaction that does not agree with the PDF** is shown, but cannot be approved or edited. Let AI [read the PDF again](#a-pdf-that-ai-read-wrong).
-- **A missing posting date** is decided for the whole workspace by the setting `missing_posting_dates`.
+- **A missing posting date** is decided for every statement by the setting `missing_posting_dates`.
 
 At the end, one more form without questions names the files that no answer can fix, and the transactions that differ.
 

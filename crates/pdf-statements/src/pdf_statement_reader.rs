@@ -1,9 +1,9 @@
 use std::time::Duration;
 
 use statementproof_application::{
-    DateOrder, Evidence, EvidenceProblem, EvidenceReader, PrintedText, StatementEvidence,
+    Evidence, EvidenceProblem, EvidenceReader, PrintedText, StatementEvidence,
 };
-use statementproof_domain::{AmountOwed, Currency, Date, StatementPeriod};
+use statementproof_domain::{AmountOwed, Currency, Date, DateOrder, StatementPeriod};
 
 use crate::account::find_account;
 use crate::balances::{PrintedBalance, closing_balances, opening_balances};

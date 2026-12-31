@@ -1,5 +1,5 @@
 use statementproof_application::ProposedTransaction;
-use statementproof_model_measurement::{KnownTransaction, Line, MADE_UP_STATEMENTS};
+use statementproof_made_up_statements::{KnownTransaction, Line, MADE_UP_STATEMENTS};
 
 const BETWEEN_COLUMNS: &str = "  ";
 

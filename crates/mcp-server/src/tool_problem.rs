@@ -3,14 +3,12 @@ use rmcp::handler::server::tool::IntoCallToolResult;
 use rmcp::model::{CallToolResponse, CallToolResult};
 use serde_json::json;
 use statementproof_application::StoreProblem;
-use statementproof_local_processor::{FolderProblem, ProcessingProblem, UnusableFolder};
+use statementproof_local_workspace::{FolderProblem, ProcessingProblem, UnusableFolder};
 use strum::IntoStaticStr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
 pub(crate) enum ToolProblem {
-    WorkspaceRequired,
-    UnknownWorkspace,
     FolderRequired,
     FolderNotPermitted,
     FolderNotFound,

@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 use statementproof_application::{Confirmation, ConfirmedStatement, OwnerDecision, ReviewItem};
+use statementproof_domain::parse_cents;
 use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
-use statementproof_statement_text::parse_cents;
 
 use super::question_names::{
     ACCOUNT, BALANCE_DATE, CLOSING_BALANCE, CURRENCY, FIRST_DAY, LAST_DAY, OPENING_BALANCE,

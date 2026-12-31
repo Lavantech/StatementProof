@@ -10,7 +10,7 @@ use crate::program::PROGRAM;
 use crate::reading_assistant::export;
 use crate::synthetic_statement::pdf_of;
 
-const DATABASE: &str = ".local/share/statementproof/personal/statementproof.sqlite";
+const DATABASE: &str = ".local/share/statementproof/statementproof.sqlite";
 const KEEPS_ITS_ARGUMENTS: &str = "echo \"$@\" >\"$HOME/arguments\"";
 const REFUSES: &str = "echo 'statementproof already exists' >&2\nexit 1";
 
@@ -58,10 +58,7 @@ fn only_the_owner_can_read_what_the_first_use_creates() {
     let exports = home.path("StatementProof/exports");
     assert!(output.contains(&format!("Exported files appear in {}\n", exports.display())));
     assert_eq!(mode(&home.path(DATABASE)), 0o600);
-    for folder in [
-        ".local/share/statementproof/personal",
-        "StatementProof/exports",
-    ] {
+    for folder in [".local/share/statementproof", "StatementProof/exports"] {
         assert_eq!(mode(&home.path(folder)), 0o700, "{folder}");
     }
 }

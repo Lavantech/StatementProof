@@ -1,4 +1,5 @@
 use rusqlite::{Connection, params};
+use serde::Deserialize;
 
 const SECONDS_IN_A_DAY: i64 = 86_400;
 const FORGET: &str = "
@@ -27,7 +28,8 @@ const DELETE_FORGOTTEN_READINGS: &str = "
     DELETE FROM ai_page_readings
     WHERE statement IN (SELECT id FROM statements WHERE details_forgotten)";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Retention {
     #[default]
     Persistent,

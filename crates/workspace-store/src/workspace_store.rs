@@ -2,6 +2,7 @@ use std::fs::{self, File, OpenOptions, Permissions};
 use std::io;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
@@ -13,22 +14,12 @@ use crate::retention::forget_old_details;
 
 const OWNER_ONLY: u32 = 0o600;
 const FILE_NAME: &str = "statementproof.sqlite";
-const MIGRATIONS: [&str; 9] = [
-    include_str!("migrations/0001_initial.sql"),
-    include_str!("migrations/0002_review.sql"),
-    include_str!("migrations/0003_ai_readings.sql"),
-    include_str!("migrations/0004_column_matches.sql"),
-    include_str!("migrations/0005_confirmations.sql"),
-    include_str!("migrations/0006_export_formats.sql"),
-    include_str!("migrations/0007_pdf_statements_only.sql"),
-    include_str!("migrations/0008_readings_know_their_statement.sql"),
-    include_str!("migrations/0009_permitted_folders.sql"),
-];
+const MIGRATIONS: [&str; 1] = [include_str!("migrations/0001_initial.sql")];
 const LONGEST_WAIT_FOR_ANOTHER_PROCESS: Duration = Duration::from_secs(5);
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct WorkspaceStore {
-    pub(crate) connection: Connection,
+    connection: Arc<Mutex<Connection>>,
     retention: Retention,
 }
 
@@ -46,27 +37,31 @@ impl WorkspaceStore {
         }
         let mut connection = open_file(state_folder)?;
         prepare(&mut connection)?;
-        let mut store = Self {
-            connection,
-            retention,
-        };
-        store
-            .forget_old_details()
-            .map_err(|_| OpenProblem::Unavailable)?;
-        Ok(store)
+        forget_old_details(&mut connection, retention).map_err(|_| OpenProblem::Unavailable)?;
+        Ok(Self::new(connection, retention))
     }
 
     pub fn in_memory() -> Result<Self, OpenProblem> {
         let mut connection = Connection::open_in_memory().map_err(|_| OpenProblem::Unavailable)?;
         prepare(&mut connection)?;
-        Ok(Self {
-            connection,
-            retention: Retention::Stateless,
-        })
+        Ok(Self::new(connection, Retention::Stateless))
     }
 
-    pub fn forget_old_details(&mut self) -> Result<(), StoreProblem> {
-        forget_old_details(&mut self.connection, self.retention).map_err(store_problem)
+    fn new(connection: Connection, retention: Retention) -> Self {
+        Self {
+            connection: Arc::new(Mutex::new(connection)),
+            retention,
+        }
+    }
+
+    pub fn forget_old_details(&self) -> Result<(), StoreProblem> {
+        forget_old_details(&mut self.connection(), self.retention).map_err(store_problem)
+    }
+
+    pub(crate) fn connection(&self) -> MutexGuard<'_, Connection> {
+        self.connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 

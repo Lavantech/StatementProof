@@ -1,3 +1,5 @@
+use statementproof_domain::private_debug;
+
 use std::fmt;
 use std::fs;
 use std::io::ErrorKind;
@@ -5,7 +7,7 @@ use std::path::Path;
 
 use base16ct::lower;
 use sha2::{Digest, Sha256};
-use statementproof_local_processor::write_private_file;
+use statementproof_local_workspace::write_private_file;
 
 const KEY_BYTES: usize = 32;
 
@@ -52,13 +54,7 @@ fn hash_of(key: &str) -> String {
     lower::encode_string(&Sha256::digest(key))
 }
 
-impl fmt::Debug for AssistantKey {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("AssistantKey")
-            .finish_non_exhaustive()
-    }
-}
+private_debug!(AssistantKey {});
 
 impl fmt::Display for KeyProblem {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {

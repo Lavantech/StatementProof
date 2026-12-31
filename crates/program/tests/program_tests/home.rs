@@ -46,7 +46,7 @@ impl Home {
         fs::create_dir_all(&state).unwrap();
         fs::set_permissions(&state, Permissions::from_mode(0o700)).unwrap();
         fs::create_dir_all(self.path(CONFIG).parent().unwrap()).unwrap();
-        let settings = format!("[workspaces.home]\noutbox = {exports:?}\nstate = {state:?}\n");
+        let settings = format!("outbox = {exports:?}\nstate = {state:?}\n");
         fs::write(self.path(CONFIG), settings).unwrap();
     }
 

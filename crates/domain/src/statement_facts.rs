@@ -1,5 +1,4 @@
-use std::fmt;
-
+use crate::private_debug;
 use crate::{Date, Money};
 
 const VISIBLE_DIGITS: usize = 4;
@@ -30,13 +29,7 @@ impl MaskedAccount {
     }
 }
 
-impl fmt::Debug for MaskedAccount {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("MaskedAccount")
-            .finish_non_exhaustive()
-    }
-}
+private_debug!(MaskedAccount {});
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct StatementPeriod {
@@ -76,13 +69,7 @@ impl StatementPeriod {
     }
 }
 
-impl fmt::Debug for StatementPeriod {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("StatementPeriod")
-            .finish_non_exhaustive()
-    }
-}
+private_debug!(StatementPeriod {});
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct AmountOwed {
@@ -107,8 +94,4 @@ impl AmountOwed {
     }
 }
 
-impl fmt::Debug for AmountOwed {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("AmountOwed").finish_non_exhaustive()
-    }
-}
+private_debug!(AmountOwed {});

@@ -1,0 +1,24 @@
+[package]
+name = "statementproof-export-files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+statementproof-domain.workspace = true
+statementproof-application.workspace = true
+calamine.workspace = true
+csv.workspace = true
+quick-xml.workspace = true
+roxmltree.workspace = true
+rust_decimal.workspace = true
+rust_xlsxwriter.workspace = true
+
+[dev-dependencies]
+ofx-kit.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true
