@@ -10,12 +10,14 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::asked_questions::AskedQuestions;
 use crate::export_conversation::{Earlier, ExportConversation};
+use crate::folder_question::FolderQuestion;
+use crate::form_window::FormWindow;
 use crate::instructions::instructions;
 use crate::reading_request::ReadRequest;
-use crate::requests::{AnswerRequest, ExportRequest, ListRequest, Scope};
-use crate::responses::{ExportList, PageList, StatementList, WorkspaceStatements};
+use crate::requests::{AnswerRequest, ExportRequest, FolderRequest, ListRequest, Scope};
+use crate::responses::{ExportList, FolderAnswer, PageList, StatementList, WorkspaceStatements};
 use crate::tool_problem::ToolProblem;
-use crate::workspace_access::WorkspaceAccess;
+use crate::workspace_access::{Place, WorkspaceAccess};
 
 const ANSWER_QUESTIONS: &str = "answer_questions";
 
@@ -47,6 +49,33 @@ pub async fn serve_assistant(
 
 #[tool_router]
 impl McpServer {
+    #[tool(
+        description = "Ask the user whether StatementProof may read the PDF files in a folder. \
+            Call it when another tool returns folder_not_permitted. The user answers in a form, \
+            and the permission is remembered. When permission is ask_the_user, no form can be \
+            shown: ask the user the question in the conversation, word for word, and call this \
+            tool again with user_agreed only when the user says yes.",
+        output_schema = schema_for_output::<FolderAnswer>(),
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn ask_for_folder(
+        &self,
+        Parameters(request): Parameters<FolderRequest>,
+        InputResponses(replies): InputResponses,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ToolProblem> {
+        let question = FolderQuestion {
+            workspaces: &self.workspaces,
+            asked: &self.asked,
+            window: FormWindow(&context),
+        };
+        question.ask(request, replies.unwrap_or_default()).await
+    }
+
     #[tool(
         description = "Count the PDF statements in each workspace and show the days and number \
             of transactions of every recorded statement. Changes nothing.",
@@ -86,13 +115,15 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<ReadRequest>,
     ) -> Result<Json<PageList>, ToolProblem> {
-        let pages = self
-            .workspaces
-            .one(request.workspace, move |name, workspace| {
-                let readings = request.readings.into_iter().map(Into::into).collect();
-                let progress = workspace.read_pages(readings, request.cannot_read)?;
-                Ok(PageList::new(name, progress))
-            });
+        let place = Place {
+            workspace: request.workspace,
+            folder: request.folder,
+        };
+        let pages = self.workspaces.within(place, move |name, workspace| {
+            let readings = request.readings.into_iter().map(Into::into).collect();
+            let progress = workspace.read_pages(readings, request.cannot_read)?;
+            Ok(PageList::new(name, progress))
+        });
         pages.await.map(Json)
     }
 
@@ -139,6 +170,7 @@ impl McpServer {
     ) -> Result<CallToolResponse, ToolProblem> {
         let export = ExportRequest {
             workspace: request.workspace,
+            folder: request.folder,
             scope: Scope::default(),
             formats: request.formats,
         };
@@ -183,7 +215,7 @@ impl McpServer {
             workspaces: &self.workspaces,
             asked: &self.asked,
             settings: self.settings,
-            context,
+            window: FormWindow(context),
         };
         conversation.hold(request, earlier).await
     }

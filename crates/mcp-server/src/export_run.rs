@@ -8,6 +8,7 @@ use statementproof_domain::Fingerprint;
 use statementproof_local_processor::LocalWorkspace;
 
 use crate::asked_questions::AskedQuestions;
+use crate::form_window::Reply;
 use crate::questions::{Answers, Form, Problem, Refusal, form_id, item_form, notice, open_causes};
 use crate::responses::{Asked, ExportList, Waiting};
 use crate::tool_problem::ToolProblem;
@@ -31,13 +32,6 @@ pub(crate) struct Export<'a> {
     pub(crate) formats: BTreeSet<ExportFormat>,
     pub(crate) asking: Asking,
     pub(crate) asked: &'a AskedQuestions,
-}
-
-#[derive(Clone)]
-pub(crate) enum Reply {
-    Answered(Answers),
-    Skipped,
-    Stopped,
 }
 
 pub(crate) enum Step {

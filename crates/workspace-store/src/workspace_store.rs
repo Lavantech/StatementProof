@@ -13,7 +13,7 @@ use crate::retention::forget_old_details;
 
 const OWNER_ONLY: u32 = 0o600;
 const FILE_NAME: &str = "statementproof.sqlite";
-const MIGRATIONS: [&str; 8] = [
+const MIGRATIONS: [&str; 9] = [
     include_str!("migrations/0001_initial.sql"),
     include_str!("migrations/0002_review.sql"),
     include_str!("migrations/0003_ai_readings.sql"),
@@ -22,6 +22,7 @@ const MIGRATIONS: [&str; 8] = [
     include_str!("migrations/0006_export_formats.sql"),
     include_str!("migrations/0007_pdf_statements_only.sql"),
     include_str!("migrations/0008_readings_know_their_statement.sql"),
+    include_str!("migrations/0009_permitted_folders.sql"),
 ];
 const LONGEST_WAIT_FOR_ANOTHER_PROCESS: Duration = Duration::from_secs(5);
 

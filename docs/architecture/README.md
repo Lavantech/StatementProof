@@ -4,7 +4,7 @@ StatementProof is a Rust Cargo workspace that turns local credit card statements
 
 ## From a file to an export
 
-1. **Take in files.** List the PDFs in the authorized folders of a workspace, fingerprint each one and set exact copies aside.
+1. **Take in files.** List the PDFs in the named folder, or in all permitted folders of a workspace, fingerprint each one and set exact copies aside.
 2. **Read the PDF twice.** Code reads the period, the balances, the account and the transactions it recognizes. Then the owner's assistant reads all transactions, page by page, with names and amounts hidden.
 3. **Verify.** Find every text of the assistant on the page, compare its transactions with the ones that code found, and compare the balances with the sum. The arithmetic is exact. A correct total alone is not enough.
 4. **Compare with the history.** A clear correction becomes a new revision. An unclear one waits for the owner, and other statements go on.
@@ -45,7 +45,7 @@ Every crate is in `crates/` and is named `statementproof-` and its folder.
 | [statement-text](../../crates/statement-text/src/lib.rs) | Amounts and dates as statements write them, shared by the PDF reader and the forms | application |
 | [pdf-statements](../../crates/pdf-statements/src/lib.rs) | Reading evidence from the PDF statement of any bank, and the dates and amounts that a model points to | statement-text |
 | [hidden-pages](../../crates/hidden-pages/src/lib.rs) | Replacing words and amounts of a page with codes, and putting them back | application |
-| [statement-files](../../crates/statement-files/src/lib.rs) | Listing and reading files in the authorized folders, and publishing files in the outbox | application |
+| [statement-files](../../crates/statement-files/src/lib.rs) | Listing and reading files in the permitted folders, and publishing files in the outbox | application |
 | [ofx-export](../../crates/ofx-export/src/lib.rs) | Writing a verified statement as OFX and reading it back | application |
 | [csv-xlsx-export](../../crates/csv-xlsx-export/src/lib.rs) | Writing the transactions of a verified statement as a table and reading them back | application |
 | [workspace-store](../../crates/workspace-store/src/lib.rs) | Statements, revisions, export history and owner decisions of one workspace in SQLite | application |
@@ -70,7 +70,7 @@ Each crate has its own tests in `tests/`. These cover more than one crate.
 | --- | --- |
 | Dates and exact amounts | [jiff](https://crates.io/crates/jiff), [rust_decimal](https://crates.io/crates/rust_decimal) |
 | Reading PDF | [pdf_oxide](https://crates.io/crates/pdf_oxide) |
-| Staying inside authorized folders and publishing a file in one step | [cap-std](https://crates.io/crates/cap-std), [cap-tempfile](https://crates.io/crates/cap-tempfile) |
+| Staying inside permitted folders and publishing a file in one step | [cap-std](https://crates.io/crates/cap-std), [cap-tempfile](https://crates.io/crates/cap-tempfile) |
 | Writing OFX and reading it back | [quick-xml](https://crates.io/crates/quick-xml), [roxmltree](https://crates.io/crates/roxmltree) |
 | Writing CSV and reading it back | [csv](https://crates.io/crates/csv) |
 | Writing XLSX and reading it back | [rust_xlsxwriter](https://crates.io/crates/rust_xlsxwriter), [calamine](https://crates.io/crates/calamine) |
@@ -111,7 +111,7 @@ Stages are listed in the order they were built. All of them are done except the 
 | Foundation | Cargo workspace, build, format, tests and CI configuration |
 | Financial model | Exact money, currency, signed direction, dates and tested invariants |
 | PDF evidence | Balances, period, masked account and recognizable transactions read from a PDF without AI, with contradictions named and never settled |
-| File intake | Workspaces, authorized folders and exact duplicate filtering |
+| File intake | Workspaces, permitted folders and exact duplicate filtering |
 | OFX | Validated credit card exports that keep the bank's own transaction IDs and never invent one, tested against independent readers and a manual import of synthetic data into a budget program |
 | Persistence | SQLite migrations, revisions, duplicate handling, incremental exports, checkpoints and recovery tests |
 | MCP | Exports of many statements at once, with the reason for each one that waits, through a local server |

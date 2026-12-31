@@ -66,7 +66,14 @@ fn unusable_files(
             (!reasons.is_empty()).then(|| format!("{name}: {reasons}{details}"))
         });
     let of_refused = review.refused.iter().map(|refused| {
-        let name = quoted(&refused.file.path().display().to_string());
+        let file = &refused.file;
+        let is_the_folder = file.path().as_os_str().is_empty();
+        let path = if is_the_folder {
+            file.folder()
+        } else {
+            file.path()
+        };
+        let name = quoted(&path.display().to_string());
         format!("{name}: {}", explain_refusal(refused.problem))
     });
     of_items.chain(of_refused).collect()

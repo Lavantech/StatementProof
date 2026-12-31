@@ -1,6 +1,6 @@
 # Security and privacy
 
-**Development only.** The program reads PDF statements from folders the owner names and checks them in memory. The only files it writes are exports in the outbox and a database in the state folder, both named by the owner. It answers one assistant over standard input and output, or several with a key over HTTP on a [home server](docs/homelab/README.md). It calls no other service. An AI model sees only what the owner's assistant asks StatementProof for. Do not use this checkout as a financial data store.
+**Development only.** The program reads PDF statements from folders the owner permits and checks them in memory. The only files it writes are exports in the outbox and a database in the state folder. It answers one assistant over standard input and output, or several with a key over HTTP on a [home server](docs/homelab/README.md). It calls no other service. An AI model sees only what the owner's assistant asks StatementProof for. Do not use this checkout as a financial data store.
 
 ## Reporting a vulnerability
 
@@ -12,7 +12,7 @@ The owner answers within seven days and says whether the report is confirmed. A 
 
 ## Opening files
 
-Each workspace has its own list of authorized folders, and only files inside them are opened. `cap-std` resolves every path from the open folder, one step at a time. A path with `..`, an absolute path or a link that leads outside is refused, even when a file is replaced by a link after it was listed. Two declared folders may not overlap, so a file cannot belong to two workspaces. A hard link cannot be told apart from an ordinary file, so do not create one in an authorized folder for a file that should stay private.
+Each workspace has its own list of permitted folders, and only files inside them are opened. The owner writes them into the configuration file or [permits them in the conversation](#permitting-a-folder). `cap-std` resolves every path from the open folder, one step at a time. A path with `..`, an absolute path or a link that leads outside is refused, even when a file is replaced by a link after it was listed. Folders of two workspaces may not overlap, so a file cannot belong to both. A hard link cannot be told apart from an ordinary file, so do not create one in a permitted folder for a file that should stay private.
 
 Statement files are opened for reading only. Nothing in their folders is written, moved or deleted, and no write permission is needed there. Only names that end in `.pdf` are opened. Other files are counted, never read. Hidden files are ignored, unless a link with a visible name leads to one in the same folder. A file over 20 MB is refused, and so is a workspace with more than 10,000 files and folders. File names can hold account digits, so debug output leaves them out.
 
@@ -24,9 +24,9 @@ A file appears in the outbox complete or not at all. A file that is already ther
 
 ## Keeping state
 
-Each workspace has one state folder with its own SQLite file, so no query can reach another workspace. It may not overlap any other declared folder. Only the owner's user account can read or write the file, and a link in its place is refused. A database that others can read, for example after a restore, becomes private when StatementProof opens it. The folder itself keeps the rights the owner gave it.
+Each workspace has one state folder with its own SQLite file, so no query can reach another workspace. It may not overlap any other folder of any workspace. Only the owner's user account can read or write the file, and a link in its place is refused. A database that others can read, for example after a restore, becomes private when StatementProof opens it. The folder itself keeps the rights the owner gave it.
 
-The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs and balances of recorded statements, the answers of the owner, what the assistant read from a PDF, the last four digits of account numbers, fingerprints of source files and the names of exported files. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
+The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs and balances of recorded statements, the answers of the owner, what the assistant read from a PDF, the last four digits of account numbers, fingerprints of source files, the names of exported files and the paths of permitted folders. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
 
 [Retention](docs/architecture/README.md#storage-and-trust) can forget the transactions of a statement some days after their first export. It does so when the program starts and each time it processes statements, not in between. What the assistant read from its PDF is forgotten with them. SQLite then overwrites both in the file. Copies in backups, file system snapshots or unused disk blocks are out of its reach.
 
@@ -34,9 +34,17 @@ The file is not encrypted. It holds the dates, amounts, descriptions, transactio
 
 What an assistant sees usually leaves the computer, because its model runs elsewhere. So the MCP server answers with counts, reason codes, statement periods, the days between two statements that do not follow each other, and [pages with hidden words](#letting-the-assistant-read). [Every field](docs/mcp/README.md#what-the-assistant-sees) is listed, and a test fails when one is missing from that list. Another test looks for merchants, amounts, account digits, file names and folders in every answer.
 
-No tool takes a path, approves a statement, changes a transaction or changes a setting. The folders and the rule for missing posting dates come only from the configuration file.
+No tool approves a statement, changes a transaction or changes a setting. The outbox, the state folder and the rule for missing posting dates come only from the configuration file.
 
-An assistant with access to files or a terminal could open the folders directly, or change the configuration file. StatementProof cannot prevent that. Keep both outside its reach.
+An assistant with access to files or a terminal could open the folders directly, change the configuration file or the database, or read the exports. StatementProof cannot prevent that. Do not give it access to them.
+
+## Permitting a folder
+
+An assistant can name any folder, also when a text it read told it to. So the name alone opens nothing. StatementProof asks the owner in a form, which shows the real path of the folder, and the model cannot answer it. The permission counts for this path and its subfolders. When a link takes its place later, the permission does not follow the link.
+
+Some assistants show no forms. Then the assistant has to ask in the conversation and pass on the answer, and StatementProof has to believe it. It counts only after StatementProof returned the question. Many of these programs ask before they call a tool. Let yours always ask before `ask_for_folder`.
+
+A wrong permission shows the assistant the pages of the PDFs in that folder with [names and amounts hidden](#letting-the-assistant-read). It cannot change or delete a file there. `statementproof folders` lists every permission and takes it back.
 
 ## Asking the owner
 

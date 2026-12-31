@@ -63,6 +63,7 @@ struct WrittenConfiguration {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WrittenWorkspace {
+    #[serde(default)]
     statements: Vec<PathBuf>,
     outbox: PathBuf,
     state: PathBuf,

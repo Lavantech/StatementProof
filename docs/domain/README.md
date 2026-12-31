@@ -6,7 +6,7 @@ A **statement** is one PDF from a bank. It covers one account and one period. An
 
 ### Taking in files
 
-The application port `StatementSource` lists the files of one workspace and reads one of them. `WorkspaceFolders` implements it for local folders, and `Workspaces` holds one for each workspace. [Security](../../SECURITY.md#opening-files) describes what is refused.
+The application port `StatementSource` lists the files of one workspace and reads one of them. `StatementFolders` implements it for local folders. [Security](../../SECURITY.md#opening-files) describes what is refused.
 
 `take_in_statements` takes a source and an `EvidenceReader`. It returns a `StatementIntake`.
 

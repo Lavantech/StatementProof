@@ -1,138 +1,57 @@
-use std::fs::DirBuilder;
 use std::io::{self, Write};
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf, absolute};
 
 use clap::Args;
-use statementproof_local_processor::{
-    Configuration, FirstWorkspace, create_private_file, first_configuration,
-};
 
 use crate::claude_code::{Connection, connect};
-use crate::default_places::{DefaultPlaces, FIRST_WORKSPACE};
 use crate::open_folders;
 use crate::server_command::ServerCommand;
 use crate::settings::{describe, open_processor, read_configuration};
-
-const OWNER_ONLY: u32 = 0o700;
 
 #[derive(Args)]
 pub(crate) struct WantedSetup {
     #[arg(
         long,
         env = "STATEMENTPROOF_CONFIG",
-        help = "Where to write the configuration file"
+        help = "Your configuration file, if it is not at the usual place"
     )]
     config: Option<PathBuf>,
-    #[arg(long, help = "Folder for your PDF statements")]
-    statements: Option<PathBuf>,
-    #[arg(long, help = "Folder for the exported files")]
-    exports: Option<PathBuf>,
-    #[arg(long, help = "Folder for the database")]
-    state: Option<PathBuf>,
     #[arg(long, help = "Leave the settings of Claude Code as they are")]
     skip_claude_code: bool,
 }
 
 pub(crate) fn set_up(wanted: &WantedSetup) -> Result<(), String> {
-    let places = DefaultPlaces::find()?;
-    let is_elsewhere = wanted.config.is_some();
-    let config = place(wanted.config.as_ref(), &places.config)?;
-    let mut output = io::stdout();
-    let configuration = if config.exists() {
-        wanted.refuse_folders_for(&config)?;
-        let configuration = read_configuration(&config)?;
-        open_processor(&configuration)?;
-        writeln!(output, "Kept {}", config.display()).map_err(describe)?;
-        configuration
-    } else {
-        let statements = place(wanted.statements.as_ref(), &places.statements)?;
-        let exports = place(wanted.exports.as_ref(), &places.exports)?;
-        let state = place(wanted.state.as_ref(), &places.state)?;
-        let configuration = create_first_workspace(
-            &config,
-            FirstWorkspace {
-                name: FIRST_WORKSPACE,
-                statements: &statements,
-                outbox: &exports,
-                state: &state,
-            },
-        )?;
-        writeln!(
-            output,
-            "Created {}\n\nPut your statements into  {}\nExports appear in         {}",
-            config.display(),
-            statements.display(),
-            exports.display()
-        )
-        .map_err(describe)?;
-        configuration
-    };
-    for warning in open_folders::warnings(&configuration).map_err(describe)? {
-        writeln!(output, "\n{warning}").map_err(describe)?;
-    }
-    let command = ServerCommand::new(is_elsewhere.then_some(config.as_path()))?;
-    if !wanted.skip_claude_code {
-        let result = explain(&connect(&command));
-        writeln!(output, "\n{result}").map_err(describe)?;
-    }
-    writeln!(
-        output,
-        "\nAnother assistant needs this in its MCP settings:\n\n{}",
-        command.settings()
-    )
-    .map_err(describe)
-}
-
-impl WantedSetup {
-    fn refuse_folders_for(&self, config: &Path) -> Result<(), String> {
-        let folders = [&self.statements, &self.exports, &self.state];
-        if folders.into_iter().any(Option::is_some) {
-            let config = config.display();
-            return Err(format!(
-                "{config} already exists. Change the folders in that file"
-            ));
-        }
-        Ok(())
-    }
-}
-
-fn create_first_workspace(
-    config: &Path,
-    workspace: FirstWorkspace<'_>,
-) -> Result<Configuration, String> {
-    let text = first_configuration(workspace).map_err(describe)?;
-    let configuration = Configuration::parse(&text).map_err(describe)?;
-    for folder in [workspace.statements, workspace.outbox, workspace.state] {
-        create_folder(folder)?;
-    }
+    let config = wanted.config.as_ref().map(absolute).transpose();
+    let config = config.map_err(describe)?;
+    let config = config.as_deref();
+    let configuration = read_configuration(config)?;
     open_processor(&configuration)?;
-    if let Some(folder) = config.parent() {
-        create_folder(folder)?;
+    let mut parts: Vec<String> = Vec::new();
+    for workspace in configuration.workspaces.values() {
+        let exports = workspace.folders.outbox.display();
+        parts.push(format!("Exported files appear in {exports}"));
     }
-    create_private_file(config, &text)
-        .map_err(|error| format!("cannot write {}: {error}", config.display()))?;
-    Ok(configuration)
+    parts.extend(open_folders::warnings(&configuration).map_err(describe)?);
+    parts.extend(connections(wanted, config)?);
+    writeln!(io::stdout(), "{}", parts.join("\n\n")).map_err(describe)
 }
 
-fn create_folder(folder: &Path) -> Result<(), String> {
-    DirBuilder::new()
-        .recursive(true)
-        .mode(OWNER_ONLY)
-        .create(folder)
-        .map_err(|error| format!("cannot create the folder {}: {error}", folder.display()))
-}
-
-fn place(wanted: Option<&PathBuf>, usual: &Path) -> Result<PathBuf, String> {
-    absolute(wanted.map_or(usual, PathBuf::as_path)).map_err(describe)
+fn connections(wanted: &WantedSetup, config: Option<&Path>) -> Result<Vec<String>, String> {
+    let command = ServerCommand::new(config)?;
+    let mut parts = Vec::new();
+    if !wanted.skip_claude_code {
+        parts.push(explain(&connect(&command)));
+    }
+    parts.push("Another assistant needs this in its MCP settings:".to_owned());
+    parts.push(command.settings());
+    Ok(parts)
 }
 
 fn explain(connection: &Connection) -> String {
     match connection {
-        Connection::Connected => {
-            "Connected Claude Code. Start a new conversation and say: Export my new statements."
-                .to_owned()
-        }
+        Connection::Connected => "Connected Claude Code. Start a new conversation and say:\n\
+            Process all the statements in ~/Downloads/statements"
+            .to_owned(),
         Connection::NotInstalled => "Claude Code is not installed.".to_owned(),
         Connection::NotChanged(reason) => format!("Claude Code was not changed: {reason}"),
     }

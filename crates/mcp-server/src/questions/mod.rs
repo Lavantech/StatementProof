@@ -1,5 +1,6 @@
 mod answers;
 mod decision_questions;
+mod folder_form;
 mod form;
 mod item_form;
 mod item_message;
@@ -13,6 +14,7 @@ mod transactions;
 mod wording;
 
 pub(crate) use answers::Answers;
+pub(crate) use folder_form::folder_form;
 pub(crate) use form::{Choice, Form, Kind, Question};
 pub(crate) use item_form::item_form;
 pub(crate) use notice::notice;

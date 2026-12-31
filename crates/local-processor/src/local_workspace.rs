@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use statementproof_application::{
     DecisionProblem, EvidenceMemory, ExportFormat, ExportScope, OwnerDecision, ProposalStore,
@@ -8,20 +10,21 @@ use statementproof_application::{
 };
 use statementproof_domain::Fingerprint;
 use statementproof_pdf_statements::PdfStatementReader;
-use statementproof_statement_files::Workspace;
+use statementproof_statement_files::{StatementFolders, Workspace};
 
 use crate::assistant_reading::AssistantReading;
 use crate::export_tools::tools_for;
 use crate::shared_store::SharedStore;
 use crate::{PageReading, ReadingProgress, WorkspacePolicy};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct LocalWorkspace {
-    folders: Workspace,
+    named: Option<PathBuf>,
+    folders: Arc<Workspace>,
     store: SharedStore,
     policy: WorkspacePolicy,
     reading: AssistantReading,
-    already_read: EvidenceMemory,
+    already_read: Arc<EvidenceMemory>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,28 +36,65 @@ pub enum ProcessingProblem {
 impl LocalWorkspace {
     pub(crate) fn new(folders: Workspace, store: SharedStore, policy: WorkspacePolicy) -> Self {
         Self {
-            folders,
+            named: None,
+            folders: Arc::new(folders),
             reading: AssistantReading::new(store.clone()),
             store,
             policy,
-            already_read: EvidenceMemory::default(),
+            already_read: Arc::default(),
         }
     }
 
+    pub(crate) fn limited_to(&self, folder: PathBuf) -> Self {
+        Self {
+            named: Some(folder),
+            ..self.clone()
+        }
+    }
+
+    pub fn permissions(&self) -> Result<BTreeSet<PathBuf>, StoreProblem> {
+        self.store.permitted_folders()
+    }
+
+    pub fn permit(&self, real_path: &Path) -> Result<(), StoreProblem> {
+        self.store.permit_folder(real_path)
+    }
+
+    pub fn take_back_permission(&self, real_path: &Path) -> Result<bool, StoreProblem> {
+        self.store.forget_folder(real_path)
+    }
+
+    pub(crate) fn permitted_folders(&self) -> Result<BTreeSet<PathBuf>, StoreProblem> {
+        let mut folders = self.permissions()?;
+        folders.retain(|folder| self.may_use(folder));
+        folders.extend(self.folders.statements().iter().cloned());
+        Ok(folders)
+    }
+
+    pub(crate) fn may_use(&self, real_path: &Path) -> bool {
+        self.folders.may_use(real_path)
+    }
+
     pub fn take_in(&self) -> Result<StatementIntake, ProcessingProblem> {
-        self.read_files()
+        let folders = match &self.named {
+            Some(folder) => BTreeSet::from([folder.clone()]),
+            None => self.permitted_folders()?,
+        };
+        let folders = StatementFolders::open(&folders);
+        take_in_statements(&folders, &PdfStatementReader, &self.already_read)
             .map_err(|TooManyFiles| ProcessingProblem::TooManyFiles)
     }
 
     pub fn review(&self) -> Result<StatementReview, ProcessingProblem> {
-        review_statements(self.take_in()?, &self.policy.rules(), &self.store)
-            .map_err(ProcessingProblem::Store)
+        let review = review_statements(self.take_in()?, &self.policy.rules(), &self.store)?;
+        Ok(review)
     }
 
     pub fn decide(&self, decision: &OwnerDecision) -> Result<(), DecisionProblem> {
-        let intake = self
-            .read_files()
-            .map_err(|TooManyFiles| DecisionProblem::TooManyFiles)?;
+        let intake = self.take_in().map_err(|problem| match problem {
+            ProcessingProblem::TooManyFiles => DecisionProblem::TooManyFiles,
+            ProcessingProblem::Store(problem) => DecisionProblem::Store(problem),
+        })?;
         decide(
             decision,
             &intake,
@@ -64,17 +104,14 @@ impl LocalWorkspace {
     }
 
     pub fn statements(&self) -> Result<Vec<RecordedStatement>, ProcessingProblem> {
-        self.store.statements().map_err(ProcessingProblem::Store)
+        Ok(self.store.statements()?)
     }
 
     pub fn process(&self) -> Result<StatementReview, ProcessingProblem> {
         let intake = self.take_in()?;
-        self.store
-            .forget_old_details()
-            .and_then(|()| {
-                process_statements(intake, &self.policy.rules(), &mut self.store.clone())
-            })
-            .map_err(ProcessingProblem::Store)
+        self.store.forget_old_details()?;
+        let rules = self.policy.rules();
+        Ok(process_statements(intake, &rules, &mut self.store.clone())?)
     }
 
     pub fn read_pages(
@@ -82,28 +119,26 @@ impl LocalWorkspace {
         readings: Vec<PageReading>,
         unreadable: Vec<String>,
     ) -> Result<ReadingProgress, ProcessingProblem> {
-        self.reading
-            .go_on(&self.take_in()?, &self.policy.rules(), readings, unreadable)
-            .map_err(ProcessingProblem::Store)
+        let intake = self.take_in()?;
+        let rules = self.policy.rules();
+        Ok(self.reading.go_on(&intake, &rules, readings, unreadable)?)
     }
 
     pub fn pages_waiting(
         &self,
         review: &StatementReview,
     ) -> Result<BTreeMap<Fingerprint, usize>, ProcessingProblem> {
-        self.reading
-            .pages_waiting(review)
-            .map_err(ProcessingProblem::Store)
+        Ok(self.reading.pages_waiting(review)?)
     }
 
     pub fn reading_of(&self, pdf: &Fingerprint) -> Result<ProposedPages, ProcessingProblem> {
-        self.store.proposals(pdf).map_err(ProcessingProblem::Store)
+        Ok(self.store.proposals(pdf)?)
     }
 
     pub fn allow_another_reading(&self, pdf: Fingerprint) -> Result<bool, ProcessingProblem> {
-        self.reading
-            .allow_another(pdf, &self.take_in()?, &self.policy.rules())
-            .map_err(ProcessingProblem::Store)
+        let intake = self.take_in()?;
+        let rules = self.policy.rules();
+        Ok(self.reading.allow_another(pdf, &intake, &rules)?)
     }
 
     pub fn export(
@@ -118,15 +153,13 @@ impl LocalWorkspace {
         };
         let tools: Vec<_> = formats.iter().copied().map(tools_for).collect();
         let outbox = self.folders.outbox();
-        export_statements(scope, &mut self.store.clone(), &tools, outbox)
-            .map_err(ProcessingProblem::Store)
+        let mut store = self.store.clone();
+        Ok(export_statements(scope, &mut store, &tools, outbox)?)
     }
+}
 
-    fn read_files(&self) -> Result<StatementIntake, TooManyFiles> {
-        take_in_statements(
-            self.folders.statements(),
-            &PdfStatementReader,
-            &self.already_read,
-        )
+impl From<StoreProblem> for ProcessingProblem {
+    fn from(problem: StoreProblem) -> Self {
+        Self::Store(problem)
     }
 }

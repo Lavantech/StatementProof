@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use statementproof_application::{
@@ -19,6 +20,18 @@ impl SharedStore {
         Self {
             store: Arc::new(Mutex::new(store)),
         }
+    }
+
+    pub(crate) fn permitted_folders(&self) -> Result<BTreeSet<PathBuf>, StoreProblem> {
+        self.lock().permitted_folders()
+    }
+
+    pub(crate) fn permit_folder(&self, real_path: &Path) -> Result<(), StoreProblem> {
+        self.lock().permit_folder(real_path)
+    }
+
+    pub(crate) fn forget_folder(&self, real_path: &Path) -> Result<bool, StoreProblem> {
+        self.lock().forget_folder(real_path)
     }
 
     pub(crate) fn forget_old_details(&self) -> Result<(), StoreProblem> {

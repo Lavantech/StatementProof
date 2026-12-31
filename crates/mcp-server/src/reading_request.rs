@@ -8,6 +8,8 @@ use statementproof_local_processor::PageReading;
 pub(crate) struct ReadRequest {
     #[schemars(description = "Workspace name. Needed only when there are several.")]
     pub(crate) workspace: Option<String>,
+    #[schemars(description = "The same folder as in the call that returned pages_to_read.")]
+    pub(crate) folder: Option<String>,
     #[serde(default)]
     #[schemars(
         description = "What you read on the pages of the last result. Left out in the first call."

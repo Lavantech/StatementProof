@@ -7,7 +7,7 @@ use statementproof_application::{
 };
 use statementproof_pdf_drawing::draw_pages;
 use statementproof_pdf_statements::PdfStatementReader;
-use statementproof_statement_files::{DeclaredFolders, Workspaces};
+use statementproof_statement_files::{DeclaredFolders, StatementFolders, Workspaces};
 use tempfile::TempDir;
 
 const PDF: &str = "\
@@ -53,7 +53,7 @@ impl Owner {
         let declared = BTreeMap::from([folders("personal"), folders("business")]);
         let workspaces = Workspaces::open(&declared).unwrap();
         take_in_statements(
-            workspaces.get(workspace).unwrap().statements(),
+            &StatementFolders::open(workspaces.get(workspace).unwrap().statements()),
             &PdfStatementReader,
             &EvidenceMemory::default(),
         )

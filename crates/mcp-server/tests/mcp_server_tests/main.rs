@@ -7,6 +7,7 @@ mod export_formats_tests;
 mod export_questions_tests;
 #[path = "../../../local-processor/tests/support/file_names.rs"]
 mod file_names;
+mod folder_permission_tests;
 mod form_text_tests;
 #[path = "../../../local-processor/tests/support/full_disk.rs"]
 mod full_disk;
@@ -25,5 +26,7 @@ mod statement_questions_tests;
 mod synthetic_statement;
 mod tool_contract_tests;
 mod tool_results_tests;
+#[path = "../../../local-processor/tests/support/without_statements.rs"]
+mod without_statements;
 #[path = "../support/written_reading.rs"]
 mod written_reading;

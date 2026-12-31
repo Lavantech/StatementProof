@@ -12,7 +12,7 @@ class Statementproof < Formula
 
   test do
     system bin/"statementproof", "setup", "--skip-claude-code"
-    assert_path_exists testpath/"StatementProof/statements"
+    assert_path_exists testpath/"StatementProof/exports"
 
     client = { name: "brew", version: "1" }
     params = { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: client }

@@ -3,6 +3,7 @@ mod default_places;
 mod measurement_report;
 mod measuring;
 mod open_folders;
+mod permitted_folders;
 mod practice_workspace;
 mod server_command;
 mod serving;
@@ -19,8 +20,9 @@ use statementproof_mcp_server::make_assistant_key;
 use tokio::runtime::Runtime;
 
 use crate::measuring::measure_model;
+use crate::permitted_folders::{WantedFolders, show_folders};
 use crate::serving::{serve_home, serve_mcp};
-use crate::settings::{describe, find_configuration, read_configuration, server_settings};
+use crate::settings::{describe, read_configuration, server_settings};
 use crate::setup::{WantedSetup, set_up};
 
 #[derive(Parser)]
@@ -36,10 +38,12 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Command {
-    #[command(about = "Create the folders and the configuration, and connect Claude Code")]
+    #[command(about = "Connect your AI assistant")]
     Setup(WantedSetup),
     #[command(about = "Serve an AI assistant over standard input and output")]
     Mcp(ConfigurationFile),
+    #[command(about = "List the folders you permitted, or take a permission back")]
+    Folders(WantedFolders),
     #[command(about = "Serve AI assistants on your other devices")]
     Serve(ConfigurationFile),
     #[command(about = "Make the key an AI assistant needs to connect from another device")]
@@ -53,15 +57,9 @@ struct ConfigurationFile {
     #[arg(
         long,
         env = "STATEMENTPROOF_CONFIG",
-        help = "The configuration file, if it is not the one setup created"
+        help = "Your configuration file, if it is not at the usual place"
     )]
     config: Option<PathBuf>,
-}
-
-impl ConfigurationFile {
-    fn find(self) -> Result<PathBuf, String> {
-        find_configuration(self.config)
-    }
 }
 
 #[derive(Args)]
@@ -91,9 +89,10 @@ fn main() -> ExitCode {
 fn run(command: Command) -> Result<(), String> {
     match command {
         Command::Setup(wanted) => set_up(&wanted),
-        Command::Mcp(file) => wait_for(serve_mcp(&file.find()?)),
-        Command::Serve(file) => wait_for(serve_home(&file.find()?)),
-        Command::AssistantKey(file) => show_new_key(&file.find()?),
+        Command::Mcp(file) => wait_for(serve_mcp(file.config.as_deref())),
+        Command::Folders(wanted) => show_folders(&wanted),
+        Command::Serve(file) => wait_for(serve_home(file.config.as_deref())),
+        Command::AssistantKey(file) => show_new_key(file.config.as_deref()),
         Command::MeasureModel(wanted) => measure_model(&wanted.model, wanted.times),
     }
 }
@@ -102,7 +101,7 @@ fn wait_for(work: impl Future<Output = Result<(), String>>) -> Result<(), String
     Runtime::new().map_err(describe)?.block_on(work)
 }
 
-fn show_new_key(config: &Path) -> Result<(), String> {
+fn show_new_key(config: Option<&Path>) -> Result<(), String> {
     let configuration = read_configuration(config)?;
     let file = &server_settings(&configuration)?.assistant_key_file;
     let key = make_assistant_key(file).map_err(describe)?;

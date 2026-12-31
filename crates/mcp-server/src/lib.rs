@@ -4,6 +4,8 @@ mod assistant_over_http;
 mod elicitation;
 mod export_conversation;
 mod export_run;
+mod folder_question;
+mod form_window;
 mod instructions;
 mod mcp_server;
 mod questions;

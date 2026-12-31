@@ -1,5 +1,8 @@
+use base16ct::lower::encode_string;
+use sha2::{Digest, Sha256};
 use statementproof_domain::Currency;
 
+const ID_LENGTH: usize = 16;
 const CURRENCIES: [Currency; 3] = [Currency::Cad, Currency::Usd, Currency::Aud];
 
 #[derive(Clone, PartialEq, Eq)]
@@ -61,6 +64,17 @@ impl Choice {
             meaning: meaning.into(),
         }
     }
+}
+
+pub(super) fn form_id_from(parts: &[&[u8]]) -> String {
+    let mut hash = Sha256::new();
+    for part in parts {
+        hash.update(part);
+    }
+    encode_string(&hash.finalize())
+        .chars()
+        .take(ID_LENGTH)
+        .collect()
 }
 
 pub(super) fn currencies() -> Kind {

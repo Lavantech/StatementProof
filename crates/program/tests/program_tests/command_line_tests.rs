@@ -7,7 +7,14 @@ fn the_program_explains_its_commands() {
     assert!(output.status.success());
     let help = String::from_utf8(output.stdout).unwrap();
     assert!(help.contains("Turns bank statements into verified files for your budget program"));
-    for command in ["setup", "mcp", "serve", "assistant-key", "measure-model"] {
+    for command in [
+        "setup",
+        "mcp",
+        "folders",
+        "serve",
+        "assistant-key",
+        "measure-model",
+    ] {
         assert!(help.contains(command));
     }
     for unknown in ["approve", "review", "password"] {
@@ -24,16 +31,13 @@ fn the_program_names_its_version() {
 }
 
 #[test]
-fn a_command_without_a_configuration_names_the_one_that_creates_it() {
-    for command in ["mcp", "serve", "assistant-key"] {
+fn a_command_that_cannot_create_its_folders_names_the_folder() {
+    for command in ["mcp", "serve", "assistant-key", "folders"] {
         let output = run(&[command]);
 
         assert_eq!(output.status.code(), Some(1));
-        assert_eq!(
-            String::from_utf8(output.stderr).unwrap(),
-            "statementproof: there is no configuration at \
-            /missing/home/.config/statementproof/config.toml. \
-            Create one with: statementproof setup\n"
-        );
+        let problem = String::from_utf8(output.stderr).unwrap();
+        let expected = "statementproof: cannot create the folder /missing/home/";
+        assert!(problem.starts_with(expected), "{problem}");
     }
 }

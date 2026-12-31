@@ -1,26 +1,20 @@
 use std::fmt::Display;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use statementproof_local_processor::{Configuration, LocalProcessor, ServerSettings};
 
 use crate::default_places::DefaultPlaces;
 
-pub(crate) fn find_configuration(named: Option<PathBuf>) -> Result<PathBuf, String> {
+pub(crate) fn read_configuration(named: Option<&Path>) -> Result<Configuration, String> {
     if let Some(named) = named {
-        return Ok(named);
+        return Configuration::read(named).map_err(describe);
     }
-    let usual = DefaultPlaces::find()?.config;
-    if usual.exists() {
-        return Ok(usual);
+    let places = DefaultPlaces::find()?;
+    if places.config.exists() {
+        return Configuration::read(&places.config).map_err(describe);
     }
-    Err(format!(
-        "there is no configuration at {}. Create one with: statementproof setup",
-        usual.display()
-    ))
-}
-
-pub(crate) fn read_configuration(config: &Path) -> Result<Configuration, String> {
-    Configuration::read(config).map_err(describe)
+    places.create_folders()?;
+    places.configuration()
 }
 
 pub(crate) fn open_processor(configuration: &Configuration) -> Result<LocalProcessor, String> {

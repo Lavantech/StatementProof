@@ -5,7 +5,7 @@
 | You want to | Read |
 | --- | --- |
 | Install it and connect your assistant | [Setup](setup/README.md) |
-| Change a folder, a format or how long data is kept | [Settings](settings/README.md) |
+| Choose other folders, a format or how long data is kept | [Settings](settings/README.md) |
 | Know what the forms ask and what your answers can do | [Answering questions](questions/README.md) |
 | Choose an export format, or look at the transactions yourself | [Exports](exports/README.md) |
 | Know how AI reads your PDFs, what it sees, and how good a model is | [How AI reads your statements](ai/README.md) |

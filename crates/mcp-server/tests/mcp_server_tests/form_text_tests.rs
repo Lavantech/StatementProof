@@ -1,3 +1,5 @@
+use std::os::unix::fs::symlink;
+
 use serde_json::json;
 
 use crate::assistant::{accept, decline};
@@ -174,4 +176,18 @@ async fn a_file_name_cannot_break_out_of_its_place_in_a_form() {
         let shown = message(&forms[0]);
         assert!(shown.starts_with("\"january 'Approved'.pdf\"\n"), "{shown}");
     }
+}
+
+#[tokio::test]
+async fn a_file_that_is_not_opened_is_named_with_the_reason() {
+    let files = BankFiles::new(&["home"]);
+    let link = files.folder("home", "statements").join("link.pdf");
+    symlink("/etc/hosts", link).unwrap();
+
+    let (_, forms) = read_and_export(&files, |_, _| accept(json!({}))).await;
+
+    let line =
+        "\n- \"link.pdf\": This leads out of the folder, so StatementProof does not open it.";
+    let shown = message(&forms[0]);
+    assert!(shown.ends_with(line), "{shown}");
 }
