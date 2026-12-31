@@ -58,7 +58,7 @@ A version has three numbers, as in [Semantic Versioning](https://semver.org/). S
 
 ## Publishing a release
 
-A release contains the source code only. Homebrew builds it on the computer of the user, and a server [builds the image](../homelab/README.md). A ready-made program or image would also have to carry the license texts of more than 250 libraries and a signature.
+A release contains the program for macOS and Linux, each for Arm and for Intel or AMD, the installer and a file with their checksums. Every archive holds the license texts of the libraries inside. GitHub signs that the files were built from this repository. There is no ready-made image, so a server [builds it](../homelab/README.md).
 
 1. Check every condition in the table above, on the exact revision to release.
 2. In one pull request, set `version` under `[workspace.package]` in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, and give the text under **Unreleased** in the changelog a heading with the version and the date, such as `## [0.2.0] - 2027-01-31`.
@@ -72,9 +72,24 @@ A release contains the source code only. Homebrew builds it on the computer of t
    git push origin v0.2.0
    ```
 
-5. The workflow **Release** checks the tag again, runs every test, installs the program with Homebrew and creates a draft with the text of the changelog. Read the draft and publish it.
-6. The summary of the workflow shows two lines with `url` and `sha256`. Put them into `Formula/statementproof.rb`, below `homepage` for the first release and in place of the old ones later.
+5. The workflow **Release** checks the tag again, runs every test and builds the programs. It installs each one like a new user and exports a statement with it, and installs it with Homebrew too. Then it creates a draft with the files and the text of the changelog. Read the draft and publish it.
+6. Let Homebrew install the new version. Write its formula and open a pull request with it.
+
+   ```sh
+   mkdir -p Formula
+   curl -fsSL https://github.com/Lavantech/StatementProof/releases/download/v0.2.0/SHA256SUMS |
+       sh scripts/write_homebrew_formula.sh 0.2.0 >Formula/statementproof.rb
+   ```
+
 7. Follow the [setup](../setup/README.md) and the home server guide on a clean computer, starting from the release.
+8. After the first release, remove what this page, the [README](../../README.md) and the [setup](../setup/README.md) say about a time without one.
+
+A release candidate is never the newest release, so the installer needs its address.
+
+```sh
+STATEMENTPROOF_RELEASE=https://github.com/Lavantech/StatementProof/releases/download/v0.2.0-rc.1 \
+    sh scripts/install.sh
+```
 
 Run the workflow by hand on `main` to try everything except the draft. It then uses the text under **Unreleased**.
 

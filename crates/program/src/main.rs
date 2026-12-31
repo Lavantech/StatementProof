@@ -1,4 +1,4 @@
-mod claude_code;
+mod assistants;
 mod default_places;
 mod measurement_report;
 mod measuring;
@@ -38,7 +38,7 @@ struct Arguments {
 
 #[derive(Subcommand)]
 enum Command {
-    #[command(about = "Connect your AI assistant")]
+    #[command(about = "Connect the AI assistants on this computer")]
     Setup(WantedSetup),
     #[command(about = "Serve an AI assistant over standard input and output")]
     Mcp(ConfigurationFile),
