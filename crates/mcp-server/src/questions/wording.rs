@@ -25,12 +25,12 @@ pub(super) fn confirm(confirmation: Confirmation) -> &'static str {
 
 pub(super) fn explain_refusal(problem: FileProblem) -> &'static str {
     match problem {
-        FileProblem::UndeclaredFolder | FileProblem::OutsideFolder => {
-            "This leads outside the statement folders, so StatementProof does not open it."
+        FileProblem::OutsideFolder => {
+            "This leads out of the folder, so StatementProof does not open it."
         }
         FileProblem::NotAFile => "This is not a file.",
         FileProblem::TooLarge => "The file is too large.",
-        FileProblem::Unreadable => "StatementProof cannot open the file. Check who may read it.",
+        FileProblem::Unreadable => "StatementProof cannot open this. Check who may read it.",
     }
 }
 

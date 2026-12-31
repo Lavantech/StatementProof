@@ -1,12 +1,9 @@
 use std::collections::BTreeSet;
 
-use base16ct::lower::encode_string;
-use sha2::{Digest, Sha256};
 use statementproof_application::{BlockedStatement, ItemResult, ReviewCause, ReviewItem};
 
 use super::answers::Answers;
-
-const ID_LENGTH: usize = 16;
+use super::form::form_id_from;
 
 pub(crate) struct Refusal {
     pub(crate) answers: Answers,
@@ -28,13 +25,7 @@ pub(super) struct OpenItem<'a> {
 
 pub(crate) fn form_id(item: &ReviewItem) -> String {
     let decision = &item.next_decision;
-    let mut hash = Sha256::new();
-    hash.update(decision.pdf.sha256());
-    hash.update(decision.revision.to_be_bytes());
-    encode_string(&hash.finalize())
-        .chars()
-        .take(ID_LENGTH)
-        .collect()
+    form_id_from(&[decision.pdf.sha256(), &decision.revision.to_be_bytes()])
 }
 
 pub(crate) fn open_causes(item: &ReviewItem) -> BTreeSet<ReviewCause> {

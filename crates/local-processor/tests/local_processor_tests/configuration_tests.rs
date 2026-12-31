@@ -98,7 +98,7 @@ fn missing_posting_dates_can_be_replaced_only_by_the_owner() {
 #[test]
 fn anything_unknown_or_missing_is_refused() {
     let unclear = [
-        "[workspaces.home]\noutbox = \"/out\"\nstate = \"/state\"".to_owned(),
+        "[workspaces.home]\nstatements = [\"/in\"]\noutbox = \"/out\"".to_owned(),
         format!("[workspaces.home]\n{FOLDERS}approve = true"),
         format!("[workspaces.home]\n{FOLDERS}retention = \"forever\""),
         format!("[workspaces.home]\n{FOLDERS}export_formats = [\"pdf\"]"),

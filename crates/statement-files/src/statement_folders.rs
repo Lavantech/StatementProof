@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
@@ -13,14 +15,15 @@ const STATEMENT_EXTENSION: &str = "pdf";
 const MAX_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_ENTRIES: usize = 10_000;
 
-#[derive(Debug, Default)]
-pub struct WorkspaceFolders {
-    folders: Vec<AuthorizedFolder>,
+#[derive(Debug)]
+pub struct StatementFolders {
+    opened: Vec<OpenedFolder>,
+    refused: Vec<RefusedFile>,
 }
 
 #[derive(Debug)]
-struct AuthorizedFolder {
-    declared: PathBuf,
+struct OpenedFolder {
+    real_path: PathBuf,
     directory: Dir,
 }
 
@@ -31,21 +34,41 @@ enum Entry {
     Hidden,
 }
 
-impl WorkspaceFolders {
-    pub(crate) fn authorize(&mut self, declared: &Path, real_path: &Path) -> io::Result<()> {
-        self.folders.push(AuthorizedFolder {
-            declared: declared.to_path_buf(),
-            directory: Dir::open_ambient_dir(real_path, ambient_authority())?,
-        });
-        Ok(())
+impl StatementFolders {
+    #[must_use]
+    pub fn open(real_paths: &BTreeSet<PathBuf>) -> Self {
+        let is_inside_another = |folder: &PathBuf| {
+            let mut others = real_paths.iter().filter(|other| *other != folder);
+            others.any(|other| folder.starts_with(other))
+        };
+        let mut folders = Self {
+            opened: Vec::new(),
+            refused: Vec::new(),
+        };
+        for folder in real_paths {
+            if is_inside_another(folder) {
+                continue;
+            }
+            match OpenedFolder::open(folder) {
+                Ok(opened) => folders.opened.push(opened),
+                Err(problem) => folders.refused.push(RefusedFile {
+                    file: StatementFile::new(folder.clone(), PathBuf::new()),
+                    problem,
+                }),
+            }
+        }
+        folders
     }
 }
 
-impl StatementSource for WorkspaceFolders {
+impl StatementSource for StatementFolders {
     fn list(&self) -> Result<FileListing, TooManyFiles> {
-        let mut listing = FileListing::default();
+        let mut listing = FileListing {
+            refused: self.refused.clone(),
+            ..FileListing::default()
+        };
         let mut entries_left = MAX_ENTRIES;
-        for folder in &self.folders {
+        for folder in &self.opened {
             folder.add_to(&mut listing, &mut entries_left)?;
         }
         Ok(listing)
@@ -53,10 +76,10 @@ impl StatementSource for WorkspaceFolders {
 
     fn read(&self, file: &StatementFile) -> Result<Document, FileProblem> {
         let folder = self
-            .folders
+            .opened
             .iter()
-            .find(|folder| folder.declared == file.folder())
-            .ok_or(FileProblem::UndeclaredFolder)?;
+            .find(|folder| folder.real_path == file.folder())
+            .ok_or(FileProblem::OutsideFolder)?;
         let bytes = folder.read(file.path())?;
         Ok(Document {
             fingerprint: fingerprint(&bytes),
@@ -65,7 +88,19 @@ impl StatementSource for WorkspaceFolders {
     }
 }
 
-impl AuthorizedFolder {
+impl OpenedFolder {
+    fn open(folder: &Path) -> Result<Self, FileProblem> {
+        let real_path = fs::canonicalize(folder).map_err(|error| problem_of(&error))?;
+        if real_path != folder {
+            return Err(FileProblem::OutsideFolder);
+        }
+        let directory = Dir::open_ambient_dir(folder, ambient_authority());
+        Ok(Self {
+            directory: directory.map_err(|error| problem_of(&error))?,
+            real_path,
+        })
+    }
+
     fn add_to(
         &self,
         listing: &mut FileListing,
@@ -148,7 +183,7 @@ impl AuthorizedFolder {
     }
 
     fn file(&self, path: PathBuf) -> StatementFile {
-        StatementFile::new(self.declared.clone(), path)
+        StatementFile::new(self.real_path.clone(), path)
     }
 
     fn refuse(&self, path: PathBuf, error: &io::Error) -> RefusedFile {

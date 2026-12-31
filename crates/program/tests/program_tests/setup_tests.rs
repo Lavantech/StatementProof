@@ -4,13 +4,12 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use crate::assistant::{ask, start};
-use crate::home::Home;
+use crate::assistant::{ask_with, start};
+use crate::home::{CONFIG, Home};
 use crate::program::PROGRAM;
 use crate::reading_assistant::export;
 use crate::synthetic_statement::pdf_of;
 
-const CONFIG: &str = ".config/statementproof/config.toml";
 const DATABASE: &str = ".local/share/statementproof/personal/statementproof.sqlite";
 const KEEPS_ITS_ARGUMENTS: &str = "echo \"$@\" >\"$HOME/arguments\"";
 const REFUSES: &str = "echo 'statementproof already exists' >&2\nexit 1";
@@ -25,46 +24,41 @@ fn server(output: &str) -> Value {
 }
 
 #[tokio::test]
-async fn after_the_setup_an_assistant_exports_and_a_second_setup_changes_nothing() {
+async fn the_first_use_needs_no_configuration_and_a_restart_remembers_the_folder() {
     let home = Home::new();
-    let output = home.output("setup", &[]);
-    assert!(output.starts_with(&format!("Created {}\n", home.text(CONFIG))));
-    let configuration = fs::read_to_string(home.path(CONFIG)).unwrap();
-    let statement = home.path("StatementProof/statements/one.pdf");
-    fs::write(&statement, pdf_of(0)).unwrap();
+    home.output("setup", &[]);
+    let downloads = home.path("Downloads/statements");
+    fs::create_dir_all(&downloads).unwrap();
+    fs::write(downloads.join("one.pdf"), pdf_of(0)).unwrap();
+    let named = json!({ "folder": "~/Downloads/statements", "user_agreed": true });
+    let named = named.as_object().unwrap();
 
-    let assistant = start(home.assistant()).await;
-    let exported = export(&assistant).await;
+    let first = start(home.assistant()).await;
+    let question = ask_with(&first, "ask_for_folder", named.clone()).await;
+    let answer = ask_with(&first, "ask_for_folder", named.clone()).await;
+    first.cancel().await.unwrap();
+    let second = start(home.assistant()).await;
+    let exported = export(&second).await;
+
+    assert_eq!(question["permission"], "ask_the_user");
+    assert_eq!(answer["permission"], "given");
     assert_eq!(exported["exports"].as_array().unwrap().len(), 1);
-    assistant.cancel().await.unwrap();
-
-    let output = home.output("setup", &[]);
-
-    assert!(output.starts_with(&format!("Kept {}\n", home.text(CONFIG))));
-    assert_eq!(
-        fs::read_to_string(home.path(CONFIG)).unwrap(),
-        configuration
-    );
-    assert_eq!(fs::read(statement).unwrap(), pdf_of(0));
     let exports = fs::read_dir(home.path("StatementProof/exports")).unwrap();
     assert_eq!(exports.count(), 1);
-    let assistant = start(home.assistant()).await;
-    let exported = ask(&assistant, "export_statements").await;
-    assert_eq!(exported["exports"], json!([]));
+    assert!(!home.path(CONFIG).exists());
 }
 
 #[test]
-fn only_the_owner_can_read_what_the_setup_creates() {
+fn only_the_owner_can_read_what_the_first_use_creates() {
     let home = Home::new();
 
-    home.output("setup", &[]);
+    let output = home.output("setup", &[]);
 
-    assert_eq!(mode(&home.path(CONFIG)), 0o600);
+    let exports = home.path("StatementProof/exports");
+    assert!(output.starts_with(&format!("Exported files appear in {}\n", exports.display())));
     assert_eq!(mode(&home.path(DATABASE)), 0o600);
     for folder in [
-        ".config/statementproof",
         ".local/share/statementproof/personal",
-        "StatementProof/statements",
         "StatementProof/exports",
     ] {
         assert_eq!(mode(&home.path(folder)), 0o700, "{folder}");
@@ -74,22 +68,24 @@ fn only_the_owner_can_read_what_the_setup_creates() {
 #[test]
 fn a_folder_that_others_can_read_is_named_by_every_setup_and_not_changed() {
     let home = Home::new();
-    let statements = home.path("it's $(touch pwned)");
-    fs::create_dir(&statements).unwrap();
-    fs::set_permissions(&statements, Permissions::from_mode(0o750)).unwrap();
-    let first = home.output("setup", &["--statements", statements.to_str().unwrap()]);
-    let second = home.output("setup", &[]);
+    home.output("setup", &[]);
+    let exports = home.path("it's $(touch pwned)");
+    fs::create_dir(&exports).unwrap();
+    fs::set_permissions(&exports, Permissions::from_mode(0o750)).unwrap();
+    home.configure(&exports);
 
-    for output in [first, second] {
+    for _ in 0..2 {
+        let output = home.output("setup", &[]);
+
         assert_eq!(output.matches("may be able to read").count(), 1, "{output}");
-        assert_eq!(mode(&statements), 0o750);
+        assert_eq!(mode(&exports), 0o750);
         let advice = output.lines().find(|line| line.starts_with("chmod "));
         let mut shell = std::process::Command::new("/bin/sh");
         shell.args(["-c", advice.unwrap()]);
         assert!(shell.current_dir(home.folder()).status().unwrap().success());
-        assert_eq!(mode(&statements), 0o700);
+        assert_eq!(mode(&exports), 0o700);
         assert!(!home.path("pwned").exists());
-        fs::set_permissions(&statements, Permissions::from_mode(0o750)).unwrap();
+        fs::set_permissions(&exports, Permissions::from_mode(0o750)).unwrap();
     }
 }
 
@@ -136,60 +132,29 @@ fn another_assistant_gets_the_settings_to_copy() {
 }
 
 #[test]
-fn every_place_can_be_chosen() {
+fn a_configuration_at_another_place_is_used_and_passed_on() {
     let home = Home::new();
-    let places = ["settings.toml", "in", "out", "database"].map(|name| home.text(name));
-    let [config, statements, exports, state] = &places;
+    let exports = home.path("out");
+    fs::create_dir(&exports).unwrap();
+    home.configure(&exports);
+    let config = home.text("settings.toml");
+    fs::rename(home.path(CONFIG), &config).unwrap();
 
-    let output = home.output(
-        "setup",
-        &[
-            "--config",
-            config,
-            "--statements",
-            statements,
-            "--exports",
-            exports,
-            "--state",
-            state,
-        ],
-    );
+    let output = home.output("setup", &["--config", &config]);
 
-    let arguments = json!(["mcp", "--config", config]);
-    assert_eq!(server(&output)["args"], arguments);
-    let configuration = fs::read_to_string(config).unwrap();
-    for folder in [statements, exports, state] {
-        assert!(Path::new(folder).is_dir());
-        assert!(configuration.contains(&format!("{folder:?}")));
-    }
-    assert!(!home.path("StatementProof").exists() && !home.path(".config").exists());
+    assert_eq!(server(&output)["args"], json!(["mcp", "--config", config]));
+    let shown = format!("Exported files appear in {}\n", exports.display());
+    assert!(output.starts_with(&shown), "{output}");
+    assert!(!home.path("StatementProof").exists());
 }
 
 #[test]
-fn a_setup_that_cannot_work_writes_no_configuration() {
-    let home = Home::new();
-    let inside = home.text("StatementProof/statements/exports");
+fn a_setup_that_cannot_work_connects_nothing() {
+    let home = Home::with_claude_code(KEEPS_ITS_ARGUMENTS);
+    home.configure(&home.path("missing"));
 
-    let problem = home.problem("setup", &["--exports", &inside]);
+    let problem = home.problem("setup", &[]);
 
-    assert!(problem.contains("overlap"), "{problem}");
-    assert!(!home.path(CONFIG).exists());
-    home.output("setup", &[]);
-}
-
-#[test]
-fn folders_named_later_are_refused_instead_of_ignored() {
-    let home = Home::new();
-    home.output("setup", &[]);
-    for option in ["--statements", "--exports", "--state"] {
-        let problem = home.problem("setup", &[option, "/elsewhere"]);
-
-        assert_eq!(
-            problem,
-            format!(
-                "statementproof: {} already exists. Change the folders in that file\n",
-                home.text(CONFIG)
-            )
-        );
-    }
+    assert!(problem.contains("cannot open the folder"), "{problem}");
+    assert!(!home.path("arguments").exists());
 }

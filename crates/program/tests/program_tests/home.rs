@@ -8,6 +8,8 @@ use tokio::process::Command;
 
 use crate::program::{PROGRAM, run_at_home};
 
+pub(crate) const CONFIG: &str = ".config/statementproof/config.toml";
+
 pub(crate) struct Home {
     folder: TempDir,
 }
@@ -37,6 +39,15 @@ impl Home {
 
     pub(crate) fn text(&self, name: &str) -> String {
         self.path(name).to_str().unwrap().to_owned()
+    }
+
+    pub(crate) fn configure(&self, exports: &Path) {
+        let state = self.path("state");
+        fs::create_dir_all(&state).unwrap();
+        fs::set_permissions(&state, Permissions::from_mode(0o700)).unwrap();
+        fs::create_dir_all(self.path(CONFIG).parent().unwrap()).unwrap();
+        let settings = format!("[workspaces.home]\noutbox = {exports:?}\nstate = {state:?}\n");
+        fs::write(self.path(CONFIG), settings).unwrap();
     }
 
     pub(crate) fn run(&self, command: &str, options: &[&str]) -> Output {

@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use statementproof_application::{
     AssessmentRules, Misreading, ProposedTransaction, ReadingProblem, StatementIntake,
@@ -13,17 +13,17 @@ use crate::page_to_read::{PageReading, ReadingProgress, next_pages, page_id};
 use crate::reading_tries::ReadingTries;
 use crate::shared_store::SharedStore;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct AssistantReading {
     store: SharedStore,
-    tries: Mutex<ReadingTries>,
+    tries: Arc<Mutex<ReadingTries>>,
 }
 
 impl AssistantReading {
     pub(crate) fn new(store: SharedStore) -> Self {
         Self {
             store,
-            tries: Mutex::default(),
+            tries: Arc::default(),
         }
     }
 

@@ -1,10 +1,12 @@
 const INSTRUCTIONS: &str = "\
 StatementProof turns PDF credit card statements on the user's computer into verified files \
 for budget programs and spreadsheets. \
-When the user wants to process or export statements, call export_statements. While its \
-pages_to_read is not 0, you read the statements with read_pages, and then call export_statements \
-again. It asks the user for what is missing in a form. The answers go straight to StatementProof, \
-and you never see them. \
+When the user wants to process or export statements, call export_statements. Pass the folder the \
+user named in every call. On folder_required, ask the user which folder it is. On \
+folder_not_permitted, call ask_for_folder and then go on. \
+While pages_to_read is not 0, you read the statements with read_pages, and then call \
+export_statements again. It asks the user for what is missing in a form. The answers go straight \
+to StatementProof, and you never see them. \
 Pages and results hide names, merchants, account numbers and amounts. Never guess what a code \
 stands for. Never make up a missing value. You cannot approve or correct a transaction. \
 When something is still waiting, tell the user the reason in plain words. Offer to call \

@@ -1,6 +1,7 @@
 mod ai_records;
 mod decision_records;
 mod export_records;
+mod folder_permissions;
 mod retention;
 mod statement_changes;
 mod statement_records;

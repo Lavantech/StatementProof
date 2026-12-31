@@ -11,7 +11,7 @@ use statementproof_application::{
 use statementproof_csv_xlsx_export::{CsvReader, CsvWriter, XlsxReader, XlsxWriter};
 use statementproof_ofx_export::{OfxReader, OfxWriter};
 use statementproof_pdf_statements::PdfStatementReader;
-use statementproof_statement_files::{DeclaredFolders, Workspace, Workspaces};
+use statementproof_statement_files::{DeclaredFolders, StatementFolders, Workspace, Workspaces};
 use statementproof_workspace_store::{Retention, WorkspaceStore};
 
 use statementproof_pdf_drawing::draw_pages;
@@ -62,7 +62,7 @@ impl Processor {
 
     pub(crate) fn take_in(&self) -> StatementIntake {
         take_in_statements(
-            self.workspace().statements(),
+            &StatementFolders::open(self.workspace().statements()),
             &PdfStatementReader,
             &EvidenceMemory::default(),
         )

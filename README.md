@@ -26,9 +26,9 @@ My bank already gives me a PDF that holds all of it. So StatementProof needs no 
 
 ## What it looks like
 
-> **You:** Export my new statements.
+> **You:** Process all the statements in ~/Downloads/statements.
 >
-> *The assistant calls StatementProof and reads the pages with names and amounts hidden. One PDF does not say its currency, so a form opens and asks for it. You fill it in.*
+> *A form asks whether StatementProof may read that folder. You accept. The assistant reads the pages with names and amounts hidden. One PDF does not say its currency, so another form asks for it. You fill it in.*
 >
 > **Assistant:** Two statements are in your export folder: 5 August to 4 September with 42 transactions, and 5 October to 4 November with 38. The statement between them seems to be missing. Download it from your bank and I can export it too.
 
@@ -51,13 +51,13 @@ brew install --HEAD lavantech/statementproof/statementproof
 statementproof setup
 ```
 
-`setup` creates your folders and the configuration file. It connects Claude Code if that is installed, and prints the settings for other assistants. You can also [install it with Cargo](docs/setup/README.md#install-without-homebrew) or run it on a [home server](docs/homelab/README.md) with Docker.
+`setup` connects Claude Code if that is installed, and prints the settings for other assistants. You can also [install it with Cargo](docs/setup/README.md#install-without-homebrew) or run it on a [home server](docs/homelab/README.md) with Docker.
 
 ## Use it
 
-1. Download your statements from your bank as PDF. Put them into `~/StatementProof/statements`.
-2. Ask your assistant to export your statements.
-3. Answer the form if one opens.
+1. Download your statements from your bank as PDF, into any folder.
+2. Tell your assistant: "Process all the statements in ~/Downloads/statements."
+3. Permit the folder the first time, and answer the form if another one opens.
 4. Import the file from `~/StatementProof/exports` into your budget program.
 
 ## What it supports

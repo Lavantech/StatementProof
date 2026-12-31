@@ -14,7 +14,7 @@ use tokio::signal::unix::{SignalKind, signal};
 
 use crate::settings::{describe, open_processor, read_configuration, server_settings};
 
-pub(crate) async fn serve_mcp(config: &Path) -> Result<(), String> {
+pub(crate) async fn serve_mcp(config: Option<&Path>) -> Result<(), String> {
     let configuration = read_configuration(config)?;
     let processor = open_processor(&configuration)?;
     let settings = configuration.assistant;
@@ -23,7 +23,7 @@ pub(crate) async fn serve_mcp(config: &Path) -> Result<(), String> {
         .map_err(|ServerStopped| "the connection to the assistant failed".to_owned())
 }
 
-pub(crate) async fn serve_home(config: &Path) -> Result<(), String> {
+pub(crate) async fn serve_home(config: Option<&Path>) -> Result<(), String> {
     let configuration = read_configuration(config)?;
     let server = server_settings(&configuration)?;
     let key = AssistantKey::read(&server.assistant_key_file).map_err(describe)?;

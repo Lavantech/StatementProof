@@ -5,19 +5,44 @@ StatementProof answers an AI assistant through the [Model Context Protocol](http
 | Tool | What it does |
 | --- | --- |
 | [`export_statements`](#export_statements) | Processes every statement, asks you for what is missing and writes the files |
-| [`read_pages`](#read_pages) | Gives the assistant the pages it has to read, and takes what it read. Most requests need only these two. |
+| [`read_pages`](#read_pages) | Gives the assistant the pages it has to read, and takes what it read. Most requests need only these two and the next one. |
+| [`ask_for_folder`](#ask_for_folder) | Asks you whether StatementProof may read a folder |
 | [`list_statements`](#list_statements) | Counts the files and lists the recorded statements |
 | [`answer_questions`](#answer_questions) | Passes on your answers. It exists only when you [allow it](../questions/README.md#an-assistant-without-forms). |
 
-No tool can approve a statement, change a transaction, choose a folder or change a setting.
+No tool can approve a statement, change a transaction or change a setting. The assistant can name a folder, but only you can permit it.
 
 ## What the assistant sees
 
-Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number, a file name or a folder. On a page to read, [codes stand in their place](../ai/README.md#what-the-assistant-sees-of-a-page). The dates on a page are readable, and the other answers name only the first and last day of a statement and of the days without one.
+Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number or a file name. A folder stands only in the question about it, when the assistant shows no forms. On a page to read, [codes stand in their place](../ai/README.md#what-the-assistant-sees-of-a-page). The dates on a page are readable, and the other answers name only the first and last day of a statement and of the days without one.
 
 A [form](../questions/README.md) shows more, such as file names, balances and the transactions that differ. It is for you and not for the model. The assistant's program shows it and sends your answer to StatementProof. With `may_pass_answers`, the questions and your answers reach the model instead. Transactions still do not.
 
-An assistant that can read files on your computer could open your statements, exports or database directly. StatementProof cannot prevent that. Keep the folders outside its reach.
+An assistant that can read files on your computer could open your statements, exports or database directly. StatementProof cannot prevent that. Do not give it access to these folders.
+
+## The folder
+
+`read_pages`, `export_statements` and `answer_questions` take a `folder`: the full path of a folder with statements, or one that starts with `~/`. They look only into this folder and its subfolders. Without it, they use every permitted folder. An export also holds statements that were recorded from another folder and not exported yet.
+
+A folder needs your permission once. Folders in the [configuration file](../settings/README.md) have it already.
+
+### `ask_for_folder`
+
+Asks you whether StatementProof may read a folder, and remembers a yes. When the assistant shows forms, the question opens in a form, and only your click on it counts. Otherwise the assistant has to ask you in the conversation.
+
+| Input | Meaning |
+| --- | --- |
+| `workspace` | Needed only when there are several |
+| `folder` | The full path of the folder |
+| `user_agreed` | Whether you said yes in the conversation. It counts only when no form can be shown, and only after this tool returned the question. |
+
+| Field | Meaning |
+| --- | --- |
+| `workspace` | Name of the workspace |
+| `permission` | `given`, `refused`, or `ask_the_user` when no form can be shown |
+| `question` | What the assistant has to ask you, with the real path of the folder. Only with `ask_the_user`. |
+
+`statementproof folders` lists the folders you permitted, and `statementproof folders --forget` with a path takes a permission back. That works at once, also for an assistant that is running.
 
 ### `list_statements`
 
@@ -25,7 +50,7 @@ Counts the files of every workspace and lists its recorded statements. It takes 
 
 | Field | Meaning |
 | --- | --- |
-| `workspace` | Name from the configuration file |
+| `workspace` | Name from the configuration file, or `personal` without one |
 | `files` | The counts below |
 | `pdf` | PDF files that StatementProof could open. Exact copies are not counted here. |
 | `exact_copies` | PDF files left out because another one has the same content |
@@ -48,6 +73,7 @@ The assistant reads the statements with this tool. The first call has no input a
 | Input | Meaning |
 | --- | --- |
 | `workspace` | Needed only when there are several |
+| `folder` | The [folder](#the-folder) of the export that waits for the pages |
 | `readings` | One entry per page: the `page` as it was named, and its `transactions`, empty when the page has none |
 | `first_line`, `last_line` | The lines a transaction is printed on |
 | `transaction_date`, `posting_date` | The dates as printed, or null |
@@ -83,7 +109,7 @@ Does everything from the files to the export except the reading. It processes ev
 
 While pages wait to be read, it exports what is already proven and asks nothing yet. The assistant then calls [`read_pages`](#read_pages) until no page is left, and this tool again.
 
-Input: `workspace`, `scope` and `formats`. The scope `new_and_corrected`, the default, leaves out every transaction exported before in the same format. `everything` repeats them. `formats` is a list of `ofx`, `csv` and `xlsx`. Without it, the formats from the configuration are used.
+Input: `workspace`, [`folder`](#the-folder), `scope` and `formats`. The scope `new_and_corrected`, the default, leaves out every transaction exported before in the same format. `everything` repeats them. `formats` is a list of `ofx`, `csv` and `xlsx`. Without it, the formats from the configuration are used.
 
 | Field | Meaning |
 | --- | --- |
@@ -117,7 +143,7 @@ Input: `workspace`, `scope` and `formats`. The scope `new_and_corrected`, the de
 
 Passes on what you said in the conversation and then continues like `export_statements`, with the same result. This tool exists only when the configuration says `may_pass_answers = true`. An answer to a question that was not asked is ignored. After a restart of the program, the questions are asked again.
 
-Input: `workspace`, the `question_id`, `answers`, which holds your answers by their `name`, and the `formats` of the export that asked.
+Input: `workspace`, the `question_id`, `answers`, which holds your answers by their `name`, and the `folder` and `formats` of the export that asked.
 
 | Field in `questions` | Meaning |
 | --- | --- |
@@ -138,7 +164,13 @@ A call that cannot be answered returns one field, `error`.
 | --- | --- |
 | `workspace_required` | There are several workspaces, so the call must name one |
 | `unknown_workspace` | The configuration has no workspace with that name |
-| `too_many_files` | The statement folders hold more than 10,000 files and folders |
+| `folder_required` | You permitted no folder yet, so the call must name one |
+| `folder_not_permitted` | You have not permitted this folder. The assistant can ask you with [`ask_for_folder`](#ask_for_folder). |
+| `folder_not_found` | There is no folder with this path on the computer that runs StatementProof |
+| `folder_not_readable` | The computer does not let StatementProof read this folder. [Setup](../setup/README.md#when-something-does-not-work) says what helps on macOS. |
+| `folder_in_the_way` | The folder contains, or is inside, the exports, the database or a folder of another workspace |
+| `full_path_required` | The path must start with `/` or `~/` |
+| `too_many_files` | The folder, or all permitted folders together, hold more than 10,000 files and folders |
 | `state_unavailable` | The database could not be read or written. The disk may be full. |
 | `state_damaged` | The database holds something StatementProof cannot understand |
 | `state_changed_meanwhile` | Another program changed the database at the same time. Try again. |

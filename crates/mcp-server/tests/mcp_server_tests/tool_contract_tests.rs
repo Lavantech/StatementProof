@@ -8,7 +8,12 @@ use statementproof_mcp_server::{ServerStopped, serve_assistant};
 
 const DOCUMENTED: &str = include_str!("../../../../docs/mcp/README.md");
 const IN_WORDS: &str = "[assistant]\nmay_pass_answers = true";
-const TOOLS: [&str; 3] = ["export_statements", "list_statements", "read_pages"];
+const TOOLS: [&str; 4] = [
+    "ask_for_folder",
+    "export_statements",
+    "list_statements",
+    "read_pages",
+];
 const MOST_CHARACTERS: usize = 2_048;
 
 async fn assistant(files: &BankFiles) -> Assistant {
@@ -62,6 +67,7 @@ async fn no_tool_can_approve_or_change_a_transaction() {
             "direction",
             "everything",
             "first_line",
+            "folder",
             "formats",
             "increases_debt",
             "last_line",
@@ -74,6 +80,7 @@ async fn no_tool_can_approve_or_change_a_transaction() {
             "scope",
             "transaction_date",
             "transactions",
+            "user_agreed",
             "workspace",
             "xlsx"
         ]
@@ -141,6 +148,7 @@ async fn the_tool_that_passes_answers_exists_only_when_the_owner_allows_it() {
         [
             "answers",
             "csv",
+            "folder",
             "formats",
             "ofx",
             "question_id",

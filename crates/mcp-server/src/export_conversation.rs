@@ -1,28 +1,25 @@
 use std::collections::BTreeMap;
 
-use rmcp::RoleServer;
 use rmcp::handler::server::tool::IntoCallToolResult;
 use rmcp::handler::server::wrapper::Json;
-use rmcp::model::{CallToolResponse, ElicitResult, InputRequiredResult};
-use rmcp::service::RequestContext;
+use rmcp::model::CallToolResponse;
 use serde_json::Value;
 use statementproof_local_processor::AssistantSettings;
 
 use crate::asked_questions::AskedQuestions;
-use crate::export_run::{Asking, Export, ExportRun, Progress, Reply, Step};
-use crate::questions::Form;
+use crate::export_run::{Asking, Export, ExportRun, Step};
+use crate::form_window::{FormWindow, Reply, ask_on_a_retry, replies_on_a_retry};
 use crate::requests::ExportRequest;
 use crate::tool_problem::ToolProblem;
-use crate::workspace_access::WorkspaceAccess;
+use crate::workspace_access::{Place, WorkspaceAccess};
 
 const MOST_FORMS: usize = 200;
-const AFTER_POSITION: char = '-';
 
 pub(crate) struct ExportConversation<'a> {
     pub(crate) workspaces: &'a WorkspaceAccess,
     pub(crate) asked: &'a AskedQuestions,
     pub(crate) settings: AssistantSettings,
-    pub(crate) context: &'a RequestContext<RoleServer>,
+    pub(crate) window: FormWindow<'a>,
 }
 
 pub(crate) struct Earlier {
@@ -32,14 +29,9 @@ pub(crate) struct Earlier {
 
 impl Earlier {
     pub(crate) fn asked_on_a_retry(state: &str, replies: BTreeMap<String, Value>) -> Self {
-        let replies = replies.into_iter().filter_map(|(place, reply)| {
-            let (_, id) = place.split_once(AFTER_POSITION)?;
-            let reply: ElicitResult = serde_json::from_value(reply).ok()?;
-            Some((id.to_owned(), reply.into()))
-        });
         Self {
             run: ExportRun::after(state),
-            replies: replies.collect(),
+            replies: replies_on_a_retry(replies),
         }
     }
 
@@ -72,10 +64,13 @@ impl ExportConversation<'_> {
                 }
                 Step::Ask(forms) => forms,
             };
-            if self.asks_on_a_retry() {
-                return ask_on_a_retry(forms, &current.progress);
+            if self.window.answers_on_a_retry() {
+                let state = serde_json::to_string(&current.progress);
+                let state = state.map_err(|_| ToolProblem::Internal)?;
+                return Ok(ask_on_a_retry(forms, Some(state)));
             }
-            let reply = self.show_first(forms).await?;
+            let form = forms.into_iter().next().ok_or(ToolProblem::Internal)?;
+            let reply = self.window.show(form).await?;
             if reply.is_none() {
                 asking = self.asking_without_forms();
             }
@@ -95,11 +90,15 @@ impl ExportConversation<'_> {
         replies: Option<Vec<(String, Reply)>>,
         asking: Asking,
     ) -> Result<(ExportRun, Step), ToolProblem> {
+        let place = Place {
+            workspace: request.workspace.clone(),
+            folder: request.folder.clone(),
+        };
         let scope = request.scope.into();
         let formats = request.formats.iter().copied().map(Into::into).collect();
         let asked = self.asked.clone();
         self.workspaces
-            .one(request.workspace.clone(), move |name, workspace| {
+            .within(place, move |name, workspace| {
                 let export = Export {
                     name,
                     workspace,
@@ -118,11 +117,7 @@ impl ExportConversation<'_> {
     }
 
     fn asking(&self) -> Asking {
-        let capabilities = self.context.client_capabilities();
-        let shows_forms = capabilities
-            .and_then(|capabilities| capabilities.elicitation)
-            .is_some_and(|elicitation| elicitation.supports_form());
-        if shows_forms {
+        if self.window.exists() {
             Asking::InForms
         } else {
             self.asking_without_forms()
@@ -136,32 +131,4 @@ impl ExportConversation<'_> {
             Asking::Impossible
         }
     }
-
-    fn asks_on_a_retry(&self) -> bool {
-        self.context
-            .protocol_version()
-            .is_some_and(|version| !version.has_initialize())
-    }
-
-    async fn show_first(&self, forms: Vec<Form>) -> Result<Option<(String, Reply)>, ToolProblem> {
-        let form = forms.into_iter().next().ok_or(ToolProblem::Internal)?;
-        let id = form.id.clone();
-        let answered = self.context.peer.create_elicitation(form.into_parameters());
-        let answered = self
-            .context
-            .ct
-            .run_until_cancelled(answered)
-            .await
-            .ok_or(ToolProblem::Cancelled)?;
-        Ok(answered.ok().map(|result| (id, result.into())))
-    }
-}
-
-fn ask_on_a_retry(forms: Vec<Form>, progress: &Progress) -> Result<CallToolResponse, ToolProblem> {
-    let forms = forms.into_iter().zip(1_usize..).map(|(form, position)| {
-        let place = format!("{position:03}{AFTER_POSITION}{}", form.id);
-        (place, form.into_input_request())
-    });
-    let state = serde_json::to_string(progress).map_err(|_| ToolProblem::Internal)?;
-    Ok(InputRequiredResult::new(Some(forms.collect()), Some(state)).into())
 }

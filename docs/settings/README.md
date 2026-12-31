@@ -1,10 +1,12 @@
 # Settings
 
-StatementProof reads one file, `~/.config/statementproof/config.toml`. [`statementproof setup`](../setup/README.md) creates it. For another file, add `--config` and its path to a command, or set the variable `STATEMENTPROOF_CONFIG`. Restart your assistant after a change.
+StatementProof works without a configuration file. Write one to choose other places, several workspaces, other export formats or a [home server](../homelab/README.md). It reads `~/.config/statementproof/config.toml`, or the folder of the variable `XDG_CONFIG_HOME` instead of `~/.config`. For another file, add `--config` and its path to a command, or set the variable `STATEMENTPROOF_CONFIG`. Restart your assistant after a change.
+
+This file says what StatementProof does without one. The folders have to exist.
 
 ```toml
 [workspaces.personal]
-statements = ["/Users/you/StatementProof/statements"]
+statements = []
 outbox = "/Users/you/StatementProof/exports"
 state = "/Users/you/.local/share/statementproof/personal"
 ```
@@ -17,7 +19,7 @@ A workspace keeps its own statements, exports and database, so personal and busi
 
 | Setting under `[workspaces.<name>]` | Meaning |
 | --- | --- |
-| `statements` | Folders with your PDF statements. StatementProof only reads them, and leaves other files alone. |
+| `statements` | Folders with your PDF statements that StatementProof may read without asking. It leaves other files alone. You can leave this out and [permit a folder in the conversation](../mcp/README.md#the-folder). |
 | `outbox` | Folder for exported files |
 | `state` | Folder for the database |
 | `retention` | `"persistent"`, the default, `"stateless"`, or `{ hybrid = { days_after_export = 30 } }`. See [storage and trust](../architecture/README.md#storage-and-trust). |

@@ -41,6 +41,7 @@ async fn unknown_arguments_and_values_are_refused() {
 
     for (tool, arguments) in [
         ("list_statements", json!({"folder": "/"})),
+        ("ask_for_folder", json!({})),
         ("read_pages", json!({"approve": true})),
         ("read_pages", json!({"readings": [{"page": "a-1"}]})),
         ("export_statements", json!({"scope": "needs_review"})),

@@ -7,6 +7,19 @@ const LONGEST_TEXT: usize = 120;
 const BLANK_SYMBOLS: [char; 3] = ['\u{2800}', '\u{FFFC}', '\u{1D159}'];
 
 pub(super) fn quoted(text: &str) -> String {
+    let line = one_line(text);
+    let mut shown: String = line.chars().take(LONGEST_TEXT).collect();
+    if shown.len() < line.len() {
+        shown.push('…');
+    }
+    format!("\"{shown}\"")
+}
+
+pub(super) fn quoted_in_full(text: &str) -> String {
+    format!("\"{}\"", one_line(text))
+}
+
+fn one_line(text: &str) -> String {
     let visible: String = text
         .chars()
         .map(|character| {
@@ -20,12 +33,7 @@ pub(super) fn quoted(text: &str) -> String {
         })
         .collect();
     let words: Vec<&str> = visible.split_whitespace().collect();
-    let line = words.join(" ");
-    let mut shown: String = line.chars().take(LONGEST_TEXT).collect();
-    if shown.len() < line.len() {
-        shown.push('…');
-    }
-    format!("\"{shown}\"")
+    words.join(" ")
 }
 
 fn is_invisible(character: char) -> bool {

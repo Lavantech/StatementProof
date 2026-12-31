@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::fs::{self, File, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::os::unix::net::UnixListener;
@@ -11,7 +10,7 @@ use statementproof_application::{
     FileListing, FileProblem, RefusedFile, StatementFile, StatementSource, TooManyFiles,
 };
 use statementproof_domain::Fingerprint;
-use statementproof_statement_files::{DeclaredFolders, WorkspaceFolders, Workspaces};
+use statementproof_statement_files::StatementFolders;
 use tempfile::TempDir;
 
 const SHA256_OF_ABC: [u8; 32] = [
@@ -26,17 +25,16 @@ struct Owner {
     inbox: PathBuf,
 }
 
-fn statements(workspaces: &Workspaces) -> &WorkspaceFolders {
-    workspaces.get("personal").unwrap().statements()
+fn open(folders: &[&Path]) -> StatementFolders {
+    let folders = folders.iter().map(|folder| folder.to_path_buf());
+    StatementFolders::open(&folders.collect())
 }
 
 impl Owner {
     fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
-        let inbox = root.path().join("inbox");
+        let inbox = fs::canonicalize(root.path()).unwrap().join("inbox");
         fs::create_dir(&inbox).unwrap();
-        fs::create_dir(root.path().join("outbox")).unwrap();
-        fs::create_dir(root.path().join("state")).unwrap();
         Self { root, inbox }
     }
 
@@ -46,27 +44,19 @@ impl Owner {
         fs::write(path, content).unwrap();
     }
 
-    fn workspaces(&self) -> Workspaces {
-        Workspaces::open(&BTreeMap::from([(
-            "personal".to_owned(),
-            DeclaredFolders {
-                statements: vec![self.inbox.clone()],
-                outbox: self.root.path().join("outbox"),
-                state: self.root.path().join("state"),
-            },
-        )]))
-        .unwrap()
+    fn folders(&self) -> StatementFolders {
+        open(&[&self.inbox])
     }
 
     fn list(&self) -> FileListing {
-        let mut listing = statements(&self.workspaces()).list().unwrap();
+        let mut listing = self.folders().list().unwrap();
         listing.files.sort();
         listing.refused.sort_by(|a, b| a.file.cmp(&b.file));
         listing
     }
 
     fn read(&self, path: impl AsRef<Path>) -> Result<Vec<u8>, FileProblem> {
-        statements(&self.workspaces())
+        self.folders()
             .read(&self.file(path))
             .map(|document| document.bytes)
     }
@@ -184,15 +174,14 @@ fn a_file_swapped_for_an_outside_link_after_listing_is_refused() {
     let owner = Owner::new();
     owner.write("march.pdf", "inside");
     fs::write(owner.root.path().join("secret.pdf"), "outside").unwrap();
-    let workspaces = owner.workspaces();
-    let personal = statements(&workspaces);
-    let listed = personal.list().unwrap().files.remove(0);
+    let folders = owner.folders();
+    let listed = folders.list().unwrap().files.remove(0);
 
     fs::remove_file(owner.inbox.join("march.pdf")).unwrap();
     symlink("../secret.pdf", owner.inbox.join("march.pdf")).unwrap();
 
     assert_eq!(
-        personal.read(&listed).unwrap_err(),
+        folders.read(&listed).unwrap_err(),
         FileProblem::OutsideFolder
     );
 }
@@ -205,8 +194,7 @@ fn a_file_swapped_for_an_outside_link_during_reading_never_leaks() {
     let staged = owner.root.path().join("staged");
     let secret = owner.root.path().join("secret.pdf");
     fs::write(&secret, "outside").unwrap();
-    let workspaces = owner.workspaces();
-    let personal = statements(&workspaces);
+    let folders = owner.folders();
     let file = owner.file("march.pdf");
     let is_done = AtomicBool::new(false);
 
@@ -222,7 +210,7 @@ fn a_file_swapped_for_an_outside_link_during_reading_never_leaks() {
         let mut counts = (0, 0);
         let started = Instant::now();
         while counts.0.min(counts.1) < 2_000 && started.elapsed() < LONGEST_RACE {
-            match personal.read(&file) {
+            match folders.read(&file) {
                 Ok(document) if document.bytes == b"inside" => counts.0 += 1,
                 Ok(_) => {
                     is_done.store(true, Ordering::Relaxed);
@@ -256,18 +244,14 @@ fn links_that_stay_inside_the_folder_are_followed_once() {
 }
 
 #[test]
-fn a_folder_that_was_not_declared_is_refused() {
+fn a_file_of_another_folder_is_refused() {
     let owner = Owner::new();
     owner.write("card/march.pdf", "inside");
-    let workspaces = owner.workspaces();
-    let personal = statements(&workspaces);
+    let folders = owner.folders();
 
     for folder in [owner.root.path().to_path_buf(), owner.inbox.join("card")] {
         let file = StatementFile::new(folder, PathBuf::from("march.pdf"));
-        assert_eq!(
-            personal.read(&file).unwrap_err(),
-            FileProblem::UndeclaredFolder
-        );
+        assert_eq!(folders.read(&file).unwrap_err(), FileProblem::OutsideFolder);
     }
 }
 
@@ -330,8 +314,7 @@ fn a_folder_with_too_many_files_is_refused_as_a_whole() {
     assert_eq!(owner.list().other_files, 10_000);
 
     owner.write("march.pdf", "synthetic");
-    let workspaces = owner.workspaces();
-    assert_eq!(statements(&workspaces).list(), Err(TooManyFiles));
+    assert_eq!(owner.folders().list(), Err(TooManyFiles));
 }
 
 #[test]
@@ -340,11 +323,8 @@ fn the_fingerprint_is_the_sha_256_of_the_content() {
     owner.write("a.pdf", "abc");
     owner.write("b.pdf", "abc");
     owner.write("c.pdf", "abd");
-    let workspaces = owner.workspaces();
-    let fingerprint = |path| {
-        let personal = statements(&workspaces);
-        personal.read(&owner.file(path)).unwrap().fingerprint
-    };
+    let folders = owner.folders();
+    let fingerprint = |path| folders.read(&owner.file(path)).unwrap().fingerprint;
 
     assert_eq!(
         fingerprint("a.pdf"),
@@ -377,4 +357,55 @@ fn reading_needs_no_write_access_and_changes_nothing() {
     let after = state();
     fs::set_permissions(&owner.inbox, Permissions::from_mode(0o700)).unwrap();
     assert_eq!(before, after);
+}
+
+#[test]
+fn a_folder_inside_another_one_is_listed_once() {
+    let owner = Owner::new();
+    owner.write("2026/march.pdf", "synthetic");
+    let inside = owner.inbox.join("2026");
+    let similar_name = owner.inbox.with_file_name("inbox-old");
+    fs::create_dir(&similar_name).unwrap();
+    fs::write(similar_name.join("april.pdf"), "synthetic").unwrap();
+
+    let mut files = open(&[&owner.inbox, &inside, &similar_name])
+        .list()
+        .unwrap()
+        .files;
+
+    files.sort();
+    assert_eq!(
+        files,
+        [
+            owner.file("2026/march.pdf"),
+            StatementFile::new(similar_name, PathBuf::from("april.pdf")),
+        ]
+    );
+}
+
+#[test]
+fn a_folder_that_is_gone_or_became_a_link_is_reported_and_the_others_are_listed() {
+    let owner = Owner::new();
+    owner.write("march.pdf", "synthetic");
+    let private = owner.inbox.with_file_name("private");
+    fs::create_dir(&private).unwrap();
+    fs::write(private.join("secret.pdf"), "outside").unwrap();
+    let gone = owner.inbox.with_file_name("gone");
+    let link = owner.inbox.with_file_name("link");
+    symlink(&private, &link).unwrap();
+    let refused = |folder: &Path, problem| RefusedFile {
+        file: StatementFile::new(folder.to_path_buf(), PathBuf::new()),
+        problem,
+    };
+
+    let listing = open(&[&gone, &link, &owner.inbox]).list().unwrap();
+
+    assert_eq!(listing.files, [owner.file("march.pdf")]);
+    assert_eq!(
+        listing.refused,
+        [
+            refused(&gone, FileProblem::Unreadable),
+            refused(&link, FileProblem::OutsideFolder),
+        ]
+    );
 }

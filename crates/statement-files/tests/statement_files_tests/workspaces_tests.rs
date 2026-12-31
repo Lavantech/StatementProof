@@ -1,9 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use statementproof_application::{FileProblem, StatementFile, StatementSource};
 use statementproof_statement_files::{DeclaredFolders, WorkspaceProblem, Workspaces};
 use tempfile::TempDir;
 
@@ -42,11 +41,9 @@ fn open(workspaces: &[(&str, DeclaredFolders)]) -> Result<Workspaces, WorkspaceP
 }
 
 #[test]
-fn a_workspace_only_sees_its_own_folders() {
+fn a_workspace_only_knows_its_own_statement_folders() {
     let owner = Owner::with_folders(&["personal", "business", "out-p", "out-b"]);
     let (personal, business) = (owner.path("personal"), owner.path("business"));
-    fs::write(personal.join("mine.pdf"), "personal").unwrap();
-    fs::write(business.join("work.pdf"), "business").unwrap();
     let workspaces = open(&[
         (
             "personal",
@@ -59,22 +56,13 @@ fn a_workspace_only_sees_its_own_folders() {
     ])
     .unwrap();
 
-    for (name, folder, file) in [
-        ("personal", &personal, "mine.pdf"),
-        ("business", &business, "work.pdf"),
-    ] {
-        let statements = workspaces.get(name).unwrap().statements();
+    for (name, folder) in [("personal", &personal), ("business", &business)] {
+        let real_path = fs::canonicalize(folder).unwrap();
         assert_eq!(
-            statements.list().unwrap().files,
-            [StatementFile::new(folder.clone(), PathBuf::from(file))]
+            *workspaces.get(name).unwrap().statements(),
+            BTreeSet::from([real_path])
         );
     }
-    let business_file = StatementFile::new(business, PathBuf::from("work.pdf"));
-    let personal_statements = workspaces.get("personal").unwrap().statements();
-    assert_eq!(
-        personal_statements.read(&business_file).unwrap_err(),
-        FileProblem::UndeclaredFolder
-    );
     let names: Vec<String> = workspaces.into_workspaces().into_keys().collect();
     assert_eq!(names, ["business", "personal"]);
 }
@@ -203,5 +191,43 @@ fn a_folder_that_cannot_be_opened_is_named() {
                 WorkspaceProblem::FolderUnavailable(folder.clone())
             );
         }
+    }
+}
+
+#[test]
+fn a_workspace_may_use_only_what_nothing_else_uses() {
+    let owner = Owner::with_folders(&["personal/old", "business/old", "out/old", "new"]);
+    let (personal, business) = (owner.path("personal"), owner.path("business"));
+    fs::create_dir(owner.path("out-b")).unwrap();
+    let workspaces = open(&[
+        (
+            "personal",
+            folders(&[&personal], &owner.path("out"), &owner.path("state-a")),
+        ),
+        (
+            "business",
+            folders(&[&business], &owner.path("out-b"), &owner.path("state-b")),
+        ),
+    ])
+    .unwrap();
+    let may_use = |folder: &str| {
+        let real_path = fs::canonicalize(owner.path(folder)).unwrap();
+        workspaces.get("personal").unwrap().may_use(&real_path)
+    };
+
+    for folder in ["new", "personal", "personal/old"] {
+        assert!(may_use(folder), "{folder}");
+    }
+    for folder in [
+        "",
+        "out",
+        "out/old",
+        "state-a",
+        "business",
+        "business/old",
+        "out-b",
+        "state-b",
+    ] {
+        assert!(!may_use(folder), "{folder}");
     }
 }

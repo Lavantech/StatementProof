@@ -24,6 +24,11 @@ impl AskedQuestions {
         }
     }
 
+    pub(crate) fn forget(&self, workspace: &str, form: &str) -> bool {
+        let form = (workspace.to_owned(), form.to_owned());
+        self.asked().remove(&form).is_some()
+    }
+
     pub(crate) fn answers_to(&self, workspace: &str, form: &str, all: Answers) -> Option<Answers> {
         let asked = self.asked();
         let form = asked.get(&(workspace.to_owned(), form.to_owned()))?;

@@ -1,9 +1,8 @@
-use std::collections::BTreeMap;
-use std::fs;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use crate::find_folder;
 use crate::outbox_folder::OutboxFolder;
-use crate::workspace_folders::WorkspaceFolders;
 
 #[derive(Debug, Clone)]
 pub struct DeclaredFolders {
@@ -19,9 +18,10 @@ pub struct Workspaces {
 
 #[derive(Debug)]
 pub struct Workspace {
-    statements: WorkspaceFolders,
+    statements: BTreeSet<PathBuf>,
     outbox: OutboxFolder,
     state: PathBuf,
+    taken: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,10 +38,15 @@ struct ClaimedFolders<'a> {
 impl Workspaces {
     pub fn open(declared: &BTreeMap<String, DeclaredFolders>) -> Result<Self, WorkspaceProblem> {
         let mut folders = ClaimedFolders::default();
-        let workspaces = declared
+        let mut workspaces = declared
             .iter()
             .map(|(name, declared)| Ok((name.clone(), Workspace::open(declared, &mut folders)?)))
-            .collect::<Result<_, WorkspaceProblem>>()?;
+            .collect::<Result<BTreeMap<_, _>, WorkspaceProblem>>()?;
+        for workspace in workspaces.values_mut() {
+            let all = folders.claimed.iter().map(|(real_path, _)| real_path);
+            let others = all.filter(|folder| !workspace.statements.contains(*folder));
+            workspace.taken = others.cloned().collect();
+        }
         Ok(Self { workspaces })
     }
 
@@ -61,25 +66,19 @@ impl Workspace {
         declared: &'a DeclaredFolders,
         folders: &mut ClaimedFolders<'a>,
     ) -> Result<Self, WorkspaceProblem> {
-        let mut statements = WorkspaceFolders::default();
-        for folder in &declared.statements {
-            let real_path = folders.claim(folder)?;
-            statements
-                .authorize(folder, &real_path)
-                .map_err(|_| WorkspaceProblem::FolderUnavailable(folder.clone()))?;
-        }
-        let outbox = OutboxFolder::open(&folders.claim(&declared.outbox)?)
-            .map_err(|_| WorkspaceProblem::FolderUnavailable(declared.outbox.clone()))?;
-        let state = folders.claim(&declared.state)?;
+        let statements = declared.statements.iter();
+        let statements = statements.map(|folder| folders.claim(folder));
         Ok(Self {
-            statements,
-            outbox,
-            state,
+            statements: statements.collect::<Result<_, _>>()?,
+            outbox: OutboxFolder::open(&folders.claim(&declared.outbox)?)
+                .map_err(|_| WorkspaceProblem::FolderUnavailable(declared.outbox.clone()))?,
+            state: folders.claim(&declared.state)?,
+            taken: Vec::new(),
         })
     }
 
     #[must_use]
-    pub fn statements(&self) -> &WorkspaceFolders {
+    pub fn statements(&self) -> &BTreeSet<PathBuf> {
         &self.statements
     }
 
@@ -92,19 +91,19 @@ impl Workspace {
     pub fn state(&self) -> &Path {
         &self.state
     }
+
+    #[must_use]
+    pub fn may_use(&self, real_path: &Path) -> bool {
+        !self.taken.iter().any(|taken| overlap(taken, real_path))
+    }
 }
 
 impl<'a> ClaimedFolders<'a> {
     fn claim(&mut self, folder: &'a Path) -> Result<PathBuf, WorkspaceProblem> {
-        let real_path = fs::canonicalize(folder)
-            .ok()
-            .filter(|path| path.is_dir())
-            .ok_or_else(|| WorkspaceProblem::FolderUnavailable(folder.to_path_buf()))?;
-        let overlapping = self
-            .claimed
-            .iter()
-            .find(|(other, _)| other.starts_with(&real_path) || real_path.starts_with(other));
-        if let Some((_, other)) = overlapping {
+        let real_path = find_folder(folder)
+            .map_err(|_| WorkspaceProblem::FolderUnavailable(folder.to_path_buf()))?;
+        let mut claimed = self.claimed.iter();
+        if let Some((_, other)) = claimed.find(|(other, _)| overlap(other, &real_path)) {
             return Err(WorkspaceProblem::FoldersOverlap(
                 other.to_path_buf(),
                 folder.to_path_buf(),
@@ -113,4 +112,9 @@ impl<'a> ClaimedFolders<'a> {
         self.claimed.push((real_path.clone(), folder));
         Ok(real_path)
     }
+}
+
+#[must_use]
+pub fn overlap(one: &Path, other: &Path) -> bool {
+    one.starts_with(other) || other.starts_with(one)
 }

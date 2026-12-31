@@ -3,7 +3,7 @@ use rmcp::handler::server::tool::IntoCallToolResult;
 use rmcp::model::{CallToolResponse, CallToolResult};
 use serde_json::json;
 use statementproof_application::StoreProblem;
-use statementproof_local_processor::ProcessingProblem;
+use statementproof_local_processor::{FolderProblem, ProcessingProblem, UnusableFolder};
 use strum::IntoStaticStr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, IntoStaticStr)]
@@ -11,6 +11,12 @@ use strum::IntoStaticStr;
 pub(crate) enum ToolProblem {
     WorkspaceRequired,
     UnknownWorkspace,
+    FolderRequired,
+    FolderNotPermitted,
+    FolderNotFound,
+    FolderNotReadable,
+    FolderInTheWay,
+    FullPathRequired,
     TooManyFiles,
     StateUnavailable,
     StateDamaged,
@@ -24,6 +30,20 @@ impl From<ProcessingProblem> for ToolProblem {
         match problem {
             ProcessingProblem::TooManyFiles => Self::TooManyFiles,
             ProcessingProblem::Store(problem) => problem.into(),
+        }
+    }
+}
+
+impl From<FolderProblem> for ToolProblem {
+    fn from(problem: FolderProblem) -> Self {
+        match problem {
+            FolderProblem::NonePermitted => Self::FolderRequired,
+            FolderProblem::NotPermitted => Self::FolderNotPermitted,
+            FolderProblem::InTheWay => Self::FolderInTheWay,
+            FolderProblem::Unusable(UnusableFolder::NotAFullPath) => Self::FullPathRequired,
+            FolderProblem::Unusable(UnusableFolder::NotFound) => Self::FolderNotFound,
+            FolderProblem::Unusable(UnusableFolder::Unreadable) => Self::FolderNotReadable,
+            FolderProblem::Store(problem) => problem.into(),
         }
     }
 }

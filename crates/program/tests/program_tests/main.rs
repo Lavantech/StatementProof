@@ -14,6 +14,7 @@ mod home_server_tests;
 #[path = "../support/http_assistant.rs"]
 mod http_assistant;
 mod measure_model_tests;
+mod permitted_folders_tests;
 #[path = "../../../local-processor/tests/support/printed_rows.rs"]
 mod printed_rows;
 mod program;

@@ -10,9 +10,32 @@ pub(crate) struct ListRequest {}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct FolderRequest {
+    #[schemars(description = "Workspace name. Needed only when there are several.")]
+    pub(crate) workspace: Option<String>,
+    #[schemars(
+        description = "The full path of the folder that the user named, such as \
+            /home/ana/statements or ~/statements."
+    )]
+    pub(crate) folder: String,
+    #[serde(default)]
+    #[schemars(
+        description = "true only after you asked the user the question of the last result in the \
+            conversation and the user said yes."
+    )]
+    pub(crate) user_agreed: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct ExportRequest {
     #[schemars(description = "Workspace name. Needed only when there are several.")]
     pub(crate) workspace: Option<String>,
+    #[schemars(
+        description = "The folder of the statements, when the user named one. Its full path, such \
+            as /home/ana/statements or ~/statements. Every permitted folder when left out."
+    )]
+    pub(crate) folder: Option<String>,
     #[serde(default)]
     #[schemars(description = "new_and_corrected leaves out everything exported before.")]
     pub(crate) scope: Scope,
@@ -29,6 +52,8 @@ pub(crate) struct ExportRequest {
 pub(crate) struct AnswerRequest {
     #[schemars(description = "Workspace name. Needed only when there are several.")]
     pub(crate) workspace: Option<String>,
+    #[schemars(description = "The same folder as in the call of export_statements that asked.")]
+    pub(crate) folder: Option<String>,
     #[schemars(description = "The question_id of the questions the user answered.")]
     pub(crate) question_id: String,
     #[schemars(

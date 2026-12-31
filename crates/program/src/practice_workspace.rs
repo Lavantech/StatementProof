@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use statementproof_local_processor::{FirstWorkspace, first_configuration};
+use statementproof_local_processor::SingleWorkspace;
 use statementproof_model_measurement::{MADE_UP_STATEMENTS, MadeUpStatement, Measurement};
 use tempfile::TempDir;
 
@@ -27,13 +27,12 @@ impl PracticeWorkspace {
         for statement in MADE_UP_STATEMENTS {
             fs::write(statements.join(file_name(statement)), statement.pdf()).map_err(describe)?;
         }
-        let configuration = first_configuration(FirstWorkspace {
-            name: NAME,
-            statements: &statements,
+        let places = SingleWorkspace {
+            statements: &[&statements],
             outbox: &outbox,
             state: &state,
-        });
-        let configuration = configuration.map_err(describe)?;
+        };
+        let configuration = places.write_configuration(NAME).map_err(describe)?;
         fs::write(workspace.config(), configuration).map_err(describe)?;
         Ok(workspace)
     }
@@ -47,7 +46,7 @@ impl PracticeWorkspace {
     }
 
     pub(crate) fn measure(&self) -> Result<Vec<Measurement>, String> {
-        let processor = open_processor(&read_configuration(&self.config())?)?;
+        let processor = open_processor(&read_configuration(Some(&self.config()))?)?;
         let workspace = processor.workspaces().get(NAME).ok_or(NOT_MEASURED)?;
         let review = workspace.review().map_err(|_| NOT_MEASURED)?;
         let measurements = MADE_UP_STATEMENTS.iter().map(|statement| {

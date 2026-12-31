@@ -80,6 +80,13 @@ impl Owner {
         }
     }
 
+    pub(crate) fn with_broken_forms() -> Self {
+        Self {
+            patience: 0,
+            ..Self::answering_everything(|_, _| cancel())
+        }
+    }
+
     pub(crate) fn without_forms() -> Self {
         Self {
             answering: None,

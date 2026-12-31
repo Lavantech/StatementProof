@@ -30,7 +30,6 @@ pub struct RefusedFile {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileProblem {
-    UndeclaredFolder,
     OutsideFolder,
     NotAFile,
     TooLarge,
