@@ -46,8 +46,7 @@ fn unusable_files(
     review: &StatementReview,
     has_a_form: impl Fn(&ReviewItem) -> bool,
 ) -> Vec<String> {
-    let is_worth_a_notice =
-        |cause: &ReviewCause| *cause != ReviewCause::DetailsForgotten && !cause.waits_for_ai();
+    let is_worth_a_notice = |cause: &ReviewCause| *cause != ReviewCause::DetailsForgotten;
     let of_items = review
         .items
         .iter()

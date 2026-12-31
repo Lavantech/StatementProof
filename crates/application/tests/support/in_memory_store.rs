@@ -1,29 +1,26 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use statementproof_application::{
-    DecisionStore, ExportFormat, ItemOutcome, ItemResult, Job, JobId, JobItem, JobStore,
-    OwnerDecision, OwnerDecisions, ProposalStore, ProposedPages, ProposedTransaction,
-    PublishedFile, RecordedStatement, StatementHistory, StatementKey, StatementRevision,
-    StoreProblem, VerifiedStatement,
+    DecisionStore, ExportFormat, ItemResult, OwnerDecision, OwnerDecisions, ProposalStore,
+    ProposedPages, ProposedTransaction, PublishedFile, RecordedStatement, StatementHistory,
+    StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
 };
 use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
 
-pub(crate) const JOB: &str = "0123456789abcdef0123456789abcdef";
-
-type OtherProgram = Box<dyn FnOnce(&mut InMemoryStore, usize)>;
+type OtherProgram = Box<dyn FnOnce(&mut InMemoryStore)>;
 
 #[derive(Default)]
 pub(crate) struct InMemoryStore {
     pub(crate) recorded: Vec<RecordedStatement>,
     pub(crate) exports: Vec<(StatementRevision, ExportFormat, BTreeSet<usize>)>,
-    pub(crate) job: Option<Job>,
-    pub(crate) fails_at: Option<usize>,
+    pub(crate) fails_at: Option<Fingerprint>,
     pub(crate) other_program: Option<OtherProgram>,
     pub(crate) decisions: Vec<OwnerDecision>,
     pub(crate) decision_problem: Option<StoreProblem>,
     pub(crate) history_problem: Option<StoreProblem>,
     pub(crate) next_export_problem: Option<StoreProblem>,
     pub(crate) proposed: BTreeMap<Fingerprint, ProposedPages>,
+    pub(crate) proposal_problem: Option<StoreProblem>,
     pub(crate) read_meanwhile: Option<Vec<ProposedTransaction>>,
 }
 
@@ -85,6 +82,30 @@ impl StatementHistory for InMemoryStore {
         Ok(ids.collect())
     }
 
+    fn record_result(
+        &mut self,
+        pdf: &Fingerprint,
+        result: &ItemResult,
+    ) -> Result<(), StoreProblem> {
+        if self.fails_at == Some(*pdf) {
+            return Err(StoreProblem::Unavailable);
+        }
+        if let Some(other_program) = self.other_program.take() {
+            other_program(self);
+            return Err(StoreProblem::ChangedMeanwhile);
+        }
+        match result {
+            ItemResult::New(statement) => self.insert(statement, 1, &BTreeSet::new()),
+            ItemResult::Corrected(correction) => self.insert(
+                &correction.statement,
+                correction.corrects.revision + 1,
+                &correction.changed,
+            ),
+            ItemResult::Unchanged(_) | ItemResult::NeedsReview(_) => {}
+        }
+        Ok(())
+    }
+
     fn record_export(
         &mut self,
         exported: &StatementRevision,
@@ -132,6 +153,9 @@ impl ProposalStore for InMemoryStore {
         page: usize,
         proposals: &[ProposedTransaction],
     ) -> Result<(), StoreProblem> {
+        if let Some(problem) = self.proposal_problem {
+            return Err(problem);
+        }
         let pages = self.proposed.entry(*pdf).or_default();
         if let Some(proposals) = self.read_meanwhile.take() {
             pages.insert(page, proposals);
@@ -145,63 +169,6 @@ impl ProposalStore for InMemoryStore {
 
     fn discard_proposals(&mut self, pdf: &Fingerprint) -> Result<(), StoreProblem> {
         self.proposed.remove(pdf);
-        Ok(())
-    }
-}
-
-impl JobStore for InMemoryStore {
-    fn start_job(&mut self, pdfs: &[Fingerprint]) -> Result<JobId, StoreProblem> {
-        let id = JobId::parse(JOB).unwrap();
-        let items = pdfs.iter().map(|pdf| JobItem {
-            pdf: *pdf,
-            outcome: None,
-        });
-        self.job = Some(Job {
-            id: id.clone(),
-            items: items.collect(),
-        });
-        Ok(id)
-    }
-
-    fn job(&self, id: &JobId) -> Result<Option<Job>, StoreProblem> {
-        Ok(self.job.clone().filter(|job| job.id == *id))
-    }
-
-    fn latest_job(&self) -> Result<Option<Job>, StoreProblem> {
-        Ok(self.job.clone())
-    }
-
-    fn finish_item(
-        &mut self,
-        _: &JobId,
-        position: usize,
-        result: &ItemResult,
-    ) -> Result<(), StoreProblem> {
-        if self.fails_at == Some(position) {
-            return Err(StoreProblem::Unavailable);
-        }
-        if let Some(other_program) = self.other_program.take() {
-            other_program(self, position);
-            return Err(StoreProblem::ChangedMeanwhile);
-        }
-        let outcome = match result {
-            ItemResult::New(statement) => {
-                let contents = statement.contents();
-                self.insert(statement, 1, &BTreeSet::new());
-                ItemOutcome::Recorded(contents.key.clone())
-            }
-            ItemResult::Unchanged(key) => ItemOutcome::Unchanged(key.clone()),
-            ItemResult::Corrected(correction) => {
-                self.insert(
-                    &correction.statement,
-                    correction.corrects.revision + 1,
-                    &correction.changed,
-                );
-                ItemOutcome::Corrected(correction.corrects.key.clone())
-            }
-            ItemResult::NeedsReview(causes) => ItemOutcome::NeedsReview(causes.clone()),
-        };
-        self.job.as_mut().unwrap().items[position].outcome = Some(outcome);
         Ok(())
     }
 }

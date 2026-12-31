@@ -1,12 +1,13 @@
-use std::time::{Duration, Instant};
-
 use serde_json::{Value, json};
 use ureq::Agent;
 use ureq::Body;
 use ureq::http::Response;
 
+use crate::printed_rows::read_rows;
+use crate::written_reading::written_reading;
+
 const PROTOCOL: &str = "2026-07-28";
-const LONGEST_JOB: Duration = Duration::from_secs(60);
+const MOST_PAGES: usize = 1_000;
 
 pub(crate) struct HttpAssistant {
     agent: Agent,
@@ -59,16 +60,20 @@ impl HttpAssistant {
         answer["result"]["structuredContent"].take()
     }
 
-    pub(crate) fn process(&self) -> Value {
-        self.ask("process_statements", &json!({}));
-        let started = Instant::now();
-        while started.elapsed() < LONGEST_JOB {
-            let status = self.ask("get_status", &json!({}));
-            if status["state"] != "running" {
-                return status;
-            }
-            std::thread::sleep(Duration::from_millis(20));
+    pub(crate) fn read_every_page(&self) -> usize {
+        let mut pages_read = 0;
+        let mut answer = self.ask("read_pages", &json!({}));
+        while answer["pages"] != json!([]) {
+            assert!(pages_read < MOST_PAGES, "the pages never end");
+            pages_read += answer["pages"].as_array().unwrap().len();
+            let reading = written_reading(&answer["pages"], read_rows);
+            answer = self.ask("read_pages", &reading);
         }
-        panic!("the job never finished");
+        pages_read
+    }
+
+    pub(crate) fn export(&self) -> Value {
+        self.read_every_page();
+        self.ask("export_statements", &json!({}))
     }
 }

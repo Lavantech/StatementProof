@@ -1,10 +1,11 @@
 use std::collections::BTreeSet;
 
 use statementproof_application::ReviewCause::{
-    AiAnswerUnusable, AiRowUnread, BalanceChangeDiffers, DirectionUnproven, PdfEntryNotReadByAi,
+    AiRowUnread, BalanceChangeDiffers, DirectionUnproven, PagesNotRead, PdfEntryNotReadByAi,
+    PostingDateMissing,
 };
-use statementproof_application::{AiProblem, Direction, ProposedTransaction, ReviewCause};
-use statementproof_model_measurement::{MeasuringProblem, Score, Verdict};
+use statementproof_application::{Direction, ProposedTransaction, ReviewCause};
+use statementproof_model_measurement::{Score, Verdict};
 
 use crate::stand_in::{measure_with, statement};
 
@@ -16,10 +17,7 @@ fn read_with(
     name: &str,
     mistake: impl Fn(usize, &mut Vec<ProposedTransaction>),
 ) -> (Score, Verdict) {
-    let measured = measure_with(statement(name), |page, answer| {
-        mistake(page, answer.as_mut().unwrap());
-    });
-    let measured = measured.unwrap();
+    let measured = measure_with(statement(name), mistake);
     (measured.score, measured.verdict)
 }
 
@@ -60,7 +58,7 @@ fn an_example_read_as_a_purchase_is_added() {
         ..Score::default()
     };
     assert_eq!(score, expected);
-    assert_eq!(verdict, waits([BalanceChangeDiffers]));
+    assert_eq!(verdict, waits([BalanceChangeDiffers, PostingDateMissing]));
 }
 
 #[test]
@@ -155,19 +153,5 @@ fn a_page_without_a_usable_answer_is_missed_with_every_later_page() {
         ..Score::default()
     };
     assert_eq!(score, expected);
-    assert_eq!(verdict, waits([AiAnswerUnusable]));
-}
-
-#[test]
-fn a_model_that_cannot_answer_stops_the_measurement() {
-    for (problem, stopped_by) in [
-        (AiProblem::Unavailable, MeasuringProblem::ModelUnavailable),
-        (AiProblem::Refused, MeasuringProblem::ModelRefused),
-    ] {
-        let measured = measure_with(statement("One printed date"), |_, answer| {
-            *answer = Err(problem);
-        });
-
-        assert_eq!(measured, Err(stopped_by));
-    }
+    assert_eq!(verdict, waits([PagesNotRead]));
 }

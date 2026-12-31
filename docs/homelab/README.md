@@ -29,19 +29,13 @@ You need Docker 28 or newer with Compose on Linux or macOS, about 4 GB of free d
    echo "STATEMENTPROOF_USER=$(id -u):$(id -g)" >> .env
    ```
 
-4. Write `~/statementproof/settings/statementproof.toml`. The paths are the ones inside the container. Leave out `address` until you have [an encrypted address](#reach-it-from-other-devices). The model under `[ai.cloud]` reads your PDFs, and you can also [use one on the server](#use-a-model-on-the-same-server). Save its API key alone in `~/statementproof/settings/ai-key`.
+4. Write `~/statementproof/settings/statementproof.toml`. The paths are the ones inside the container. Leave out `address` until you have [an encrypted address](#reach-it-from-other-devices).
 
    ```toml
    [workspaces.personal]
    statements = ["/statements/personal"]
    outbox = "/exports/personal"
    state = "/state/personal"
-   ai = "cloud"
-
-   [ai.cloud]
-   provider = "anthropic"
-   model = "claude-opus-5-6"
-   key_file = "/settings/ai-key"
 
    [server]
    listen = "0.0.0.0:8420"
@@ -131,7 +125,7 @@ Give the assistant the address with `/mcp` at the end, and the key. Most assista
 }
 ```
 
-The assistant gets the same tools and [sees the same fields](../mcp/README.md#what-the-assistant-sees) as on your own computer. Its [forms](../questions/README.md) open on the device where you use it. A job continues on the server when the assistant disconnects. An assistant that runs in the cloud cannot reach a home network, and one that insists on signing in with OAuth is not supported.
+The assistant gets the same tools and [sees the same fields](../mcp/README.md#what-the-assistant-sees) as on your own computer. Its [forms](../questions/README.md) open on the device where you use it. When it disconnects, the pages it read are kept. An assistant that runs in the cloud cannot reach a home network, and one that insists on signing in with OAuth is not supported.
 
 If the key was seen by someone, make a new one and restart. The old key then stops working.
 
@@ -139,10 +133,6 @@ If the key was seen by someone, make a new one and restart. The old key then sto
 docker compose run --rm statementproof assistant-key
 docker compose restart
 ```
-
-### Use a model on the same server
-
-Then nothing leaves your network. A container cannot reach an Ollama that listens on `127.0.0.1` of the server. Run Ollama as another container in the same Docker network, set `ai = "local"`, and set `address = "http://ollama:11434"` under [`[ai.local]`](../ai/README.md#on-your-computer), with the name of that container.
 
 ## Back up
 
@@ -183,12 +173,12 @@ docker compose up --detach --build
 
 ## What it needs
 
-Measured in Docker, limited to two processors and 2 GB of memory. A real AI model needs much longer to answer than the made-up one of this measurement, so its time comes on top.
+Measured in Docker, limited to two processors and 2 GB of memory. A made-up assistant read the pages at once. A real one needs much longer, and its time comes on top.
 
 | | Target | Measured |
 | --- | --- | --- |
-| Start until the first answer | 5 s | 0.2 s |
-| Memory while idle | 100 MB | 15 MB |
+| Start until the first answer | 5 s | 0.4 s |
+| Memory while idle | 100 MB | 13 MB |
 | Processor while idle | 1 % | 0.0 % |
-| 120 statements with 5 pages and 200 transactions each | 60 s | 3.4 s |
-| Most memory during that | 512 MB | 36 MB |
+| 120 statements with 5 pages and 200 transactions each | 60 s | 20 s |
+| Most memory during that | 512 MB | 43 MB |

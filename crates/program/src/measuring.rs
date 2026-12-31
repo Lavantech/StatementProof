@@ -1,46 +1,33 @@
 use std::io::{self, Write};
-use std::path::Path;
+use std::time::Instant;
 
-use statementproof_local_processor::{AiChoice, open_page_reader};
-use statementproof_model_measurement::{MADE_UP_STATEMENTS, MeasuringProblem, Verdict, measure};
+use statementproof_model_measurement::{MADE_UP_STATEMENTS, Verdict};
 
+use crate::claude_code;
 use crate::measurement_report::{conclusion, heading, row};
-use crate::settings::{describe, read_configuration};
+use crate::practice_workspace::PracticeWorkspace;
+use crate::server_command::ServerCommand;
+use crate::settings::describe;
 
-pub(crate) fn measure_model(config: &Path, choice: AiChoice, times: u8) -> Result<(), String> {
-    let configuration = read_configuration(config)?;
-    let settings = configuration
-        .models
-        .chosen(choice)
-        .ok_or_else(|| format!("the configuration has no {} table", choice.table()))?;
-    let model = open_page_reader(&settings).map_err(describe)?;
+pub(crate) fn measure_model(model: &str, times: u8) -> Result<(), String> {
     let mut output = io::stdout();
     let mut verdicts = Vec::new();
     for time in 1..=times {
+        let workspace = PracticeWorkspace::create()?;
+        let server = ServerCommand::new(Some(&workspace.config()))?;
+        let started = Instant::now();
+        claude_code::let_it_read(model, &server, workspace.folder())?;
+        let seconds = started.elapsed().as_secs();
         writeln!(output, "{}", heading(time, times)).map_err(describe)?;
-        for statement in MADE_UP_STATEMENTS {
-            let measurement = measure(statement, &model).map_err(explain)?;
+        for (statement, measurement) in MADE_UP_STATEMENTS.iter().zip(workspace.measure()?) {
             writeln!(output, "{}", row(statement.name, &measurement)).map_err(describe)?;
             verdicts.push(measurement.verdict);
         }
-        writeln!(output).map_err(describe)?;
+        writeln!(output, "Read in {seconds} seconds.\n").map_err(describe)?;
     }
     let right = verdicts
         .iter()
         .filter(|verdict| **verdict == Verdict::Right)
         .count();
     writeln!(output, "{}", conclusion(right, verdicts.len())).map_err(describe)
-}
-
-fn explain(problem: MeasuringProblem) -> String {
-    match problem {
-        MeasuringProblem::ModelUnavailable => {
-            "the model could not be reached or was too busy. Start it and try again"
-        }
-        MeasuringProblem::ModelRefused => {
-            "the model refused to answer. Check its name, address and key in the configuration"
-        }
-        MeasuringProblem::NotMeasured => "the made-up statements could not be processed",
-    }
-    .to_owned()
 }

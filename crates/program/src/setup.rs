@@ -8,10 +8,10 @@ use statementproof_local_processor::{
     Configuration, FirstWorkspace, create_private_file, first_configuration,
 };
 
-use crate::assistant_settings::{ClaudeCode, ServerCommand};
-use crate::chosen_model::{WantedModel, missing_models};
+use crate::claude_code::{Connection, connect};
 use crate::default_places::{DefaultPlaces, FIRST_WORKSPACE};
 use crate::open_folders;
+use crate::server_command::ServerCommand;
 use crate::settings::{describe, open_processor, read_configuration};
 
 const OWNER_ONLY: u32 = 0o700;
@@ -30,8 +30,6 @@ pub(crate) struct WantedSetup {
     exports: Option<PathBuf>,
     #[arg(long, help = "Folder for the database")]
     state: Option<PathBuf>,
-    #[command(flatten)]
-    model: WantedModel,
     #[arg(long, help = "Leave the settings of Claude Code as they are")]
     skip_claude_code: bool,
 }
@@ -40,13 +38,9 @@ pub(crate) fn set_up(wanted: &WantedSetup) -> Result<(), String> {
     let places = DefaultPlaces::find()?;
     let is_elsewhere = wanted.config.is_some();
     let config = place(wanted.config.as_ref(), &places.config)?;
-    let model = wanted.model.settings()?;
     let mut output = io::stdout();
     let configuration = if config.exists() {
         wanted.refuse_folders_for(&config)?;
-        if model.is_some() {
-            return Err(already_exists(&config, "AI model"));
-        }
         let configuration = read_configuration(&config)?;
         open_processor(&configuration)?;
         writeln!(output, "Kept {}", config.display()).map_err(describe)?;
@@ -62,7 +56,6 @@ pub(crate) fn set_up(wanted: &WantedSetup) -> Result<(), String> {
                 statements: &statements,
                 outbox: &exports,
                 state: &state,
-                model: model.as_ref(),
             },
         )?;
         writeln!(
@@ -75,13 +68,12 @@ pub(crate) fn set_up(wanted: &WantedSetup) -> Result<(), String> {
         .map_err(describe)?;
         configuration
     };
-    let warnings = open_folders::warnings(&configuration).map_err(describe)?;
-    for warning in warnings.into_iter().chain(missing_models(&configuration)) {
+    for warning in open_folders::warnings(&configuration).map_err(describe)? {
         writeln!(output, "\n{warning}").map_err(describe)?;
     }
     let command = ServerCommand::new(is_elsewhere.then_some(config.as_path()))?;
     if !wanted.skip_claude_code {
-        let result = explain(&command.connect_claude_code());
+        let result = explain(&connect(&command));
         writeln!(output, "\n{result}").map_err(describe)?;
     }
     writeln!(
@@ -96,15 +88,13 @@ impl WantedSetup {
     fn refuse_folders_for(&self, config: &Path) -> Result<(), String> {
         let folders = [&self.statements, &self.exports, &self.state];
         if folders.into_iter().any(Option::is_some) {
-            return Err(already_exists(config, "folders"));
+            let config = config.display();
+            return Err(format!(
+                "{config} already exists. Change the folders in that file"
+            ));
         }
         Ok(())
     }
-}
-
-fn already_exists(config: &Path, unchanged: &str) -> String {
-    let config = config.display();
-    format!("{config} already exists. Change the {unchanged} in that file")
 }
 
 fn create_first_workspace(
@@ -137,13 +127,13 @@ fn place(wanted: Option<&PathBuf>, usual: &Path) -> Result<PathBuf, String> {
     absolute(wanted.map_or(usual, PathBuf::as_path)).map_err(describe)
 }
 
-fn explain(claude_code: &ClaudeCode) -> String {
-    match claude_code {
-        ClaudeCode::Connected => {
+fn explain(connection: &Connection) -> String {
+    match connection {
+        Connection::Connected => {
             "Connected Claude Code. Start a new conversation and say: Export my new statements."
                 .to_owned()
         }
-        ClaudeCode::NotInstalled => "Claude Code is not installed.".to_owned(),
-        ClaudeCode::NotChanged(reason) => format!("Claude Code was not changed: {reason}"),
+        Connection::NotInstalled => "Claude Code is not installed.".to_owned(),
+        Connection::NotChanged(reason) => format!("Claude Code was not changed: {reason}"),
     }
 }

@@ -1,13 +1,13 @@
 use std::collections::BTreeSet;
 
-use crate::ai_reading::proposals_of_every_page;
+use crate::page_reading::proposals_of_every_page;
 use crate::reconciliation::{rows_of_unproven_direction, unusable_facts};
 use crate::statement_history::repeats_a_bank_id;
 use crate::{
-    Confirmation, DecisionStore, Evidence, Finding, HistoryComparison, ItemResult,
+    Confirmation, Correction, DecisionStore, Evidence, Finding, HistoryComparison,
     MissingPostingDates, OwnerDecisions, ProposalReader, ProposalStore, ProposedRow,
-    RecordedStatement, ReviewCause, StatementEvidence, StatementHistory, StatementPdf,
-    StoreProblem, TransactionProposer, VerifiedStatement, compare_with_history,
+    RecordedStatement, ReviewCause, StatementEvidence, StatementHistory, StatementKey,
+    StatementPdf, StoreProblem, VerifiedStatement, compare_with_history,
 };
 
 pub trait StatementRecords: StatementHistory + DecisionStore + ProposalStore {}
@@ -18,7 +18,14 @@ impl<S: StatementHistory + DecisionStore + ProposalStore> StatementRecords for S
 pub struct AssessmentRules<'a> {
     pub missing_posting_dates: MissingPostingDates,
     pub proposals: &'a dyn ProposalReader,
-    pub ai: Option<&'a dyn TransactionProposer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ItemResult {
+    New(VerifiedStatement),
+    Unchanged(StatementKey),
+    Corrected(Correction),
+    NeedsReview(BTreeSet<ReviewCause>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,10 +57,7 @@ pub fn assess_pdf(
     }
     let pages = &evidence.text.pages;
     let Some(proposals) = proposals_of_every_page(&pdf.fingerprint, pages, records)? else {
-        return Ok(blocked(match rules.ai {
-            Some(_) => ReviewCause::AiReadingUnfinished,
-            None => ReviewCause::AiNeeded,
-        }));
+        return Ok(blocked(ReviewCause::PagesNotRead));
     };
     let Some(currency) = evidence.currency.found() else {
         return Ok(blocked_by(unusable_facts(evidence)));
@@ -143,6 +147,6 @@ fn decided(result: ItemResult) -> Assessment {
     }
 }
 
-pub(crate) fn needs_review(causes: impl IntoIterator<Item = ReviewCause>) -> ItemResult {
+fn needs_review(causes: impl IntoIterator<Item = ReviewCause>) -> ItemResult {
     ItemResult::NeedsReview(causes.into_iter().collect::<BTreeSet<_>>())
 }

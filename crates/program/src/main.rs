@@ -1,9 +1,10 @@
-mod assistant_settings;
-mod chosen_model;
+mod claude_code;
 mod default_places;
 mod measurement_report;
 mod measuring;
 mod open_folders;
+mod practice_workspace;
+mod server_command;
 mod serving;
 mod settings;
 mod setup;
@@ -12,11 +13,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::builder::{PossibleValuesParser, TypedValueParser};
 use clap::{Args, Parser, Subcommand, value_parser};
-use statementproof_local_processor::{AiChoice, hide_panic_messages};
+use statementproof_local_processor::hide_panic_messages;
 use statementproof_mcp_server::make_assistant_key;
-use strum::VariantNames;
 use tokio::runtime::Runtime;
 
 use crate::measuring::measure_model;
@@ -45,7 +44,7 @@ enum Command {
     Serve(ConfigurationFile),
     #[command(about = "Make the key an AI assistant needs to connect from another device")]
     AssistantKey(ConfigurationFile),
-    #[command(about = "Measure how well an AI model reads made-up statements")]
+    #[command(about = "Let a model in Claude Code read made-up statements and count its mistakes")]
     MeasureModel(ModelToMeasure),
 }
 
@@ -67,20 +66,13 @@ impl ConfigurationFile {
 
 #[derive(Args)]
 struct ModelToMeasure {
-    #[command(flatten)]
-    file: ConfigurationFile,
-    #[arg(
-        long,
-        value_parser = PossibleValuesParser::new(AiChoice::VARIANTS)
-            .try_map(|choice| choice.parse::<AiChoice>()),
-        help = "The model to ask, as in the ai setting of a workspace"
-    )]
-    ai: AiChoice,
+    #[arg(help = "The model as Claude Code calls it, such as opus or sonnet")]
+    model: String,
     #[arg(
         long,
         default_value_t = 3,
         value_parser = value_parser!(u8).range(1..),
-        help = "How many times to ask about every statement"
+        help = "How many times the model reads every statement"
     )]
     times: u8,
 }
@@ -102,7 +94,7 @@ fn run(command: Command) -> Result<(), String> {
         Command::Mcp(file) => wait_for(serve_mcp(&file.find()?)),
         Command::Serve(file) => wait_for(serve_home(&file.find()?)),
         Command::AssistantKey(file) => show_new_key(&file.find()?),
-        Command::MeasureModel(model) => measure_model(&model.file.find()?, model.ai, model.times),
+        Command::MeasureModel(wanted) => measure_model(&wanted.model, wanted.times),
     }
 }
 

@@ -3,20 +3,21 @@ use std::collections::BTreeSet;
 use statementproof_application::{
     Assessment, Candidate, ConfirmedStatement, Evidence, EvidenceProblem, Finding, ItemResult,
     OwnerDecisions, ReviewCause, StatementContents, StatementFact, StatementPdf, StoreProblem,
-    assess_pdf,
+    assess_pdf, unread_pages,
 };
 use statementproof_domain::{AmountOwed, Currency, StatementPeriod};
 
 use crate::agreeing_statement::march;
 use crate::in_memory_store::InMemoryStore;
+use crate::made_up_reading::RULES;
 use crate::pdfs::{
-    CLOSING_CENTS, OPENING_CENTS, answered, key, owing, pdf, read_by_ai, without_closing_balance,
+    CLOSING_CENTS, OPENING_CENTS, answered, intake, key, owing, pdf, store_of_read,
+    without_closing_balance,
 };
-use crate::scripted_ai::WITHOUT_AI;
 
 fn assess(pdf: &StatementPdf, confirmed: &ConfirmedStatement) -> Assessment {
     let decisions = [answered(pdf, confirmed.clone())].into_iter().collect();
-    assess_pdf(pdf, &decisions, &WITHOUT_AI, &read_by_ai(&[pdf])).unwrap()
+    assess_pdf(pdf, &decisions, &RULES, &store_of_read(&[pdf])).unwrap()
 }
 
 fn accepted(pdf: &StatementPdf, confirmed: &ConfirmedStatement) -> StatementContents {
@@ -153,25 +154,27 @@ fn every_gap_in_a_pdf_is_named_and_can_be_filled() {
 }
 
 #[test]
-fn a_pdf_waits_for_ai_whatever_the_owner_confirmed() {
+fn a_pdf_waits_for_its_reading_whatever_the_owner_confirmed() {
     let pdf = pdf(1, "CAFE", without_closing_balance);
     let decisions = [answered(&pdf, everything())].into_iter().collect();
 
-    let assessment = assess_pdf(&pdf, &decisions, &WITHOUT_AI, &InMemoryStore::default()).unwrap();
+    let assessment = assess_pdf(&pdf, &decisions, &RULES, &InMemoryStore::default()).unwrap();
 
-    assert_eq!(assessment.result, review([ReviewCause::AiNeeded]));
+    assert_eq!(assessment.result, review([ReviewCause::PagesNotRead]));
     assert_eq!(assessment.findings, []);
 }
 
 #[test]
-fn a_pdf_that_cannot_be_read_is_never_sent_to_ai() {
+fn a_pdf_that_cannot_be_opened_is_never_read_by_the_assistant() {
     let mut pdf = pdf(1, "CAFE", |_| {});
-    let store = read_by_ai(&[&pdf]);
+    let store = store_of_read(&[&pdf]);
     pdf.evidence = Err(EvidenceProblem::Damaged);
 
-    let assessment = assess_pdf(&pdf, &OwnerDecisions::default(), &WITHOUT_AI, &store).unwrap();
+    let assessment = assess_pdf(&pdf, &OwnerDecisions::default(), &RULES, &store).unwrap();
 
     assert_eq!(assessment.result, review([ReviewCause::PdfUnreadable]));
+    let unread = unread_pages(&intake(vec![pdf]), &RULES, &InMemoryStore::default());
+    assert_eq!(unread, Ok(Vec::new()));
 }
 
 #[test]
@@ -183,7 +186,7 @@ fn a_history_that_cannot_be_read_stops_the_assessment() {
     };
 
     assert_eq!(
-        assess_pdf(&pdf, &OwnerDecisions::default(), &WITHOUT_AI, &store),
+        assess_pdf(&pdf, &OwnerDecisions::default(), &RULES, &store),
         Err(StoreProblem::Unavailable)
     );
 }

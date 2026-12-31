@@ -8,10 +8,10 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::{StreamableHttpServerConfig, StreamableHttpService};
-use statementproof_local_processor::{HomeAddress, LocalProcessor, known_hosts};
+use statementproof_local_processor::{AssistantSettings, HomeAddress, LocalProcessor, known_hosts};
 
+use crate::AssistantKey;
 use crate::mcp_server::McpServer;
-use crate::{AssistantKey, AssistantOptions};
 
 const LONGEST_SILENCE: Duration = Duration::from_hours(24);
 
@@ -19,7 +19,7 @@ pub const ASSISTANT_PATH: &str = "/mcp";
 
 pub fn assistant_router(
     processor: Arc<LocalProcessor>,
-    options: AssistantOptions,
+    settings: AssistantSettings,
     key: AssistantKey,
     address: Option<&HomeAddress>,
 ) -> Router {
@@ -27,7 +27,7 @@ pub fn assistant_router(
         .with_json_response(true)
         .with_allowed_hosts(known_hosts(address))
         .enforce_origin_validation();
-    let server = McpServer::new(processor, options);
+    let server = McpServer::new(processor, settings);
     let mut sessions = LocalSessionManager::default();
     sessions.session_config.keep_alive = Some(LONGEST_SILENCE);
     let service = StreamableHttpService::new(

@@ -1,25 +1,21 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use statementproof_application::{
-    DecisionProblem, ExportFormat, ExportScope, ItemResult, ReviewCause, ReviewItem,
-    StatementReview,
+    DecisionProblem, ExportFormat, ExportScope, ReviewItem, StatementReview,
 };
-use statementproof_local_processor::{AnotherReading, JobState, JobStatus, LocalWorkspace};
+use statementproof_domain::Fingerprint;
+use statementproof_local_processor::LocalWorkspace;
 
 use crate::asked_questions::AskedQuestions;
-use crate::questions::{
-    Answers, Form, Problem, Refusal, Showing, form_id, item_form, notice, open_causes,
-};
+use crate::questions::{Answers, Form, Problem, Refusal, form_id, item_form, notice, open_causes};
 use crate::responses::{Asked, ExportList, Waiting};
 use crate::tool_problem::ToolProblem;
 
-const MOST_JOBS: usize = 3;
-const STILL_BUSY: &str = "StatementProof is still working on your statements. \
-    Try again when that is done.";
-const READ_OFTEN_ENOUGH: &str = "The PDF was already read again several times. Choose another model \
-    in the configuration and restart.";
+const READ_OFTEN_ENOUGH: &str = "The PDF was already read again several times. Another model may \
+    read it better.";
+
+type UnreadPages = BTreeMap<Fingerprint, usize>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Asking {
@@ -35,8 +31,6 @@ pub(crate) struct Export<'a> {
     pub(crate) formats: BTreeSet<ExportFormat>,
     pub(crate) asking: Asking,
     pub(crate) asked: &'a AskedQuestions,
-    pub(crate) called: Instant,
-    pub(crate) longest_wait: Duration,
 }
 
 #[derive(Clone)]
@@ -63,12 +57,6 @@ pub(crate) struct Progress {
 pub(crate) struct ExportRun {
     pub(crate) progress: Progress,
     refusals: BTreeMap<String, Refusal>,
-}
-
-impl Export<'_> {
-    fn time_left(&self) -> Duration {
-        self.longest_wait.saturating_sub(self.called.elapsed())
-    }
 }
 
 impl ExportRun {
@@ -117,13 +105,12 @@ impl ExportRun {
     ) -> Result<(), ToolProblem> {
         let workspace = export.workspace;
         if answers.asks_to_read_again() {
-            let pdf = &item.pdf.fingerprint;
-            let problem = match workspace.read_again(pdf, export.time_left())? {
-                AnotherReading::Started(_) => None,
-                AnotherReading::StillBusy => Some(Problem::Unreadable(STILL_BUSY)),
-                AnotherReading::TooMany => Some(Problem::Unreadable(READ_OFTEN_ENOUGH)),
-            };
-            self.ask_again(id, answers.without_another_reading(), problem);
+            let answers = answers.without_another_reading().without_long_ones();
+            if workspace.allow_another_reading(item.pdf.fingerprint)? {
+                export.asked.keep_typed(&export.name, &id, answers);
+            } else {
+                self.refuse(id, answers, Problem::Unreadable(READ_OFTEN_ENOUGH));
+            }
             return Ok(());
         }
         let problem = match answers.read(item) {
@@ -139,54 +126,34 @@ impl ExportRun {
             },
             Err(unreadable) => Problem::Unreadable(unreadable.0),
         };
-        self.ask_again(id, answers, Some(problem));
+        self.refuse(id, answers.without_long_ones(), problem);
         Ok(())
     }
 
-    fn ask_again(&mut self, id: String, answers: Answers, problem: Option<Problem>) {
-        let answers = answers.without_long_ones();
+    fn refuse(&mut self, id: String, answers: Answers, problem: Problem) {
+        let problem = Some(problem);
         self.refusals.insert(id, Refusal { answers, problem });
     }
 
-    pub(crate) fn start(&mut self, export: Export<'_>) -> Result<Step, ToolProblem> {
-        let status = export.workspace.resume_within(export.time_left())?;
-        if status.state == JobState::Finished {
-            return self.go_on(export);
-        }
-        let review = export.workspace.review()?;
-        self.finish(export, &review, Some(&status))
-    }
-
     pub(crate) fn go_on(&mut self, export: Export<'_>) -> Result<Step, ToolProblem> {
-        let mut review = export.workspace.review()?;
-        let mut forms = self.forms_to_show(&export, &review);
-        let mut needs_a_job: fn(&ReviewItem) -> bool = is_ready;
-        for _ in 0..MOST_JOBS {
-            if !forms.is_empty() || !review.items.iter().any(needs_a_job) {
-                break;
+        let review = export.workspace.process()?;
+        let unread = export.workspace.pages_waiting(&review)?;
+        let is_time_to_ask =
+            export.asking == Asking::InForms && !self.progress.is_stopped && unread.is_empty();
+        if is_time_to_ask {
+            let mut forms = self.forms_to_show(&export, &review);
+            if forms.is_empty() {
+                forms.extend(self.notice_to_show(&export, &review)?);
             }
-            let status = export.workspace.process_within(export.time_left())?;
-            review = export.workspace.review()?;
-            if status.state != JobState::Finished {
-                return self.finish(export, &review, Some(&status));
+            if !forms.is_empty() {
+                export.asked.remember(&export.name, &forms);
+                return Ok(Step::Ask(forms));
             }
-            forms = self.forms_to_show(&export, &review);
-            needs_a_job = is_not_recorded;
         }
-        if forms.is_empty() {
-            forms.extend(self.notice_to_show(&export, &review)?);
-        }
-        if forms.is_empty() {
-            return self.finish(export, &review, None);
-        }
-        export.asked.remember(&export.name, &forms);
-        Ok(Step::Ask(forms))
+        self.finish(export, &review, &unread)
     }
 
     fn forms_to_show(&self, export: &Export<'_>, review: &StatementReview) -> Vec<Form> {
-        if export.asking != Asking::InForms || self.progress.is_stopped {
-            return Vec::new();
-        }
         let is_skipped = |item: &&ReviewItem| self.progress.skipped.contains(&form_id(item));
         review
             .items
@@ -201,8 +168,7 @@ impl ExportRun {
         export: &Export<'_>,
         review: &StatementReview,
     ) -> Result<Option<Form>, ToolProblem> {
-        let is_done = self.progress.is_stopped || self.progress.is_notice_shown;
-        if export.asking != Asking::InForms || is_done {
+        if self.progress.is_notice_shown {
             return Ok(None);
         }
         self.progress.is_notice_shown = true;
@@ -212,65 +178,52 @@ impl ExportRun {
     }
 
     fn form(&self, export: &Export<'_>, item: &ReviewItem) -> Option<Form> {
-        let showing = Showing {
-            uses_ai: export.workspace.uses_ai(),
-            shows_transactions: export.asking == Asking::InForms,
-        };
-        item_form(item, self.refusals.get(&form_id(item)), showing)
+        let id = form_id(item);
+        let typed = export.asked.typed_before(&export.name, &id);
+        let before_another_reading = typed.map(|answers| Refusal {
+            answers,
+            problem: None,
+        });
+        let refusal = self.refusals.get(&id).or(before_another_reading.as_ref());
+        let shows_transactions = export.asking == Asking::InForms;
+        item_form(item, refusal, shows_transactions)
     }
 
     fn finish(
         &self,
         export: Export<'_>,
         review: &StatementReview,
-        unfinished: Option<&JobStatus>,
+        unread: &UnreadPages,
     ) -> Result<Step, ToolProblem> {
-        let is_running = unfinished.is_some_and(|status| status.state == JobState::Running);
-        let exports = if is_running {
-            Vec::new()
-        } else {
-            export.workspace.export(export.scope, &export.formats)?
-        };
+        let exports = export.workspace.export(export.scope, &export.formats)?;
         let mut waiting = Vec::new();
         let mut questions = Vec::new();
         for item in &review.items {
-            let mut causes = open_causes(item);
-            if !is_running && is_not_recorded(item) {
-                causes.insert(ReviewCause::PdfChanged);
-            }
+            let causes = open_causes(item);
             if causes.is_empty() {
                 continue;
             }
-            let form = self.form(&export, item);
+            let is_unread = unread.contains_key(&item.pdf.fingerprint);
+            let form = self.form(&export, item).filter(|_| !is_unread);
             let asked = match (&form, export.asking) {
                 (None, _) => Asked::None,
+                (Some(_), _) if !unread.is_empty() => Asked::Later,
                 (Some(_), Asking::InForms) => Asked::NotAnswered,
                 (Some(_), Asking::InWords) => Asked::Open,
                 (Some(_), Asking::Impossible) => Asked::NotPossible,
             };
             waiting.push(Waiting::new(item, &causes, asked));
-            questions.extend(form.filter(|_| export.asking == Asking::InWords));
+            questions.extend(form.filter(|_| asked == Asked::Open));
         }
         export.asked.remember(&export.name, &questions);
         Ok(Step::Done(ExportList::new(
             export.name,
-            unfinished,
             &exports,
             waiting,
+            unread.values().sum(),
             review,
             &export.workspace.statements()?,
             questions,
         )))
     }
-}
-
-fn is_ready(item: &ReviewItem) -> bool {
-    is_not_recorded(item) || open_causes(item).contains(&ReviewCause::AiReadingUnfinished)
-}
-
-fn is_not_recorded(item: &ReviewItem) -> bool {
-    matches!(
-        item.assessment.result,
-        ItemResult::New(_) | ItemResult::Corrected(_)
-    )
 }

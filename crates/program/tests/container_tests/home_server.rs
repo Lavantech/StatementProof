@@ -8,35 +8,31 @@ use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 use crate::http_assistant::HttpAssistant;
-use crate::model_on_the_host::ModelOnTheHost;
 
 const COMPOSE_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../compose.yaml");
 const OVERRIDES: &str = "overrides.yaml";
 const PORT: &str = "18420";
 const LONGEST_START: Duration = Duration::from_secs(60);
-const FOLDERS: &str = "\
+const SETTINGS: &str = "\
 [workspaces.home]
 statements = [\"/statements/home\"]
 outbox = \"/exports/home\"
 state = \"/state/home\"
-";
-const SERVER: &str = "
+
 [server]
 listen = \"0.0.0.0:8420\"
 assistant_key_file = \"/settings/assistant-key\"
 ";
-const TWO_PROCESSORS_AND_THE_HOST: &str = "\
+const TWO_PROCESSORS: &str = "\
 services:
   statementproof:
     cpus: 2
-    extra_hosts: [\"host.docker.internal:host-gateway\"]
 ";
 
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 pub(crate) struct HomeServer {
     root: TempDir,
-    model: ModelOnTheHost,
     _turn: MutexGuard<'static, ()>,
 }
 
@@ -47,23 +43,10 @@ impl HomeServer {
         for folder in ["statements/home", "exports/home", "state/home", "settings"] {
             fs::create_dir_all(root.path().join(folder)).unwrap();
         }
-        let server = Self {
-            root,
-            model: ModelOnTheHost::start(),
-            _turn: turn,
-        };
-        server.write_settings();
-        fs::write(server.folder(OVERRIDES), TWO_PROCESSORS_AND_THE_HOST).unwrap();
+        let server = Self { root, _turn: turn };
+        fs::write(server.folder("settings/statementproof.toml"), SETTINGS).unwrap();
+        fs::write(server.folder(OVERRIDES), TWO_PROCESSORS).unwrap();
         server
-    }
-
-    pub(crate) fn write_settings(&self) {
-        let settings = format!("{FOLDERS}{}{SERVER}", self.model.settings());
-        fs::write(self.folder("settings/statementproof.toml"), settings).unwrap();
-    }
-
-    pub(crate) fn pages_read(&self) -> usize {
-        self.model.pages_read()
     }
 
     pub(crate) fn folder(&self, name: &str) -> PathBuf {

@@ -4,8 +4,8 @@ use statementproof_model_measurement::{Measurement, Score, Verdict};
 pub(crate) fn heading(time: u8, times: u8) -> String {
     let title = format!("Reading {time} of {times}");
     format!(
-        "{title:<26}{:>6}{:>7}{:>6}{:>12}{:>9}{:>12}{:>7}{:>10}  Result",
-        "Found", "Missed", "Added", "Wrong dates", "amounts", "directions", "texts", "Seconds"
+        "{title:<26}{:>6}{:>7}{:>6}{:>12}{:>9}{:>12}{:>7}  Result",
+        "Found", "Missed", "Added", "Wrong dates", "amounts", "directions", "texts"
     )
 }
 
@@ -19,11 +19,10 @@ pub(crate) fn row(name: &str, measurement: &Measurement) -> String {
         wrong_directions,
         wrong_descriptions,
     } = measurement.score;
-    let seconds = measurement.time.as_secs_f32();
     let result = describe(&measurement.verdict);
     format!(
         "{name:<26}{found:>6}{missed:>7}{added:>6}{wrong_dates:>12}{wrong_amounts:>9}\
-        {wrong_directions:>12}{wrong_descriptions:>7}{seconds:>10.1}  {result}"
+        {wrong_directions:>12}{wrong_descriptions:>7}  {result}"
     )
 }
 

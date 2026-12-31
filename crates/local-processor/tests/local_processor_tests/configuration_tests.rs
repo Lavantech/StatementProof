@@ -216,13 +216,6 @@ fn each_problem_says_what_to_change() {
             ConfigurationProblem::RelativePath(PathBuf::from("in")),
             "write the full path of in",
         ),
-        (
-            ConfigurationProblem::AiNotSet {
-                workspace: "home".to_owned(),
-                table: "[ai.local]",
-            },
-            "the workspace home uses AI, but the configuration has no [ai.local] table",
-        ),
     ];
     for (problem, expected) in problems {
         assert_eq!(problem.to_string(), expected);

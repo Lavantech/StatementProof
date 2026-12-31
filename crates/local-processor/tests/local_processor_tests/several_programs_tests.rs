@@ -1,27 +1,26 @@
 use std::collections::BTreeSet;
 use std::sync::Barrier;
 use std::thread;
-use std::time::Duration;
 
 use statementproof_application::ExportScope::NewAndCorrected;
-use statementproof_local_processor::{Configuration, JobState, LocalProcessor};
+use statementproof_local_processor::{Configuration, LocalProcessor};
 
 use crate::bank_files::BankFiles;
-use crate::fake_ollama::{FakeOllama, Mood};
 use crate::file_names::file_names;
+use crate::made_up_assistant::read_everything;
+use crate::mood::Mood;
 
 const PROGRAMS: usize = 3;
 const MONTHS: usize = 4;
 const ROUNDS: usize = 5;
-const LONGEST_JOB: Duration = Duration::from_secs(20);
 
 fn process_and_export(configuration: &Configuration, start: &Barrier) -> BTreeSet<String> {
     start.wait();
     let processor = LocalProcessor::open(configuration).unwrap();
     let workspace = &processor.workspaces()["home"];
 
-    let job = workspace.process_within(LONGEST_JOB).unwrap();
-    assert_eq!((job.state, job.stopped_by), (JobState::Finished, None));
+    read_everything(Mood::Careful, workspace);
+    workspace.process().unwrap();
 
     let exports = workspace.export(NewAndCorrected, &BTreeSet::new()).unwrap();
     let files = exports
@@ -32,14 +31,12 @@ fn process_and_export(configuration: &Configuration, start: &Barrier) -> BTreeSe
 
 #[test]
 fn programs_that_share_a_workspace_name_every_file_between_them() {
-    let ollama = FakeOllama::start(Mood::Right);
     for _ in 0..ROUNDS {
         let files = BankFiles::new(&["home"]);
         for month in 0..MONTHS {
             files.add_month("home", month);
         }
-        let configuration =
-            Configuration::parse(&files.settings("home", &ollama.settings())).unwrap();
+        let configuration = Configuration::parse(&files.settings("home", "")).unwrap();
         let start = Barrier::new(PROGRAMS);
 
         let named: BTreeSet<String> = thread::scope(|scope| {

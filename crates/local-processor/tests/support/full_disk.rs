@@ -6,7 +6,7 @@ pub(crate) fn refuse_results(files: &BankFiles, workspace: &str) {
     change_database(
         files,
         workspace,
-        "CREATE TRIGGER full_disk BEFORE UPDATE ON job_items
+        "CREATE TRIGGER full_disk BEFORE INSERT ON statements
          BEGIN UPDATE missing_table SET missing_column = 1; END",
     );
 }

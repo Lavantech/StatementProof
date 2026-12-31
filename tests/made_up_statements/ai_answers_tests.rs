@@ -2,22 +2,12 @@ use proptest::prelude::{any, prop_assert, prop_assert_eq, prop_assume};
 use proptest::proptest;
 use proptest::sample::Index;
 use statementproof_application::ExportScope::Everything;
-use statementproof_application::{
-    AiProblem, Direction, ItemOutcome, PrintedPage, ProposedTransaction, TransactionProposer,
-};
+use statementproof_application::{Direction, ItemResult, ProposedTransaction};
 
 use crate::made_up_statement::{
     MadeUpStatement, exported_in, printed, same_statements_every_time, statement,
 };
 use crate::processor::Processor;
-
-pub(crate) struct Answer(pub(crate) Vec<ProposedTransaction>);
-
-impl TransactionProposer for Answer {
-    fn propose(&self, _: &PrintedPage) -> Result<Vec<ProposedTransaction>, AiProblem> {
-        Ok(self.0.clone())
-    }
-}
 
 #[derive(Debug, Clone, Copy)]
 enum Slip {
@@ -119,10 +109,10 @@ fn slip_up(answer: &mut Vec<ProposedTransaction>, slip: Slip, first: Index, seco
     }
 }
 
-fn process(processor: &Processor, answer: &Answer) -> Vec<Option<ItemOutcome>> {
-    let outcomes = processor.process_with(answer);
+fn process(processor: &Processor, answer: &[ProposedTransaction]) -> Vec<ItemResult> {
+    let results = processor.process_with(&|_| answer.to_vec());
     processor.export(Everything);
-    outcomes
+    results
 }
 
 proptest! {
@@ -134,9 +124,9 @@ proptest! {
         let processor = Processor::in_folder(root.path());
         processor.add("may", &[&made_up.pdf()]);
 
-        let outcomes = process(&processor, &Answer(right_answer(&made_up)));
+        let results = process(&processor, &right_answer(&made_up));
 
-        prop_assert!(matches!(outcomes[..], [Some(ItemOutcome::Recorded(_))]), "{outcomes:?}");
+        prop_assert!(matches!(results[..], [ItemResult::New(_)]), "{results:?}");
         prop_assert_eq!(exported_in(&processor.outbox()), made_up.expected());
     }
 
@@ -160,12 +150,12 @@ proptest! {
         let processor = Processor::in_folder(root.path());
         processor.add("may", &[&made_up.pdf()]);
 
-        let outcomes = process(&processor, &Answer(wrong.clone()));
+        let results = process(&processor, &wrong);
 
         let shown: Vec<_> = wrong.iter().map(contents).collect();
         prop_assert!(
-            matches!(outcomes[..], [Some(ItemOutcome::NeedsReview(_))]),
-            "{outcomes:?}\n{shown:?}\n{}",
+            matches!(results[..], [ItemResult::NeedsReview(_)]),
+            "{results:?}\n{shown:?}\n{}",
             made_up.pdf()
         );
         prop_assert_eq!(processor.outbox(), Vec::<String>::new());

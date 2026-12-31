@@ -1,0 +1,63 @@
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Output;
+
+use tempfile::{TempDir, tempdir};
+use tokio::process::Command;
+
+use crate::program::{PROGRAM, run_at_home};
+
+pub(crate) struct Home {
+    folder: TempDir,
+}
+
+impl Home {
+    pub(crate) fn new() -> Self {
+        let folder = tempdir().unwrap();
+        fs::create_dir(folder.path().join("bin")).unwrap();
+        Self { folder }
+    }
+
+    pub(crate) fn with_claude_code(script: &str) -> Self {
+        let home = Self::new();
+        let claude = home.path("bin/claude");
+        fs::write(&claude, format!("#!/bin/sh\n{script}\n")).unwrap();
+        fs::set_permissions(claude, Permissions::from_mode(0o755)).unwrap();
+        home
+    }
+
+    pub(crate) fn folder(&self) -> &Path {
+        self.folder.path()
+    }
+
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
+        self.folder().join(name)
+    }
+
+    pub(crate) fn text(&self, name: &str) -> String {
+        self.path(name).to_str().unwrap().to_owned()
+    }
+
+    pub(crate) fn run(&self, command: &str, options: &[&str]) -> Output {
+        run_at_home(self.folder(), &[&[command], options].concat())
+    }
+
+    pub(crate) fn output(&self, command: &str, options: &[&str]) -> String {
+        let output = self.run(command, options);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    pub(crate) fn problem(&self, command: &str, options: &[&str]) -> String {
+        let output = self.run(command, options);
+        assert_eq!(output.status.code(), Some(1));
+        String::from_utf8(output.stderr).unwrap()
+    }
+
+    pub(crate) fn assistant(&self) -> Command {
+        let mut command = Command::new(PROGRAM);
+        command.arg("mcp").env_clear().env("HOME", self.folder());
+        command
+    }
+}

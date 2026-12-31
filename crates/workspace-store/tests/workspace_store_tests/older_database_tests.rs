@@ -3,20 +3,22 @@ use std::collections::BTreeSet;
 use rusqlite::Connection;
 use statementproof_application::ExportFormat::{Csv, Ofx};
 use statementproof_application::{
-    ConfirmedStatement, DecisionStore, JobStore, OwnerDecisions, ProposalStore, StatementHistory,
+    ConfirmedStatement, DecisionStore, OwnerDecisions, ProposalStore, StatementHistory,
 };
 use statementproof_domain::{AmountOwed, StatementPeriod};
+use statementproof_workspace_store::Retention::Hybrid;
 
 use crate::exports::{exported, not_exported};
 use crate::state::{State, cafe, day, key, pdf, refund, statement};
 
-const MIGRATIONS: [&str; 6] = [
+const MIGRATIONS: [&str; 7] = [
     include_str!("../../src/migrations/0001_initial.sql"),
     include_str!("../../src/migrations/0002_review.sql"),
     include_str!("../../src/migrations/0003_ai_readings.sql"),
     include_str!("../../src/migrations/0004_column_matches.sql"),
     include_str!("../../src/migrations/0005_confirmations.sql"),
     include_str!("../../src/migrations/0006_export_formats.sql"),
+    include_str!("../../src/migrations/0007_pdf_statements_only.sql"),
 ];
 const ONE_STATEMENT: &str = "
     INSERT INTO statements (id, account_digits, currency, first_day, last_day)
@@ -96,27 +98,35 @@ fn statements_and_exports_from_the_time_of_csv_files_are_kept() {
 }
 
 #[test]
-fn jobs_from_the_time_of_csv_files_are_forgotten() {
+fn a_reading_from_the_time_of_jobs_is_forgotten_with_its_statement() {
     let state = State::new();
-    let database = older(&state, 6);
+    let database = older(&state, 7);
     database.execute_batch(ONE_STATEMENT).unwrap();
+    database.execute_batch(ONE_EXPORT).unwrap();
     database
-        .execute_batch(
-            "INSERT INTO jobs (number) VALUES (1);
-            INSERT INTO job_items (job, position, outcome, statement)
-            VALUES (1, 0, 'recorded', 1), (1, 1, 'needs_review', NULL), (1, 2, NULL, NULL);
-            INSERT INTO job_item_sources (job, position, sha256)
-            VALUES (1, 0, zeroblob(32)), (1, 1, randomblob(32)), (1, 2, randomblob(32));
-            INSERT INTO job_item_causes (job, position, cause)
-            VALUES (1, 1, 'currency_differs');",
-        )
+        .execute_batch(&format!(
+            "INSERT INTO exported_transactions (export, statement, position, revision)
+            VALUES (1, 1, 1, 1);
+            INSERT INTO jobs (number) VALUES (1), (2);
+            INSERT INTO job_items (job, position, pdf_sha256, outcome, statement)
+            VALUES (1, 0, x'{recorded}', 'needs_review', NULL), (2, 0, x'{recorded}', 'recorded', 1),
+                (2, 1, x'{waiting}', 'needs_review', NULL);
+            INSERT INTO job_item_causes (job, position, cause) VALUES (2, 1, 'ai_unavailable');
+            INSERT INTO ai_page_readings (pdf_sha256, page)
+            VALUES (x'{recorded}', 1), (x'{waiting}', 1);",
+            recorded = hex(1),
+            waiting = hex(2),
+        ))
         .unwrap();
+    let kept = |store: &dyn ProposalStore| {
+        [1, 2].map(|number| store.proposals(&pdf(number)).unwrap().len())
+    };
 
-    let mut store = state.open();
-
-    assert_eq!(store.latest_job().unwrap(), None);
-    let started = store.start_job(&[pdf(1)]).unwrap();
-    assert_eq!(store.latest_job().unwrap().unwrap().id, started);
+    assert_eq!(kept(&state.open()), [1, 1]);
+    let right_after_export = Hybrid {
+        days_after_export: 0,
+    };
+    assert_eq!(kept(&state.open_with(right_after_export)), [0, 1]);
 }
 
 #[test]

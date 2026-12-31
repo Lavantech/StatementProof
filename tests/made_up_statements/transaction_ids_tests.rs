@@ -4,7 +4,7 @@ use proptest::prelude::{Strategy, any, prop_assert, prop_assert_eq};
 use proptest::proptest;
 use proptest::sample::Index;
 use statementproof_application::ExportScope::NewAndCorrected;
-use statementproof_application::{ItemOutcome, ReviewCause};
+use statementproof_application::{ItemResult, ReviewCause};
 
 use crate::made_up_statement::{
     MadeUpStatement, exported_in, same_statements_every_time, statement,
@@ -38,10 +38,10 @@ proptest! {
         processor.export(NewAndCorrected);
 
         processor.add("may", &[&corrected.pdf()]);
-        let outcomes = processor.process();
+        let results = processor.process();
         processor.export(NewAndCorrected);
 
-        prop_assert!(matches!(outcomes[..], [Some(ItemOutcome::Corrected(_))]), "{outcomes:?}");
+        prop_assert!(matches!(results[..], [ItemResult::Corrected(_)]), "{results:?}");
         let id = made_up.rows[place].id.unwrap().to_string();
         let again = corrected.expected().into_iter().find(|transaction| transaction.id == id);
         let mut expected = made_up.expected();
@@ -61,11 +61,11 @@ proptest! {
         let processor = Processor::in_folder(root.path());
         processor.add("may", &[&made_up.pdf()]);
 
-        let outcomes = processor.process();
+        let results = processor.process();
         processor.export(NewAndCorrected);
 
         let causes = BTreeSet::from([ReviewCause::BankIdsRepeat]);
-        prop_assert_eq!(outcomes, [Some(ItemOutcome::NeedsReview(causes))]);
+        prop_assert_eq!(results, [ItemResult::NeedsReview(causes)]);
         prop_assert_eq!(processor.outbox(), Vec::<String>::new());
     }
 }

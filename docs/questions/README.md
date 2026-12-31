@@ -3,7 +3,7 @@
 Some statements cannot be exported until you answer a question. StatementProof asks you in the conversation with your assistant, while it exports. A form opens, you fill it in, and the export goes on.
 
 1. You ask your assistant to export your statements.
-2. The assistant calls StatementProof, which reads and checks the files.
+2. The assistant [reads the pages](../ai/README.md) with names and amounts hidden, and StatementProof checks what it read.
 3. If something is missing, a form opens. It names the PDF, says what is wrong and lists the questions.
 4. StatementProof checks your answers against the statement. If they do not fit, the form opens again, says why, and keeps what you typed.
 5. The files are in your outbox, and the assistant tells you how many transactions they hold.
@@ -12,7 +12,7 @@ Your answers go from the form to StatementProof. The assistant's AI model does n
 
 ## What to expect
 
-Most statements need no answer. The [AI model](../ai/README.md) that you chose reads the transactions, and StatementProof reads the rest from the PDF.
+Most statements need no answer. Your [assistant](../ai/README.md) finds the transactions, and StatementProof reads the rest from the PDF. The forms open after all pages were read, so you are asked once.
 
 | Situation | What the form asks |
 | --- | --- |
@@ -44,7 +44,7 @@ An answer about the values of a statement cannot be taken back, so compare it wi
 
 ## A PDF that AI read wrong
 
-When the transactions that AI read do not agree with the PDF, the form says what is wrong and offers to let AI read the PDF again. That forgets the first reading. It helps most after you chose another model, and the same PDF is read again three times at most until you restart. A statement that is already recorded is never read again.
+When the transactions that AI read do not agree with the PDF, the assistant is told and reads it a second time by itself. If they still do not agree, or the assistant could not read every page, the form says what is wrong and offers to let AI read the PDF again. That forgets the earlier reading. It helps most after you chose another model in your assistant, and you can ask for it three times until you restart. A statement that is already recorded is never read again.
 
 ## An assistant without forms
 

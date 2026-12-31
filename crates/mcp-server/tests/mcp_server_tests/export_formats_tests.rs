@@ -2,7 +2,6 @@ use serde_json::{Value, json};
 
 use crate::assistant::Assistant;
 use crate::bank_files::BankFiles;
-use crate::fake_ollama::{FakeOllama, Mood};
 use crate::file_names::file_names;
 use crate::shown_forms::{january, with_january, without_facts};
 
@@ -37,10 +36,9 @@ fn endings(files: &BankFiles) -> Vec<String> {
 #[tokio::test]
 async fn the_user_can_ask_for_any_format_and_each_one_remembers_its_own_exports() {
     let files = with_one_month();
-    let ollama = FakeOllama::start(Mood::Right);
-    let assistant = Assistant::connect(&files.settings("home", &ollama.settings())).await;
+    let assistant = Assistant::connect(&files.settings("home", "")).await;
     let export = async |formats: Value| {
-        let result = assistant.ask("export_statements", json!({ "formats": formats }));
+        let result = assistant.export(json!({ "formats": formats }));
         formats_in(&result.await).join(" ")
     };
 
@@ -54,14 +52,10 @@ async fn the_user_can_ask_for_any_format_and_each_one_remembers_its_own_exports(
 #[tokio::test]
 async fn the_configuration_chooses_the_formats_nobody_asked_for() {
     let files = with_one_month();
-    let ollama = FakeOllama::start(Mood::Right);
-    let settings = format!(
-        "export_formats = [\"xlsx\", \"ofx\"]\n{}",
-        ollama.settings()
-    );
-    let assistant = Assistant::connect(&files.settings("home", &settings)).await;
+    let settings = files.settings("home", "export_formats = [\"xlsx\", \"ofx\"]");
+    let assistant = Assistant::connect(&settings).await;
 
-    let result = assistant.ask("export_statements", json!({})).await;
+    let result = assistant.export(json!({})).await;
 
     assert_eq!(formats_in(&result), ["ofx", "xlsx"]);
     assert_eq!(endings(&files), ["ofx", "xlsx"]);
@@ -70,12 +64,11 @@ async fn the_configuration_chooses_the_formats_nobody_asked_for() {
 #[tokio::test]
 async fn an_answer_in_words_continues_with_the_same_format() {
     let files = with_january(&without_facts(0));
-    let ollama = FakeOllama::start(Mood::Right);
-    let settings = format!("{}[assistant]\nmay_pass_answers = true", ollama.settings());
-    let assistant = Assistant::connect(&files.settings("home", &settings)).await;
+    let settings = files.settings("home", "[assistant]\nmay_pass_answers = true");
+    let assistant = Assistant::connect(&settings).await;
     let formats = json!(["csv"]);
     let request = json!({ "formats": formats });
-    let asked = assistant.ask("export_statements", request).await;
+    let asked = assistant.export(request).await;
 
     let id = &asked["questions"][0]["question_id"];
     let request = json!({ "question_id": id, "answers": january(), "formats": formats });

@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::assistant::{accept, decline};
 use crate::bank_files::BankFiles;
-use crate::fake_ollama::{FakeOllama, Mood};
+use crate::mood::Mood;
 use crate::shown_forms::{
     export_with, exported, january, message, names, read_and_export, with, with_january,
     without_facts,
@@ -74,9 +74,8 @@ async fn a_statement_is_only_asked_about_what_it_does_not_say() {
         .replace("|New balance", "")
         .replace("|$699.75", "");
     let files = with_january(&printed);
-    let ollama = FakeOllama::start(Mood::Right);
 
-    let (result, forms) = export_with(&files, &ollama.settings(), |shown, _| {
+    let (result, forms) = read_and_export(&files, |shown, _| {
         let balance = if shown == 0 { "1.00" } else { "699.75" };
         accept(json!({ "closing_balance": balance }))
     })
@@ -86,7 +85,6 @@ async fn a_statement_is_only_asked_about_what_it_does_not_say() {
     assert_eq!(names(&forms[0]), ["closing_balance"]);
     assert!(message(&forms[1]).contains("do not add up"));
     assert_eq!(result["exports"], exported(2));
-    assert_eq!(ollama.questions_asked(), 1);
 }
 
 #[tokio::test]
@@ -159,7 +157,8 @@ async fn an_answer_never_reaches_a_file_that_changed_meanwhile() {
     let files = with_january(&without_facts(0));
     let changed = files.folder("home", "statements").join("january.pdf");
 
-    let (result, forms) = read_and_export(&files, move |shown, _| {
+    let readings = [Mood::Careful; 2];
+    let (result, forms) = export_with(&files, &readings, move |shown, _| {
         if shown > 0 {
             return decline();
         }

@@ -76,12 +76,12 @@ A crate has one test program, such as `tests/domain_tests/main.rs`, with one mod
 
 Use synthetic sources in memory, or in a temporary folder when the test is about files. Keep real statements out of fixtures, expected outputs, snapshots, CI, issues and logs.
 
-For each change to the PDF reader add independently calculated expected rows, an unknown layout, missing data, repeated purchases, sign and date differences and conflicting evidence. Test failures as strictly as successes. Provider tests use fakes without network access. Exercise retries, privacy boundaries, malformed input, reconciliation and independent OFX parsing as the pipeline grows. `crates/program/tests/program_tests/backup_guide_tests.rs` runs the backup commands of the home server guide as they are written there, and `tests/document_links_contract.rs` finds broken links in these documents.
+For each change to the PDF reader add independently calculated expected rows, an unknown layout, missing data, repeated purchases, sign and date differences and conflicting evidence. Test failures as strictly as successes. Tests play the assistant themselves and never ask a real model. Exercise retries, privacy boundaries, malformed input, reconciliation and independent OFX parsing as the pipeline grows. `crates/program/tests/program_tests/backup_guide_tests.rs` runs the backup commands of the home server guide as they are written there, and `tests/document_links_contract.rs` finds broken links in these documents.
 
 `tests/made_up_statements/` makes up statements and runs them from the PDF to the export. It checks these rules:
 
-- A right PDF with a right answer of the model is exported to the cent, in every format.
-- One mistake on the PDF or in the answer of the model blocks the statement.
+- A right PDF with a right reading of the assistant is exported to the cent, in every format.
+- One mistake on the PDF or in the reading of the assistant blocks the statement.
 - A direction that the PDF does not prove is never exported without asking.
 - Every statement is exported, or it waits for the owner.
 - A file that cannot be read never holds back another statement.

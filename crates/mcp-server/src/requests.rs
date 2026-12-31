@@ -10,22 +10,6 @@ pub(crate) struct ListRequest {}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct WorkspaceRequest {
-    #[schemars(description = "Workspace name. Needed only when there are several.")]
-    pub(crate) workspace: Option<String>,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct JobRequest {
-    #[schemars(description = "Workspace name. Needed only when there are several.")]
-    pub(crate) workspace: Option<String>,
-    #[schemars(description = "Job ID from process_statements. The latest job when left out.")]
-    pub(crate) job_id: Option<String>,
-}
-
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct ExportRequest {
     #[schemars(description = "Workspace name. Needed only when there are several.")]
     pub(crate) workspace: Option<String>,

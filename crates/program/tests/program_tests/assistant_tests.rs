@@ -1,12 +1,16 @@
 use std::fs;
 
-use crate::assistant::{ask, connect, finish_job, process};
-use crate::bank_files::BankFiles;
-use crate::fake_ollama::{FakeOllama, Mood};
-use crate::file_names::file_names;
-use crate::program::{Configured, start_problem};
-use crate::synthetic_statement::text_of;
+use serde_json::json;
 use statementproof_pdf_drawing::draw_pages;
+
+use crate::assistant::{ask, connect};
+use crate::bank_files::BankFiles;
+use crate::file_names::file_names;
+use crate::printed_rows::read_rows;
+use crate::program::{Configured, start_problem};
+use crate::reading_assistant::{export, read_every_page, read_pages};
+use crate::synthetic_statement::text_of;
+use crate::written_reading::written_reading;
 
 #[tokio::test]
 async fn an_assistant_processes_and_exports_statements_through_the_program() {
@@ -15,21 +19,17 @@ async fn an_assistant_processes_and_exports_statements_through_the_program() {
     files.add_month("home", 1);
     let wrong = text_of(2).replace("$4.25", "$4.26");
     files.write("home", "wrong.pdf", draw_pages(&[wrong]));
-    let ollama = FakeOllama::start(Mood::Right);
-    let configured = Configured::with(files, &ollama.settings());
+    let configured = Configured::new(files);
     let assistant = connect(&configured.path).await;
 
-    let status = process(&assistant).await;
-    let review = ask(&assistant, "list_review_items").await;
-    let exported = ask(&assistant, "export_statements").await;
+    let exported = export(&assistant).await;
 
-    assert_eq!(status["recorded"], 2);
-    assert_eq!(status["needs_review"], 1);
-    assert_eq!(
-        review["items"][0]["causes"],
-        serde_json::json!(["balance_change_differs"])
-    );
     assert_eq!(exported["exports"].as_array().unwrap().len(), 2);
+    assert_eq!(exported["waiting"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        exported["waiting"][0]["causes"],
+        json!(["balance_change_differs"])
+    );
     let outbox = file_names(&configured.files.folder("home", "outbox"));
     assert_eq!(outbox.len(), 2);
     assistant.cancel().await.unwrap();
@@ -39,41 +39,40 @@ async fn an_assistant_processes_and_exports_statements_through_the_program() {
 async fn a_restart_remembers_what_was_recorded_and_exported() {
     let files = BankFiles::new(&["home"]);
     files.add_month("home", 0);
-    let ollama = FakeOllama::start(Mood::Right);
-    let configured = Configured::with(files, &ollama.settings());
+    let configured = Configured::new(files);
     let first = connect(&configured.path).await;
-    let before = process(&first).await;
-    ask(&first, "export_statements").await;
+    export(&first).await;
+    let before = ask(&first, "list_statements").await;
     first.cancel().await.unwrap();
 
     let second = connect(&configured.path).await;
 
-    assert_eq!(ask(&second, "get_status").await, before);
-    assert_eq!(process(&second).await["unchanged"], 1);
+    assert_eq!(ask(&second, "list_statements").await, before);
     let exported = ask(&second, "export_statements").await;
-    assert_eq!(exported["exports"], serde_json::json!([]));
-    assert_eq!(ollama.questions_asked(), 1);
+    assert_eq!(exported["exports"], json!([]));
+    assert_eq!(read_every_page(&second, read_rows).await, 0);
 }
 
 #[tokio::test]
-async fn a_job_cut_off_by_a_lost_assistant_continues_later() {
+async fn a_page_that_a_lost_assistant_read_is_not_read_again() {
     let files = BankFiles::new(&["home"]);
-    files.add_month("home", 0);
-    let ollama = FakeOllama::start(Mood::Right);
-    let configured = Configured::with(files, &ollama.settings());
+    let first_page = text_of(0).replace("SYNTHETIC SHOP|$615.50", "SYNTHETIC SHOP|$600.00");
+    let second_page = "Trans date|Post date|Description|Amount (CAD)\n\
+        Jan 17|Jan 18|SYNTHETIC HOTEL|$15.50";
+    let pages = [first_page.as_str(), second_page];
+    files.write("home", "two-pages.pdf", draw_pages(&pages));
+    let configured = Configured::new(files);
     let first = connect(&configured.path).await;
-    let unanswered = ollama.hold_answers();
-    let started = ask(&first, "process_statements").await;
+    let found = read_pages(&first, &json!({})).await;
+    let reading = written_reading(&json!([found["pages"][0]]), read_rows);
+    assert_eq!(read_pages(&first, &reading).await["accepted"], 1);
     first.cancel().await.unwrap();
-    drop(unanswered);
 
     let second = connect(&configured.path).await;
 
-    assert_eq!(ask(&second, "get_status").await["state"], "interrupted");
-    let continued = ask(&second, "process_statements").await;
-    assert_eq!(continued["job_id"], started["job_id"]);
-    assert_eq!(continued["is_continued"], true);
-    assert_eq!(finish_job(&second).await["recorded"], 1);
+    assert_eq!(read_every_page(&second, read_rows).await, 1);
+    let exported = ask(&second, "export_statements").await;
+    assert_eq!(exported["exports"][0]["transactions"], 3);
 }
 
 #[test]

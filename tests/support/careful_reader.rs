@@ -1,18 +1,12 @@
-use statementproof_application::{
-    AiProblem, Direction, PrintedPage, ProposedTransaction, TransactionProposer,
-};
+use statementproof_application::{Direction, PrintedPage, ProposedTransaction};
 
 const BETWEEN_COLUMNS: &str = "  ";
 
-pub(crate) struct CarefulReader;
-
-impl TransactionProposer for CarefulReader {
-    fn propose(&self, page: &PrintedPage) -> Result<Vec<ProposedTransaction>, AiProblem> {
-        let lines = (1..).zip(&page.lines);
-        Ok(lines
-            .filter_map(|(line, text)| read_line(line, text))
-            .collect())
-    }
+pub(crate) fn read_carefully(page: &PrintedPage) -> Vec<ProposedTransaction> {
+    let lines = (1..).zip(&page.lines);
+    lines
+        .filter_map(|(line, text)| read_line(line, text))
+        .collect()
 }
 
 fn read_line(line: usize, text: &str) -> Option<ProposedTransaction> {

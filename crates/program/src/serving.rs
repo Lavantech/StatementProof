@@ -17,8 +17,8 @@ use crate::settings::{describe, open_processor, read_configuration, server_setti
 pub(crate) async fn serve_mcp(config: &Path) -> Result<(), String> {
     let configuration = read_configuration(config)?;
     let processor = open_processor(&configuration)?;
-    let options = configuration.assistant.into();
-    serve_assistant(processor, options, tokio::io::stdin(), tokio::io::stdout())
+    let settings = configuration.assistant;
+    serve_assistant(processor, settings, tokio::io::stdin(), tokio::io::stdout())
         .await
         .map_err(|ServerStopped| "the connection to the assistant failed".to_owned())
 }
@@ -29,7 +29,7 @@ pub(crate) async fn serve_home(config: &Path) -> Result<(), String> {
     let key = AssistantKey::read(&server.assistant_key_file).map_err(describe)?;
     let router = assistant_router(
         Arc::new(open_processor(&configuration)?),
-        configuration.assistant.into(),
+        configuration.assistant,
         key,
         server.address.as_ref(),
     );

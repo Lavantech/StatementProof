@@ -2,7 +2,7 @@ use proptest::prelude::{Strategy, any, prop_assert, prop_assert_eq};
 use proptest::proptest;
 use proptest::sample::{Index, select, subsequence};
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
-use statementproof_application::ItemOutcome;
+use statementproof_application::ItemResult;
 use statementproof_pdf_drawing::draw_pages;
 
 use crate::made_up_statement::{
@@ -70,12 +70,12 @@ fn three_months() -> impl Strategy<Value = [MadeUpStatement; 3]> {
         .prop_map(|(first, second, third)| [first, second, third])
 }
 
-fn is_recorded(outcome: &Option<ItemOutcome>) -> bool {
-    matches!(outcome, Some(ItemOutcome::Recorded(_)))
+fn is_recorded(result: &ItemResult) -> bool {
+    matches!(result, ItemResult::New(_))
 }
 
-fn waits(outcome: &Option<ItemOutcome>) -> bool {
-    matches!(outcome, Some(ItemOutcome::NeedsReview(_)))
+fn waits(result: &ItemResult) -> bool {
+    matches!(result, ItemResult::NeedsReview(_))
 }
 
 proptest! {
@@ -87,10 +87,10 @@ proptest! {
         let processor = Processor::in_folder(root.path());
         processor.add("may", &[&made_up.pdf()]);
 
-        let outcomes = processor.process();
+        let results = processor.process();
         processor.export(NewAndCorrected);
 
-        prop_assert!(outcomes.len() == 1 && is_recorded(&outcomes[0]), "{outcomes:?}");
+        prop_assert!(results.len() == 1 && is_recorded(&results[0]), "{results:?}");
         prop_assert_eq!(exported_in(&processor.outbox()), made_up.expected());
     }
 
@@ -105,10 +105,10 @@ proptest! {
         let pdf = with_mistake(&made_up, mistake, place);
         processor.add("may", &[&pdf]);
 
-        let outcomes = processor.process();
+        let results = processor.process();
         processor.export(Everything);
 
-        prop_assert!(outcomes.len() == 1 && waits(&outcomes[0]), "{outcomes:?}\n{pdf}");
+        prop_assert!(results.len() == 1 && waits(&results[0]), "{results:?}\n{pdf}");
         prop_assert_eq!(processor.outbox(), Vec::<String>::new());
     }
 
@@ -129,13 +129,13 @@ proptest! {
             processor.add(&format!("statement-{month}"), &[&pdf]);
         }
 
-        let outcomes = processor.process();
+        let results = processor.process();
         processor.export(NewAndCorrected);
 
-        prop_assert_eq!(outcomes.len(), months.len());
-        for (month, outcome) in outcomes.iter().enumerate() {
-            let is_as_expected = if right.contains(&month) { is_recorded(outcome) } else { waits(outcome) };
-            prop_assert!(is_as_expected, "{outcomes:?}");
+        prop_assert_eq!(results.len(), months.len());
+        for (month, result) in results.iter().enumerate() {
+            let is_as_expected = if right.contains(&month) { is_recorded(result) } else { waits(result) };
+            prop_assert!(is_as_expected, "{results:?}");
         }
         let mut expected: Vec<_> = right.iter().flat_map(|&month| months[month].expected()).collect();
         expected.sort();
@@ -159,15 +159,15 @@ proptest! {
         damaged.extend(noise);
         processor.write(&format!("broken.{ending}"), &damaged);
 
-        let outcomes = processor.process();
+        let results = processor.process();
         processor.export(NewAndCorrected);
 
         let exported = exported_in(&processor.outbox());
         for transaction in first.expected().iter().chain(&second.expected()) {
-            prop_assert!(exported.contains(transaction), "{outcomes:?}");
+            prop_assert!(exported.contains(transaction), "{results:?}");
         }
-        prop_assert_eq!(outcomes.len() + processor.take_in().other_files, 3);
-        prop_assert!(outcomes.iter().all(|outcome| is_recorded(outcome) || waits(outcome)));
+        prop_assert_eq!(results.len() + processor.take_in().other_files, 3);
+        prop_assert!(results.iter().all(|result| is_recorded(result) || waits(result)));
     }
 
     #[test]
@@ -180,11 +180,11 @@ proptest! {
         let first = processor.outbox();
 
         processor.add("may (1)", &[&made_up.pdf(), "Page 2 of 2"]);
-        let outcomes = processor.process();
+        let results = processor.process();
         let exported = processor.export(NewAndCorrected);
 
-        let is_unchanged = |outcome: &Option<ItemOutcome>| matches!(outcome, Some(ItemOutcome::Unchanged(_)));
-        prop_assert!(outcomes.len() == 2 && outcomes.iter().all(is_unchanged), "{outcomes:?}");
+        let is_unchanged = |result: &ItemResult| matches!(result, ItemResult::Unchanged(_));
+        prop_assert!(results.len() == 2 && results.iter().all(is_unchanged), "{results:?}");
         prop_assert_eq!(exported, []);
         prop_assert_eq!(processor.outbox(), first);
     }

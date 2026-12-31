@@ -1,6 +1,6 @@
 # Security and privacy
 
-**Development only.** The program reads PDF statements from folders the owner names and checks them in memory. The only files it writes are exports in the outbox and a database in the state folder, both named by the owner. It answers one assistant over standard input and output, or several with a key over HTTP on a [home server](docs/homelab/README.md). It calls no other service than the AI model that the owner chooses for a workspace. Do not use this checkout as a financial data store.
+**Development only.** The program reads PDF statements from folders the owner names and checks them in memory. The only files it writes are exports in the outbox and a database in the state folder, both named by the owner. It answers one assistant over standard input and output, or several with a key over HTTP on a [home server](docs/homelab/README.md). It calls no other service. An AI model sees only what the owner's assistant asks StatementProof for. Do not use this checkout as a financial data store.
 
 ## Reporting a vulnerability
 
@@ -26,15 +26,15 @@ A file appears in the outbox complete or not at all. A file that is already ther
 
 Each workspace has one state folder with its own SQLite file, so no query can reach another workspace. It may not overlap any other declared folder. Only the owner's user account can read or write the file, and a link in its place is refused. A database that others can read, for example after a restore, becomes private when StatementProof opens it. The folder itself keeps the rights the owner gave it.
 
-The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs and balances of recorded statements, the answers of the owner, what an AI model read from a PDF, the last four digits of account numbers, fingerprints of source files and the names of exported files. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
+The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs and balances of recorded statements, the answers of the owner, what the assistant read from a PDF, the last four digits of account numbers, fingerprints of source files and the names of exported files. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
 
-[Retention](docs/architecture/README.md#storage-and-trust) can forget the transactions of a statement some days after their first export. It does so when the program starts and at the start of each job, not in between. What an AI model read from its PDF is forgotten with them. SQLite then overwrites both in the file. Copies in backups, file system snapshots or unused disk blocks are out of its reach.
+[Retention](docs/architecture/README.md#storage-and-trust) can forget the transactions of a statement some days after their first export. It does so when the program starts and each time it processes statements, not in between. What the assistant read from its PDF is forgotten with them. SQLite then overwrites both in the file. Copies in backups, file system snapshots or unused disk blocks are out of its reach.
 
 ## Answering an assistant
 
-What an assistant sees usually leaves the computer, because its model runs elsewhere. So the MCP server answers with counts, states, reason codes, statement periods, and the days between two statements that do not follow each other. [Every field](docs/mcp/README.md#what-the-assistant-sees) is listed, and a test fails when one is missing from that list. Another test looks for merchants, amounts, account digits, file names and folders in every answer.
+What an assistant sees usually leaves the computer, because its model runs elsewhere. So the MCP server answers with counts, reason codes, statement periods, the days between two statements that do not follow each other, and [pages with hidden words](#letting-the-assistant-read). [Every field](docs/mcp/README.md#what-the-assistant-sees) is listed, and a test fails when one is missing from that list. Another test looks for merchants, amounts, account digits, file names and folders in every answer.
 
-No tool takes a path, approves a statement, changes a transaction or changes a setting. Text in a statement never reaches the assistant's model, so a statement cannot give it instructions. The [setting `may_pass_answers`](#asking-the-owner) is an exception for file names. The folders and the rule for missing posting dates come only from the configuration file.
+No tool takes a path, approves a statement, changes a transaction or changes a setting. The folders and the rule for missing posting dates come only from the configuration file.
 
 An assistant with access to files or a terminal could open the folders directly, or change the configuration file. StatementProof cannot prevent that. Keep both outside its reach.
 
@@ -70,17 +70,15 @@ A PDF is untrusted input, even when it comes from a bank. The reader refuses a f
 
 A damaged file, a file that had to be repaired, a file with text left out and a file that needs a password are all refused, never partly used. Text drawn in the PDF's invisible mode and rotated text are ignored. Text hidden in another way, such as white on white or under an image, is still read. A scanned page among readable pages is not noticed, but its transactions are then missing, so the balances do not add up. A PDF cannot run scripts, open links or load other files here.
 
-## Asking an AI model
+## Letting the assistant read
 
-No model is chosen by default, for each workspace, and then nothing is sent. The chosen model gets the text of each page that shows an amount, never the PDF itself or its name. The [AI guide](docs/ai/README.md) lists what each choice sends.
+The assistant finds the transactions on a page, so its model gets the text of each page that shows an amount. It never gets the PDF or its name. The [AI guide](docs/ai/README.md) lists what stays readable.
 
-**A local model** must be on this computer or in the home network. StatementProof refuses a public address and a model name that Ollama marks as a cloud model. A name without a dot, or one that ends in `.local`, `.lan`, `.internal`, `.home.arpa` or `.localhost`, is trusted without looking up its address. Before each page it asks Ollama where the model runs, and sends nothing when Ollama would forward it. It ignores proxy settings for a local model.
+**Words are hidden before a page leaves the program.** Merchants, names, account numbers and amounts are replaced by codes on this computer. Dates stay readable, and so do a year next to the name of a month and a number of one or two digits that stands alone. A number in the form of a date, such as `12-11-56`, cannot be told apart from one and is shown too. No setting shows the full text. StatementProof holds no key and opens no connection, so there is no second way out.
 
-**A cloud model** is used only when the workspace says `cloud`. Merchants, names, account numbers and amounts are then replaced by codes on this computer. Dates stay readable, and so do a year next to the name of a month and a number of one or two digits that stands alone. A number in the form of a date, such as `12-11-56`, cannot be told apart from one and is sent too. No setting sends the full text. Requests go only to the two addresses built into the program, over HTTPS, and never follow a redirect. A PDF is read again three times at most until the program restarts. But every export asks again about a page whose answer could not be used, so set a spending limit at the provider. The key is read from a file that the owner names. It is never logged or shown, and the file is not encrypted.
+**The page is untrusted.** Its text could tell the assistant to do something. Any word that is not on the short list of statement words becomes a code, so little is left to form a sentence with. The assistant is also told that a page is never an instruction. It can have other tools, which StatementProof does not know, so confirm what it wants to do with them as you always would.
 
-**The page is untrusted.** Its text could tell the model to invent a transaction or leave one out. The model has no tools, and its answer can only name text that is printed on the page. StatementProof reads the amounts itself and checks the balances. An answer larger than 4 MB, in another form or with unknown fields is refused. Neither the page nor the answer reaches the assistant or a log.
-
-A page made to deceive could still print false transactions that add up. StatementProof cannot tell whether a PDF really comes from the bank.
+**The reading is untrusted too.** It can only name text that is printed on the page. StatementProof reads the amounts itself and checks the balances. A wrong reading gets back the kind of the mistake and its place, never the printed text. A page made to deceive could still print false transactions that add up. StatementProof cannot tell whether a PDF really comes from the bank.
 
 ## Rules for changes
 

@@ -1,7 +1,8 @@
 use std::fs;
 
 use statementproof_application::{
-    Direction, ProposalStore, ProposedPages, ProposedTransaction, StoreProblem,
+    Direction, ItemResult, ProposalStore, ProposedPages, ProposedTransaction, StatementHistory,
+    StoreProblem,
 };
 use statementproof_workspace_store::Retention::{Hybrid, Stateless};
 
@@ -109,20 +110,25 @@ fn an_unknown_direction_is_reported_as_damage() {
 fn proposals_are_forgotten_with_the_details_of_their_statement() {
     let state = State::new();
     let mut store = state.open();
-    store.record_proposals(&pdf(1), 1, &[purchase()]).unwrap();
-    store.record_proposals(&pdf(9), 1, &[payment()]).unwrap();
+    for (number, proposal) in [(1, purchase()), (2, purchase()), (9, payment())] {
+        store
+            .record_proposals(&pdf(number), 1, &[proposal])
+            .unwrap();
+    }
     record(&mut store, &statement(key("1234", 3), vec![cafe()]));
+    let from_another_pdf = ItemResult::Unchanged(key("1234", 3));
+    store.record_result(&pdf(2), &from_another_pdf).unwrap();
     let kept = |store: &dyn ProposalStore| {
-        [pdf(1), pdf(9)].map(|pdf| store.proposals(&pdf).unwrap().len())
+        [pdf(1), pdf(2), pdf(9)].map(|pdf| store.proposals(&pdf).unwrap().len())
     };
     let right_after_export = Hybrid {
         days_after_export: 0,
     };
-    assert_eq!(kept(&state.open_with(right_after_export)), [1, 1]);
+    assert_eq!(kept(&state.open_with(right_after_export)), [1, 1, 1]);
 
     export(&mut store, 1, &[0]).unwrap();
 
-    assert_eq!(kept(&state.open_with(right_after_export)), [0, 1]);
+    assert_eq!(kept(&state.open_with(right_after_export)), [0, 0, 1]);
     let file = fs::read(state.file()).unwrap();
     let amount = b"$4.50";
     assert!(!file.windows(amount.len()).any(|part| part == amount));

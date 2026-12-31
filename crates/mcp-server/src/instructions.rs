@@ -1,22 +1,17 @@
 const INSTRUCTIONS: &str = "\
 StatementProof turns PDF credit card statements on the user's computer into verified files \
 for budget programs and spreadsheets. \
-When the user wants to export statements, call export_statements. It does everything: it processes the \
-statements, asks the user what is missing, checks the answers and writes the files. \
-It asks in a form that the user's assistant shows. The answers go straight to StatementProof, and \
-you never see them. \
-When state is running, call export_statements again until it is finished. \
-Results contain only counts, dates, states and reason codes. \
-You cannot approve, correct or see a transaction. \
-The PDFs are read by the AI model the user chose in the configuration, never by you. When a \
-statement waits for ai_needed, no model is chosen yet, and only the user can choose one. \
+When the user wants to process or export statements, call export_statements. While its \
+pages_to_read is not 0, you read the statements with read_pages, and then call export_statements \
+again. It asks the user for what is missing in a form. The answers go straight to StatementProof, \
+and you never see them. \
+Pages and results hide names, merchants, account numbers and amounts. Never guess what a code \
+stands for. Never make up a missing value. You cannot approve or correct a transaction. \
 When something is still waiting, tell the user the reason in plain words. Offer to call \
 export_statements again when its question is not_answered. \
-Also tell the user about files_not_opened, files_not_pdf and statement_gaps. StatementProof reads \
-only PDF statements, so it leaves other files alone. A gap of \
+Also tell the user about files_not_opened, files_not_pdf and statement_gaps. A gap of \
 statement_missing means that a statement for those days was probably never downloaded. \
-Never make up a missing value. \
-Never open, read or ask for the statement files, the outbox, the database or the configuration \
+Never open or ask for the statement files, the outbox, the database or the configuration \
 yourself.";
 
 const ONLY_FORMS: &str = " \

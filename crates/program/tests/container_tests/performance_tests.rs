@@ -1,5 +1,6 @@
 use std::time::{Duration, Instant};
 
+use serde_json::json;
 use statementproof_pdf_drawing::draw_pages;
 
 use crate::home_server::HomeServer;
@@ -63,17 +64,18 @@ fn the_server_meets_its_targets_on_two_processors_and_two_gigabytes() {
     let idle_processor = 100.0 * idle_processor / measured.elapsed().as_secs_f64();
     let idle_memory = megabytes(&server, "VmRSS:");
     let started = Instant::now();
-    let status = assistant.process();
+    let pages_read = assistant.read_every_page();
+    let exported = assistant.ask("export_statements", &json!({}));
     let reading = started.elapsed();
     let peak_memory = megabytes(&server, "VmHWM:");
 
     println!(
         "startup {startup:.1?}, idle {idle_memory} MB and {idle_processor:.1} % of a processor, \
-        {STATEMENTS} statements with {PAGES} pages each in {reading:.1?} \
+        {STATEMENTS} statements with {PAGES} pages each read and exported in {reading:.1?} \
         with a peak of {peak_memory} MB"
     );
-    assert_eq!(status["recorded"], STATEMENTS);
-    assert_eq!(server.pages_read(), STATEMENTS * PAGES);
+    assert_eq!(exported["exports"].as_array().unwrap().len(), STATEMENTS);
+    assert_eq!(pages_read, STATEMENTS * PAGES);
     assert!(startup < Duration::from_secs(5));
     assert!(idle_memory < 100);
     assert!(idle_processor < 1.0);

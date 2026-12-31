@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
-use statementproof_application::{ItemOutcome, ReviewCause};
+use statementproof_application::{ItemResult, ReviewCause};
 
 use crate::processor::Processor;
 
@@ -47,10 +47,10 @@ fn a_statement_that_does_not_add_up_leaves_the_outbox_empty() {
     let processor = Processor::in_folder(root.path());
     processor.add("december", &[&PDF.replace("$1,000.05", "$1,000.06")]);
 
-    let outcomes = processor.process();
+    let results = processor.process();
 
     let causes = BTreeSet::from([ReviewCause::BalanceChangeDiffers]);
-    assert_eq!(outcomes, [Some(ItemOutcome::NeedsReview(causes))]);
+    assert_eq!(results, [ItemResult::NeedsReview(causes)]);
     assert_eq!(processor.export(Everything), []);
     assert_eq!(processor.outbox(), [""; 0]);
 }

@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::time::Instant;
 
 use rmcp::RoleServer;
 use rmcp::handler::server::tool::IntoCallToolResult;
@@ -7,8 +6,8 @@ use rmcp::handler::server::wrapper::Json;
 use rmcp::model::{CallToolResponse, ElicitResult, InputRequiredResult};
 use rmcp::service::RequestContext;
 use serde_json::Value;
+use statementproof_local_processor::AssistantSettings;
 
-use crate::AssistantOptions;
 use crate::asked_questions::AskedQuestions;
 use crate::export_run::{Asking, Export, ExportRun, Progress, Reply, Step};
 use crate::questions::Form;
@@ -22,7 +21,7 @@ const AFTER_POSITION: char = '-';
 pub(crate) struct ExportConversation<'a> {
     pub(crate) workspaces: &'a WorkspaceAccess,
     pub(crate) asked: &'a AskedQuestions,
-    pub(crate) options: AssistantOptions,
+    pub(crate) settings: AssistantSettings,
     pub(crate) context: &'a RequestContext<RoleServer>,
 }
 
@@ -62,8 +61,7 @@ impl ExportConversation<'_> {
         let (mut run, mut replies) = earlier
             .map(|earlier| (earlier.run, earlier.replies))
             .unzip();
-        let mut forms_shown: usize = 0;
-        loop {
+        for forms_left in (0..=MOST_FORMS).rev() {
             let (mut current, step) = self
                 .advance(&request, run.unwrap_or_default(), replies, asking)
                 .await?;
@@ -82,12 +80,12 @@ impl ExportConversation<'_> {
                 asking = self.asking_without_forms();
             }
             replies = Some(reply.into_iter().collect());
-            forms_shown = forms_shown.saturating_add(1);
-            if forms_shown == MOST_FORMS {
+            if forms_left == 1 {
                 current.stop_asking();
             }
             run = Some(current);
         }
+        Err(ToolProblem::Internal)
     }
 
     async fn advance(
@@ -99,7 +97,6 @@ impl ExportConversation<'_> {
     ) -> Result<(ExportRun, Step), ToolProblem> {
         let scope = request.scope.into();
         let formats = request.formats.iter().copied().map(Into::into).collect();
-        let longest_wait = self.options.longest_wait;
         let asked = self.asked.clone();
         self.workspaces
             .one(request.workspace.clone(), move |name, workspace| {
@@ -110,16 +107,11 @@ impl ExportConversation<'_> {
                     formats,
                     asking,
                     asked: &asked,
-                    called: Instant::now(),
-                    longest_wait,
                 };
-                let step = match replies {
-                    Some(replies) => {
-                        run.take(&export, replies)?;
-                        run.go_on(export)?
-                    }
-                    None => run.start(export)?,
-                };
+                if let Some(replies) = replies {
+                    run.take(&export, replies)?;
+                }
+                let step = run.go_on(export)?;
                 Ok((run, step))
             })
             .await
@@ -138,7 +130,7 @@ impl ExportConversation<'_> {
     }
 
     fn asking_without_forms(&self) -> Asking {
-        if self.options.may_pass_answers {
+        if self.settings.may_pass_answers {
             Asking::InWords
         } else {
             Asking::Impossible

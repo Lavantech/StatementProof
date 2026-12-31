@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use statementproof_local_processor::{AiSetupProblem, Configuration, LocalProcessor, SetupProblem};
+use statementproof_local_processor::{Configuration, LocalProcessor, SetupProblem};
 use statementproof_statement_files::WorkspaceProblem;
 use statementproof_workspace_store::OpenProblem;
 
@@ -68,47 +68,6 @@ fn a_damaged_database_stops_the_start() {
 }
 
 #[test]
-fn a_model_that_is_not_what_the_owner_chose_stops_the_start() {
-    let files = BankFiles::new(&["home"]);
-    let key = files.folder("home", "key");
-    let problem = |ai: &str| match open(&files.settings("home", ai)).unwrap_err() {
-        SetupProblem::Ai(problem) => problem,
-        other => panic!("{other}"),
-    };
-    let local = |line: &str| format!("ai = \"local\"\n[ai.local]\n{line}");
-    let cloud = |provider: &str| {
-        format!(
-            "ai = \"cloud\"\n[ai.cloud]\nprovider = {provider:?}\nmodel = \"synthetic\"\n\
-            key_file = {key:?}"
-        )
-    };
-
-    assert_eq!(
-        problem(&local(
-            "model = \"synthetic\"\naddress = \"http://example.com\""
-        )),
-        AiSetupProblem::AddressNotLocal("http://example.com".to_owned())
-    );
-    assert_eq!(
-        problem(&local("model = \"synthetic:cloud\"")),
-        AiSetupProblem::ModelNotLocal("synthetic:cloud".to_owned())
-    );
-    for provider in ["anthropic", "openai"] {
-        assert_eq!(
-            problem(&cloud(provider)),
-            AiSetupProblem::KeyUnreadable(key.clone())
-        );
-    }
-
-    fs::write(&key, "synthetic-key").unwrap();
-    for provider in ["anthropic", "openai"] {
-        let processor = open(&files.settings("home", &cloud(provider))).unwrap();
-        assert!(processor.workspaces()["home"].uses_ai());
-        assert!(!format!("{processor:?}").contains("synthetic-key"));
-    }
-}
-
-#[test]
 fn each_problem_names_the_folder_or_the_workspace() {
     let state = |problem| SetupProblem::State {
         workspace: "home".to_owned(),
@@ -138,20 +97,6 @@ fn each_problem_names_the_folder_or_the_workspace() {
         (
             state(OpenProblem::Damaged),
             "the database of the workspace home is damaged",
-        ),
-        (
-            SetupProblem::Ai(AiSetupProblem::AddressNotLocal(
-                "http://example.com".to_owned(),
-            )),
-            "the address http://example.com under [ai.local] is not on this computer or your network",
-        ),
-        (
-            SetupProblem::Ai(AiSetupProblem::ModelNotLocal("synthetic:cloud".to_owned())),
-            "the model synthetic:cloud under [ai.local] runs in the cloud. Choose a downloaded model",
-        ),
-        (
-            SetupProblem::Ai(AiSetupProblem::KeyUnreadable(folder("/keys/ai"))),
-            "cannot read a key from the file /keys/ai named under [ai.cloud]",
         ),
     ];
     for (problem, expected) in problems {

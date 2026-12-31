@@ -12,23 +12,23 @@ use statementproof_mcp_server::{
 use tower::ServiceExt;
 
 use crate::bank_files::BankFiles;
-use crate::fake_ollama::{FakeOllama, Mood};
+use crate::printed_rows::read_rows;
 use crate::shown_forms::{january, with_january, without_facts};
+use crate::written_reading::written_reading;
 
 const LARGEST_ANSWER: usize = 1 << 20;
+const MOST_PAGES: usize = 1_000;
 const NEWEST: &str = "2026-07-28";
 const NAS: &str = "nas.example.com";
 
 struct Server {
     router: Router,
     key: String,
-    _ollama: FakeOllama,
 }
 
 impl Server {
     fn new(files: &BankFiles) -> Self {
-        let ollama = FakeOllama::start(Mood::Right);
-        let settings = files.settings("home", &ollama.settings());
+        let settings = files.settings("home", "");
         let configuration = Configuration::parse(&settings).unwrap();
         let processor = Arc::new(LocalProcessor::open(&configuration).unwrap());
         let key_file = files.folder("home", "assistant-key");
@@ -36,14 +36,8 @@ impl Server {
         let address = HomeAddress::parse(&format!("https://{NAS}"));
         let kept = AssistantKey::read(&key_file).unwrap();
         Self {
-            router: assistant_router(
-                processor,
-                configuration.assistant.into(),
-                kept,
-                address.as_ref(),
-            ),
+            router: assistant_router(processor, configuration.assistant, kept, address.as_ref()),
             key,
-            _ollama: ollama,
         }
     }
 
@@ -69,6 +63,22 @@ impl Server {
         assert_eq!(answer.headers()[header::CONTENT_TYPE], "application/json");
         let answer: Value = serde_json::from_slice(&read(answer).await).unwrap();
         answer["result"].clone()
+    }
+}
+
+impl Server {
+    async fn read_pages(&self) {
+        let nothing = json!({ "readings": [] });
+        let mut reading = nothing;
+        for _ in 0..MOST_PAGES {
+            let more = json!({ "arguments": reading });
+            let result = self.call("read_pages", more).await["structuredContent"].take();
+            if result["pages"] == json!([]) {
+                return;
+            }
+            reading = written_reading(&result["pages"], read_rows);
+        }
+        panic!("the pages never end");
     }
 }
 
@@ -178,22 +188,18 @@ async fn an_assistant_with_the_key_uses_the_same_tools() {
     files.add_month("home", 0);
     let server = Server::new(&files);
 
-    let started = server.call("process_statements", json!({})).await;
-    assert_eq!(started["structuredContent"]["total"], 1);
-    let status = loop {
-        let status = server.call("get_status", json!({})).await["structuredContent"].take();
-        if status["state"] != "running" {
-            break status;
-        }
-    };
-    assert_eq!(status["state"], "finished");
-    assert_eq!(status["recorded"], 1);
+    server.read_pages().await;
+    let exported = server.call("export_statements", json!({})).await;
+
+    let exports = &exported["structuredContent"]["exports"];
+    assert_eq!(exports[0]["transactions"], 2);
 }
 
 #[tokio::test]
 async fn an_answer_reaches_an_export_over_http() {
     let files = with_january(&without_facts(0));
     let server = Server::new(&files);
+    server.read_pages().await;
 
     let asked = server.call("export_statements", json!({})).await;
     assert_eq!(asked["resultType"], "input_required");
@@ -213,6 +219,7 @@ async fn an_answer_reaches_an_export_over_http() {
 async fn an_older_assistant_shows_the_form_during_the_export() {
     let files = with_january(&without_facts(0));
     let server = Server::new(&files);
+    server.read_pages().await;
     let session = Session::start(&server).await;
 
     let mut export = session

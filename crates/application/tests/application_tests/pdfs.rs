@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use statementproof_application::{
     ConfirmedStatement, Evidence, OwnerDecision, OwnerDecisions, ProposalStore, StatementEvidence,
-    StatementFile, StatementIntake, StatementKey, StatementPdf, TransactionProposer,
+    StatementFile, StatementIntake, StatementKey, StatementPdf,
 };
 use statementproof_domain::{
     AmountOwed, Currency, EntryDates, Fingerprint, MaskedAccount, StatementPeriod,
@@ -10,7 +10,7 @@ use statementproof_domain::{
 
 use crate::agreeing_statement::{Entry, agreeing_statement, march};
 use crate::in_memory_store::InMemoryStore;
-use crate::scripted_ai::{CarefulAi, PAID, printed_pages};
+use crate::made_up_reading::{PAID, printed_pages, read_carefully};
 
 pub(crate) const OPENING_CENTS: i64 = 10_000;
 pub(crate) const CLOSING_CENTS: i64 = 10_450;
@@ -53,17 +53,25 @@ pub(crate) fn pdf_listing(
     }
 }
 
-pub(crate) fn read_by_ai(pdfs: &[&StatementPdf]) -> InMemoryStore {
+pub(crate) fn store_of_read(pdfs: &[&StatementPdf]) -> InMemoryStore {
     let mut store = InMemoryStore::default();
     for pdf in pdfs {
-        for page in &pdf.evidence.as_ref().unwrap().text.pages {
-            let proposals = CarefulAi.propose(page).unwrap();
-            store
-                .record_proposals(&pdf.fingerprint, page.number, &proposals)
-                .unwrap();
-        }
+        read_all_pages(pdf, &mut store);
     }
     store
+}
+
+pub(crate) fn read_all_pages(pdf: &StatementPdf, store: &mut InMemoryStore) {
+    let known = store.proposals(&pdf.fingerprint).unwrap();
+    let pages = pdf
+        .evidence
+        .iter()
+        .flat_map(|evidence| &evidence.text.pages);
+    for page in pages.filter(|page| !known.contains_key(&page.number)) {
+        store
+            .record_proposals(&pdf.fingerprint, page.number, &read_carefully(page))
+            .unwrap();
+    }
 }
 
 pub(crate) fn of_account(digits: &'static str) -> impl Fn(&mut StatementEvidence) {

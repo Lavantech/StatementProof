@@ -3,13 +3,9 @@ use std::fmt;
 
 use statementproof_domain::Fingerprint;
 
-use crate::{PrintedPage, StoreProblem};
+use crate::StoreProblem;
 
 pub type ProposedPages = BTreeMap<usize, Vec<ProposedTransaction>>;
-
-pub trait TransactionProposer {
-    fn propose(&self, page: &PrintedPage) -> Result<Vec<ProposedTransaction>, AiProblem>;
-}
 
 pub trait ProposalStore {
     fn proposals(&self, pdf: &Fingerprint) -> Result<ProposedPages, StoreProblem>;
@@ -22,23 +18,6 @@ pub trait ProposalStore {
     ) -> Result<(), StoreProblem>;
 
     fn discard_proposals(&mut self, pdf: &Fingerprint) -> Result<(), StoreProblem>;
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AiProblem {
-    Unavailable,
-    Refused,
-    Declined,
-    AnswerUnusable,
-}
-
-impl AiProblem {
-    pub(crate) fn is_the_same_for_every_file(self) -> bool {
-        match self {
-            Self::Unavailable | Self::Refused => true,
-            Self::Declined | Self::AnswerUnusable => false,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

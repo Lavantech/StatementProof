@@ -54,26 +54,7 @@ pub(super) fn explain(cause: ReviewCause) -> &'static str {
             "This PDF does not look like a credit card statement. \
             StatementProof reads only credit card statements."
         }
-        ReviewCause::PdfChanged => "The files changed. Export the statements again.",
-        ReviewCause::AiNeeded => {
-            "Only AI can read the transactions of a PDF, and no AI model is chosen. \
-            Choose one in the configuration."
-        }
-        ReviewCause::AiReadingUnfinished => "AI has not finished reading this file yet.",
-        ReviewCause::AiUnavailable => {
-            "The AI model could not be reached or was too busy. Pages it already read are kept."
-        }
-        ReviewCause::AiRefused => {
-            "The AI model refused to read this file. \
-            Check the model, the address and the key in the configuration."
-        }
-        ReviewCause::AiDeclined => {
-            "The AI model declined to read a page of this file. Try again or choose another model."
-        }
-        ReviewCause::AiAnswerUnusable => {
-            "The AI model gave an answer that does not fit the file. \
-            Try again or choose another model."
-        }
+        ReviewCause::PagesNotRead => "The assistant could not read every page of this PDF.",
         ReviewCause::AiRowUnread => {
             "The date or the amount of a transaction read by AI is not clear."
         }

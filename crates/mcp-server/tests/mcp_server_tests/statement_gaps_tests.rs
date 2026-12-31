@@ -2,7 +2,6 @@ use serde_json::json;
 
 use crate::assistant::{Assistant, Owner, accept, ways_to_ask};
 use crate::bank_files::BankFiles;
-use crate::fake_ollama::{FakeOllama, Mood};
 use crate::shown_forms::{message, names, read_and_export};
 use crate::synthetic_statement::text_of;
 use statementproof_pdf_drawing::draw_pages;
@@ -21,15 +20,14 @@ async fn a_missing_month_is_shown_with_balances_once_and_reported_until_it_is_ad
         "first_day": "2020-01-29",
         "last_day": "2020-02-29"
     }]);
-    let ollama = FakeOllama::start(Mood::Right);
     for way in ways_to_ask() {
         let files = january_and_march();
-        let configuration = files.settings("home", &ollama.settings());
+        let configuration = files.settings("home", "");
         let owner = Owner::answering(|_, _| accept(json!({})));
         let assistant = Assistant::connect_for(owner, &configuration, way).await;
 
-        let first = assistant.ask("export_statements", json!({})).await;
-        let second = assistant.ask("export_statements", json!({})).await;
+        let first = assistant.export(json!({})).await;
+        let second = assistant.export(json!({})).await;
 
         let forms = assistant.forms();
         assert_eq!(forms.len(), 1);
@@ -46,7 +44,7 @@ async fn a_missing_month_is_shown_with_balances_once_and_reported_until_it_is_ad
         assert_eq!(second["statement_gaps"], february);
 
         files.add_month("home", 1);
-        let complete = assistant.ask("export_statements", json!({})).await;
+        let complete = assistant.export(json!({})).await;
         let listed = assistant.ask("list_statements", json!({})).await;
 
         assert_eq!(complete["statement_gaps"], json!([]));
