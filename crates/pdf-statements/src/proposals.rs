@@ -127,11 +127,17 @@ fn read_proposal(
         (None, None) => return Err(RowProblem::InvalidTransactionDate),
     };
     let cents = customer_cents(&proposal.amount, proposal.direction)?;
+    let foreign = proposal
+        .foreign
+        .read()
+        .filter(|foreign| foreign.currency.as_deref() != Some(currency.code()))
+        .ok_or(RowProblem::InvalidForeignDetails)?;
     Ok(Transaction {
         bank_id: bank_id.map(str::to_owned),
         dates,
         description: proposal.description.clone(),
         amount: Money::from_cents(cents, currency),
+        foreign,
     })
 }
 

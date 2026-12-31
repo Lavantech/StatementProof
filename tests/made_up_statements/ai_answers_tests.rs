@@ -3,6 +3,7 @@ use proptest::proptest;
 use proptest::sample::Index;
 use statementproof_application::ExportScope::Everything;
 use statementproof_application::{Direction, ItemResult, ProposedTransaction};
+use statementproof_domain::ForeignDetails;
 
 use crate::made_up_statement::{
     MadeUpStatement, exported_in, printed, same_statements_every_time, statement,
@@ -51,6 +52,7 @@ pub(crate) fn right_answer(made_up: &MadeUpStatement) -> Vec<ProposedTransaction
         } else {
             Direction::IncreasesDebt
         },
+        foreign: ForeignDetails::default(),
     })
     .collect()
 }

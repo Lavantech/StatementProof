@@ -6,7 +6,7 @@ use statementproof_application::{
     VerifiedStatement,
 };
 use statementproof_domain::{
-    AmountOwed, Currency, Date, Fingerprint, MaskedAccount, Money, StatementPeriod,
+    AmountOwed, Currency, Date, Fingerprint, ForeignDetails, MaskedAccount, Money, StatementPeriod,
 };
 use statementproof_workspace_store::{Retention, WorkspaceStore};
 use tempfile::TempDir;
@@ -66,6 +66,15 @@ pub(crate) fn cafe() -> PostedTransaction {
         amount: Money::from_cents(-450, Currency::Cad),
         description: "SYNTHETIC CAFÉ 'NORTH'".to_owned(),
         bank_id: Some("bank-1".to_owned()),
+        foreign: ForeignDetails::default(),
+    }
+}
+
+pub(crate) fn abroad() -> ForeignDetails {
+    ForeignDetails {
+        amount: Some("3.29".to_owned()),
+        currency: Some("USD".to_owned()),
+        exchange_rate: Some("1.36780".to_owned()),
     }
 }
 
@@ -76,6 +85,7 @@ pub(crate) fn refund() -> PostedTransaction {
         amount: Money::from_cents(7, Currency::Cad),
         description: "SYNTHETIC REFUND".to_owned(),
         bank_id: None,
+        foreign: ForeignDetails::default(),
     }
 }
 

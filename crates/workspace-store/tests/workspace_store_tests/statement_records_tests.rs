@@ -4,13 +4,13 @@ use std::os::unix::fs::PermissionsExt;
 
 use crate::correction::correction;
 use crate::exports::{export, export_as, exported, not_exported};
-use crate::state::{State, cafe, day, key, pdf, record, refund, statement};
+use crate::state::{State, abroad, cafe, day, key, pdf, record, refund, statement};
 use statementproof_application::ExportFormat::{Csv, Ofx, Xlsx};
 use statementproof_application::{
     ItemResult, PostedTransaction, RecordedBalances, RecordedStatement, StatementHistory,
     StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
 };
-use statementproof_domain::{Currency, MaskedAccount, Money, StatementPeriod};
+use statementproof_domain::{Currency, ForeignDetails, MaskedAccount, Money, StatementPeriod};
 
 fn march() -> VerifiedStatement {
     statement(key("1234", 3), vec![cafe(), refund()])
@@ -53,6 +53,24 @@ fn a_statement_reads_back_the_same_after_a_restart() {
     record(&mut state.open(), &march());
 
     assert_eq!(state.open().statements().unwrap(), [recorded(&march(), 1)]);
+}
+
+#[test]
+fn foreign_details_read_back_the_same_after_a_restart() {
+    let only_the_currency = ForeignDetails {
+        currency: Some("USD".to_owned()),
+        ..ForeignDetails::default()
+    };
+    let bought = |foreign| PostedTransaction { foreign, ..cafe() };
+    let transactions = vec![bought(abroad()), bought(only_the_currency), refund()];
+    let state = State::new();
+    let statement = statement(key("1234", 3), transactions);
+    record(&mut state.open(), &statement);
+
+    assert_eq!(
+        state.open().statements().unwrap(),
+        [recorded(&statement, 1)]
+    );
 }
 
 #[test]

@@ -30,11 +30,12 @@ Each PDF stands for itself. One that cannot be read or proven goes to review and
 | `StatementPeriod` | A first and a last day, never in the wrong order. |
 | `MaskedAccount` | The last four digits of an account number. The rest is dropped as soon as it is read. |
 | `AmountOwed` | A statement balance in whole cents. Positive means the customer owes the bank. |
-| `Transaction` | The bank's own transaction ID when there is one, the dates, the description and the amount. |
+| `ForeignDetails` | The foreign amount, its currency and the exchange rate as printed. Each may be missing. A number stays a text, so no digit is lost. |
+| `Transaction` | The bank's own transaction ID when there is one, the dates, the description, the amount and the foreign details. |
 
 The amount of a `Transaction` is the customer's side of it. Purchases are negative. Payments and refunds are positive. A missing date stays missing and is never filled from the other one. A missing transaction ID stays missing too, and StatementProof never makes one up.
 
-A `Transaction` is not verified. Debug output for these types and for PDF evidence hides amounts, dates, descriptions, account digits and IDs, and error messages never contain them. Exchange rates are not modeled yet.
+A `Transaction` is not verified. Debug output for these types and for PDF evidence hides amounts, dates, descriptions, account digits and IDs, and error messages never contain them.
 
 ### Reading evidence from a PDF
 
@@ -178,7 +179,7 @@ A gap never blocks an export. It is computed from what is recorded each time, so
 | `pdf_too_large` | The PDF is over a [limit](../../SECURITY.md#reading-a-pdf) on size, pages, text or reading time. |
 | `pdf_not_a_statement` | StatementProof does not recognize the PDF as a credit card statement. |
 | `pages_not_read` | The assistant has not read every page of the PDF, or could not read one. |
-| `ai_row_unread` | The date or the amount of a transaction read by AI is not clear, or its sign contradicts what AI says it is. |
+| `ai_row_unread` | A date, an amount, the foreign currency or the exchange rate of a transaction read by AI is not clear, or a sign contradicts what AI says it is. |
 | `ai_row_not_on_pdf` | AI read transactions that cancel each other out, and StatementProof cannot find them on the PDF. |
 | `pdf_entry_not_read_by_ai` | StatementProof sees a transaction on the PDF that AI left out. |
 | `account_not_found`, `period_not_found`, `opening_balance_not_found`, `closing_balance_not_found`, `balance_date_not_found`, `currency_not_found` | The PDF does not state this in a form StatementProof recognizes. |
@@ -213,7 +214,8 @@ An incremental OFX file still states the full statement's period and closing bal
 | `DTPOSTED`, `DTUSER` | The posting date, and the transaction date when there is one. Every time is noon UTC, so no time zone from UTC-12 to UTC+11 moves the day. |
 | `TRNAMT`, `TRNTYPE` | Purchases are negative with `DEBIT`. Payments and refunds are positive with `CREDIT`. |
 | `FITID` | The bank's own transaction ID. It is left out when there is none. |
-| `NAME`, `MEMO` | The description. OFX allows 32 characters in a name, so a longer one is shortened there and kept whole in the memo. |
+| `NAME`, `MEMO` | The description. OFX allows 32 characters in a name, so a longer one is shortened there and kept whole in the memo. The memo also names the foreign amount, its currency and the exchange rate. |
+| `ORIGCURRENCY` | The exchange rate and the foreign currency. It is there only when the currency is a code of three letters and the foreign amount times the rate is within 1 % of the charge, because the field means exactly that. |
 | `LEDGERBAL` | The closing balance, negative when the customer owes money, with its date. |
 | `DTSERVER` | The balance date, not the current time, so the same statement always gives the same file. |
 
@@ -224,12 +226,13 @@ An incremental OFX file still states the full statement's period and closing bal
 | `Posting date`, `Transaction date` | `2026-12-14` in CSV, a date cell in XLSX. The transaction date is empty when there is none. |
 | `Description` | Whole, at any length the format can hold |
 | `Amount` | As `TRNAMT` in OFX. A number cell in XLSX. |
+| `Foreign amount`, `Foreign currency`, `Exchange rate` | As printed, as text, or empty |
 | `Currency`, `Account ending` | The currency code and the last four digits, as text |
 | `Transaction ID` | The bank's own ID as text, or empty |
 
 A CSV cell cannot be marked as text. `CsvWriter` puts `'` before a description or an ID that starts with `=`, `+`, `-` or `@`, and `CsvReader` takes it away again before the comparison. It does the same after a semicolon, a tab and a line break, where some spreadsheet programs start a new cell. An XLSX file names the balance date as its creation date, so the same statement always gives the same file.
 
-The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `card-1234-2026-12-14-139eeb3b.ofx`. The same export repeated is one file, and a different one gets a new name. A foreign amount and its exchange rate are not exported.
+The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `card-1234-2026-12-14-139eeb3b.ofx`. The same export repeated is one file, and a different one gets a new name.
 
 ## Planned financial vocabulary
 

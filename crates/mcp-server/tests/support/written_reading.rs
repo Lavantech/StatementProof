@@ -22,6 +22,9 @@ fn written(transaction: &ProposedTransaction) -> Value {
         "posting_date": transaction.posting_date,
         "description": transaction.description,
         "amount": transaction.amount,
+        "foreign_amount": transaction.foreign.amount,
+        "foreign_currency": transaction.foreign.currency,
+        "exchange_rate": transaction.foreign.exchange_rate,
         "direction": match transaction.direction {
             Direction::IncreasesDebt => "increases_debt",
             Direction::ReducesDebt => "reduces_debt",

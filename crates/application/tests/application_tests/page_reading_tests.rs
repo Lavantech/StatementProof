@@ -7,7 +7,7 @@ use statementproof_application::{
     assess_pdf, discard_wrong_reading, find_misreadings, process_statements, record_reading,
     unread_pages, unread_pages_of,
 };
-use statementproof_domain::{AmountOwed, Currency, Date, StatementPeriod};
+use statementproof_domain::{AmountOwed, Currency, Date, ForeignDetails, StatementPeriod};
 
 use crate::agreeing_statement::march;
 use crate::in_memory_store::InMemoryStore;
@@ -321,6 +321,104 @@ fn a_date_or_a_sign_the_page_prints_once_is_not_used_twice_or_left_out() {
         let answer = [over_lines([1, 1], dates, ["CAFE", "450"])];
 
         assert_eq!(mistakes(&pdf, &answer), [(1, mistake)]);
+    }
+}
+
+fn foreign(details: [Option<&str>; 3]) -> ForeignDetails {
+    let [amount, currency, exchange_rate] = details.map(|text| text.map(str::to_owned));
+    ForeignDetails {
+        amount,
+        currency,
+        exchange_rate,
+    }
+}
+
+#[test]
+fn foreign_details_count_only_when_the_lines_print_them() {
+    let page = "4  5  CAFE  450\n329 USD  1.3678 exchange rate\nUSD 450 1.5";
+    let pdf = pdf_printing(1, &[page], |_| {});
+    let answer = |last_line, details| ProposedTransaction {
+        foreign: foreign(details),
+        ..over_lines([1, last_line], [Some("4"), Some("5")], ["CAFE", "450"])
+    };
+    let right = [Some("329"), Some("USD"), Some("1.3678")];
+    for (last_line, details, mistake) in [
+        (1, right, Mistake::ForeignDetailsNotPrinted),
+        (
+            2,
+            [Some("328"), Some("USD"), Some("1.3678")],
+            Mistake::ForeignDetailsNotPrinted,
+        ),
+        (
+            2,
+            [Some("329"), Some("EUR"), Some("1.3678")],
+            Mistake::ForeignDetailsNotPrinted,
+        ),
+        (
+            2,
+            [Some("329"), Some("USD"), Some("1.3")],
+            Mistake::ForeignDetailsNotPrinted,
+        ),
+        (
+            2,
+            [Some("450"), Some("USD"), Some("1.3678")],
+            Mistake::ForeignDetailsNotPrinted,
+        ),
+        (
+            2,
+            [Some("329"), Some("USD"), None],
+            Mistake::ExchangeRateLeftOut,
+        ),
+        (2, [None; 3], Mistake::ExchangeRateLeftOut),
+    ] {
+        assert_eq!(
+            mistakes(&pdf, &[answer(last_line, details)]),
+            [(1, mistake)]
+        );
+    }
+    for (last_line, details) in [
+        (1, [None; 3]),
+        (2, right),
+        (2, [None, None, Some("1.3678")]),
+        (3, [Some("450"), Some("USD"), Some("1.3678")]),
+    ] {
+        assert!(matches!(
+            read_and_process(&pdf, &[answer(last_line, details)]),
+            ItemResult::New(_)
+        ));
+    }
+}
+
+#[test]
+fn a_fee_named_after_the_exchange_rate_needs_no_rate() {
+    for name in ["EXCHANGE RATE ADJUSTMENT", "EXCHANGE RATE FEE 2.5%"] {
+        let pdf = pdf_printing(1, &[&format!("4  5  {name}  450")], |_| {});
+        let answer = over_lines([1, 1], [Some("4"), Some("5")], [name, "450"]);
+        let result = read_and_process(&pdf, &[answer]);
+        assert!(matches!(result, ItemResult::New(_)), "{name}");
+    }
+}
+
+#[test]
+fn an_exchange_rate_is_only_missing_when_its_number_is_printed() {
+    for (line, is_missing) in [
+        ("TAUX DE CHANGE 1,3678", true),
+        ("Exchange Rate: 1.3678", true),
+        ("The exchange rate has a fee", false),
+        ("NORTH 1.3678", false),
+    ] {
+        let pdf = pdf_printing(1, &[&format!("4  5  CAFE  450\n{line}")], |_| {});
+        let answer = [over_lines([1, 2], [Some("4"), Some("5")], ["CAFE", "450"])];
+        if is_missing {
+            assert_eq!(
+                mistakes(&pdf, &answer),
+                [(1, Mistake::ExchangeRateLeftOut)],
+                "{line}"
+            );
+        } else {
+            let result = read_and_process(&pdf, &answer);
+            assert!(matches!(result, ItemResult::New(_)), "{line}");
+        }
     }
 }
 

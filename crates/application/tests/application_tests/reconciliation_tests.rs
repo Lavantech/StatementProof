@@ -8,7 +8,8 @@ use statementproof_application::{
     StatementEntry, StatementEvidence, StatementFact, reconcile,
 };
 use statementproof_domain::{
-    AmountOwed, Currency, Date, EntryDates, MaskedAccount, Money, StatementPeriod, Transaction,
+    AmountOwed, Currency, Date, EntryDates, ForeignDetails, MaskedAccount, Money, StatementPeriod,
+    Transaction,
 };
 
 fn date(month: i8, day: i8) -> Date {
@@ -27,6 +28,7 @@ fn row(number: usize, dates: EntryDates, cents: i64) -> ProposedRow {
             dates,
             description: "SYNTHETIC".to_owned(),
             amount: Money::from_cents(cents, Currency::Cad),
+            foreign: ForeignDetails::default(),
         }),
     }
 }

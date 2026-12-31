@@ -20,6 +20,7 @@ const DOES_NOT_ADD_UP: MadeUpStatement = MadeUpStatement {
             description: "CORNER CAFE",
             amount: "$12.40",
             direction: Direction::IncreasesDebt,
+            foreign: None,
         }),
     ]],
 };

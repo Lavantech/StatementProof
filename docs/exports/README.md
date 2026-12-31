@@ -14,7 +14,16 @@ An export holds every transaction that is new or corrected since the last one. E
 
 StatementProof never overwrites a file and never invents a transaction ID. The ID is the one that your bank prints in a column such as "Reference number", or it is missing. Every file is read back and compared with the statement before it appears.
 
-CSV and XLSX have the columns `Posting date`, `Transaction date`, `Description`, `Amount`, `Currency`, `Account ending` and `Transaction ID`. Purchases are negative.
+CSV and XLSX have the columns `Posting date`, `Transaction date`, `Description`, `Amount`, `Currency`, `Foreign amount`, `Foreign currency`, `Exchange rate`, `Account ending` and `Transaction ID`. Purchases are negative.
+
+## Purchases in another currency
+
+`Amount` is always what your bank charged. When the statement also prints the foreign amount, its currency or the exchange rate, the export has them exactly as printed. StatementProof never calculates a rate that is not there.
+
+- **CSV and XLSX** have a column for each of the three. They are empty for a purchase in the currency of your card.
+- **OFX** has a note that finance programs show with the transaction, such as `Foreign amount 20.00 USD, exchange rate 1.36950`. The file also has the rate in the field that OFX has for it, when the foreign amount times the rate gives the charge.
+
+A statement that is already recorded is not read again, so it stays without these details.
 
 ## Look at the transactions yourself
 

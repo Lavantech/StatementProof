@@ -4,7 +4,7 @@ use statementproof_application::{
     Direction, EvidenceReader, ProposalReader, ProposedPages, ProposedTransaction,
     StatementEvidence,
 };
-use statementproof_domain::Currency;
+use statementproof_domain::{Currency, ForeignDetails};
 use statementproof_made_up_statements::draw_pages;
 use statementproof_pdf_statements::PdfStatementReader;
 
@@ -51,6 +51,7 @@ fn grocer(first_line: usize, last_line: usize) -> ProposedTransaction {
         description: "SYNTHETIC GROCER".to_owned(),
         amount: "$84.75".to_owned(),
         direction: Direction::IncreasesDebt,
+        foreign: ForeignDetails::default(),
     }
 }
 

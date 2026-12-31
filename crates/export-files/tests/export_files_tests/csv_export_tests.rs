@@ -2,24 +2,27 @@ use statementproof_application::ExportFormat::Csv;
 use statementproof_application::{ExportFiles, ExportedContents};
 use statementproof_export_files::OfxCsvXlsx;
 
-use crate::made_up::{purchase, refund, rows_of, write_text};
+use crate::made_up::{purchase_abroad, refund, rows_of, write_text};
 
 const EXPECTED: &str = "\
-Posting date,Transaction date,Description,Amount,Currency,Account ending,Transaction ID
-2026-03-05,2026-03-04,\"CAFÉ SYNTHÉTIQUE, \"\"NORTH\"\"\",-1234.05,CAD,0234,0012345678901234567890
-2026-03-09,,SYNTHETIC REFUND,0.07,CAD,0234,
+Posting date,Transaction date,Description,Amount,Currency,Foreign amount,Foreign currency,Exchange rate,Account ending,Transaction ID
+2026-03-05,2026-03-04,\"CAFÉ SYNTHÉTIQUE, \"\"NORTH\"\"\",-1234.05,CAD,\"1,002.80\",EUR,1.23060,0234,0012345678901234567890
+2026-03-09,,SYNTHETIC REFUND,0.07,CAD,,,,0234,
 ";
 
 #[test]
 fn a_statement_is_written_as_one_csv_row_for_each_transaction() {
-    assert_eq!(write_text(Csv, &[purchase(), refund()]), EXPECTED);
+    assert_eq!(write_text(Csv, &[purchase_abroad(), refund()]), EXPECTED);
 }
 
 #[test]
 fn a_written_csv_reads_back_the_same() {
     assert_eq!(
         OfxCsvXlsx.read(Csv, EXPECTED.as_bytes()),
-        Some(ExportedContents::Rows(rows_of(&[purchase(), refund()])))
+        Some(ExportedContents::Rows(rows_of(&[
+            purchase_abroad(),
+            refund()
+        ])))
     );
 }
 
@@ -47,12 +50,16 @@ fn a_changed_csv_never_reads_the_same() {
         ("0234,", "234,"),
         ("0012345678901234567890", "1.23456789012346E+19"),
         ("0012345678901234567890", ""),
-        ("2026-03-09,,SYNTHETIC REFUND,0.07,CAD,0234,\n", ""),
+        ("2026-03-09,,SYNTHETIC REFUND,0.07,CAD,,,,0234,\n", ""),
+        ("1,002.80", "1,002.8"),
+        ("EUR", "USD"),
+        ("1.23060", "1.2306"),
+        ("1.23060", ""),
     ] {
         let changed = EXPECTED.replacen(from, to, 1);
         assert_ne!(changed, EXPECTED, "{from}");
         let read = OfxCsvXlsx.read(Csv, changed.as_bytes()).unwrap();
-        let original = ExportedContents::Rows(rows_of(&[purchase(), refund()]));
+        let original = ExportedContents::Rows(rows_of(&[purchase_abroad(), refund()]));
         assert!(read != original, "{from}");
     }
 }
@@ -68,7 +75,7 @@ fn a_csv_with_a_missing_or_impossible_part_is_refused() {
         ("-1234.05", "-1234.055"),
         ("-1234.05", "\"-1,234.05\""),
         ("0.07", ""),
-        ("CAD,0234,\n", "CAD,0234\n"),
+        ("CAD,,,,0234,\n", "CAD,,,,0234\n"),
     ] {
         let changed = EXPECTED.replacen(from, to, 1);
         assert_ne!(changed, EXPECTED, "{from}");

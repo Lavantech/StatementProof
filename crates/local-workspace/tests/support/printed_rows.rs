@@ -1,4 +1,5 @@
 use statementproof_application::{Direction, ProposedTransaction};
+use statementproof_domain::ForeignDetails;
 
 pub(crate) fn read_rows(lines: &[String]) -> Vec<ProposedTransaction> {
     lines.iter().filter_map(|line| read_line(line)).collect()
@@ -29,6 +30,7 @@ fn read_line(line: &str) -> Option<ProposedTransaction> {
         } else {
             Direction::IncreasesDebt
         },
+        foreign: ForeignDetails::default(),
     })
 }
 

@@ -8,10 +8,10 @@ publish.workspace = true
 
 [dependencies]
 statementproof-application.workspace = true
+statementproof-domain.workspace = true
 pdf-writer.workspace = true
 
 [dev-dependencies]
-statementproof-domain.workspace = true
 statementproof-pdf-statements.workspace = true
 statementproof-workspace-store.workspace = true
 

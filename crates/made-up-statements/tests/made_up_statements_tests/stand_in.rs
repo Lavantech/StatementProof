@@ -65,11 +65,12 @@ fn right_transaction(number: usize, line: &Line) -> Option<ProposedTransaction> 
     let date = |position: usize| known.dates.get(position).map(ToString::to_string);
     Some(ProposedTransaction {
         first_line: number,
-        last_line: number,
+        last_line: number + usize::from(known.foreign.is_some()),
         transaction_date: date(0),
         posting_date: date(1),
         description: known.description.to_owned(),
         amount: known.amount.to_owned(),
         direction: known.direction,
+        foreign: known.foreign_details(),
     })
 }

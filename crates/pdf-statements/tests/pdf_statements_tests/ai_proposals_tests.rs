@@ -2,7 +2,7 @@ use statementproof_application::{
     Direction, EvidenceReader, PrintedPage, ProposalReader, ProposedPages, ProposedTransaction,
     RowProblem, StatementEvidence,
 };
-use statementproof_domain::{Currency, Date, DateOrder, Transaction};
+use statementproof_domain::{Currency, Date, DateOrder, ForeignDetails, Transaction};
 use statementproof_pdf_statements::PdfStatementReader;
 
 use statementproof_made_up_statements::draw_pages;
@@ -34,6 +34,7 @@ fn proposed(dates: [Option<&str>; 2], amount: &str, direction: Direction) -> Pro
         description: "SYNTHETIC GROCER".to_owned(),
         amount: amount.to_owned(),
         direction,
+        foreign: ForeignDetails::default(),
     }
 }
 
@@ -186,6 +187,43 @@ fn the_direction_decides_what_an_amount_means() {
         );
     }
     assert_eq!(read("$84", IncreasesDebt), Err(RowProblem::InvalidAmount));
+}
+
+#[test]
+fn foreign_details_are_kept_as_printed_or_refused() {
+    let read = |details: [Option<&str>; 3]| {
+        let [amount, currency, exchange_rate] = details.map(|text| text.map(str::to_owned));
+        let foreign = ForeignDetails {
+            amount,
+            currency,
+            exchange_rate,
+        };
+        let row = read_one(ProposedTransaction {
+            foreign,
+            ..posted_on("Nov 16")
+        });
+        let kept = row.map(|row| row.foreign);
+        kept.map(|kept| [kept.amount, kept.currency, kept.exchange_rate])
+    };
+    let kept = |details: [&str; 3]| Ok(details.map(|text| Some(text.to_owned())));
+
+    assert_eq!(
+        read([Some("$20.00"), Some("(USD)"), Some("@1.36950")]),
+        kept(["20.00", "USD", "1.36950"])
+    );
+    assert_eq!(
+        read([Some("EUR120.00"), Some("EUR120.00"), Some(".73250")]),
+        kept(["120.00", "EUR", ".73250"])
+    );
+    assert_eq!(read([None; 3]), Ok([None, None, None]));
+    for wrong in [
+        [Some("20.00"), Some("CAD"), Some("1.0")],
+        [Some("USD"), Some("USD"), None],
+        [Some("20.00"), Some("20.00"), None],
+        [None, Some("USD"), Some("exchange")],
+    ] {
+        assert_eq!(read(wrong), Err(RowProblem::InvalidForeignDetails));
+    }
 }
 
 #[test]

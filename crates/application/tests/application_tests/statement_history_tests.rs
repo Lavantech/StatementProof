@@ -8,7 +8,7 @@ use statementproof_application::{
     Correction, HistoryComparison, PostedTransaction, StatementKey, StatementRevision,
     VerifiedStatement, compare_with_history,
 };
-use statementproof_domain::{AmountOwed, Currency, MaskedAccount};
+use statementproof_domain::{AmountOwed, Currency, ForeignDetails, MaskedAccount};
 
 use crate::recorded::{day, key, purchase, recorded, statement};
 
@@ -195,6 +195,29 @@ fn a_bank_id_and_a_transaction_date_are_added_and_never_lost() {
     let added = corrected(compare(vec![hotel(None)], vec![complete.clone()]));
     assert_eq!(added.statement.contents().transactions, [complete.clone()]);
     assert_eq!(compare(vec![complete], vec![hotel(None)]), Unchanged);
+}
+
+#[test]
+fn foreign_details_are_added_and_never_lost() {
+    let abroad = PostedTransaction {
+        foreign: ForeignDetails {
+            currency: Some("USD".to_owned()),
+            ..ForeignDetails::default()
+        },
+        ..hotel(None)
+    };
+    let with_a_rate = PostedTransaction {
+        foreign: ForeignDetails {
+            exchange_rate: Some("1.36950".to_owned()),
+            ..abroad.foreign.clone()
+        },
+        ..hotel(None)
+    };
+
+    let added = corrected(compare(vec![hotel(None)], vec![abroad.clone()]));
+    assert_eq!(added.statement.contents().transactions, [abroad.clone()]);
+    assert_eq!(compare(vec![abroad.clone()], vec![hotel(None)]), Unchanged);
+    assert_eq!(compare(vec![with_a_rate], vec![abroad]), Unchanged);
 }
 
 #[test]

@@ -3,6 +3,8 @@ use statementproof_application::{PostedTransaction, VerifiedExport};
 use statementproof_domain::Date;
 
 use crate::amount::from_cents;
+use crate::foreign_note::write_note;
+use crate::original_currency::OriginalCurrency;
 
 const HEADER: &str = concat!(
     r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>"#,
@@ -12,6 +14,7 @@ const HEADER: &str = concat!(
 );
 const NO_REQUEST: &str = "0";
 const LONGEST_NAME: usize = 32;
+pub(crate) const BETWEEN_NOTES: &str = " | ";
 
 pub(crate) fn write_ofx(export: &VerifiedExport<'_>) -> Vec<u8> {
     let signon = aggregate(
@@ -87,8 +90,18 @@ fn transaction(transaction: &PostedTransaction) -> String {
     }
     let name: String = transaction.description.chars().take(LONGEST_NAME).collect();
     fields.push(element("NAME", name.trim_end()));
-    if name != transaction.description {
-        fields.push(element("MEMO", &transaction.description));
+    let full_name = (name != transaction.description).then(|| transaction.description.clone());
+    let notes: Vec<String> = full_name
+        .into_iter()
+        .chain(write_note(&transaction.foreign))
+        .collect();
+    if !notes.is_empty() {
+        fields.push(element("MEMO", &notes.join(BETWEEN_NOTES)));
+    }
+    if let Some(original) = OriginalCurrency::of(&transaction.foreign, cents) {
+        let rate = element("CURRATE", &original.rate.to_string());
+        let code = element("CURSYM", original.code);
+        fields.push(aggregate("ORIGCURRENCY", &[rate, code]));
     }
     aggregate("STMTTRN", &fields)
 }

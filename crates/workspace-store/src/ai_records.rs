@@ -5,7 +5,7 @@ use rusqlite::{Connection, Row, params};
 use statementproof_application::{
     Direction, ProposalStore, ProposedPages, ProposedTransaction, StoreProblem,
 };
-use statementproof_domain::Fingerprint;
+use statementproof_domain::{Fingerprint, ForeignDetails};
 
 use crate::WorkspaceStore;
 use crate::workspace_store::store_problem;
@@ -49,8 +49,9 @@ impl ProposalStore for WorkspaceStore {
                 .execute(
                     "INSERT INTO ai_proposals
                     (reading, position, first_line, last_line, transaction_date, posting_date,
-                        description, amount, direction)
-                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                        description, amount, direction, foreign_amount, foreign_currency,
+                        exchange_rate)
+                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                     params![
                         reading,
                         position,
@@ -61,6 +62,9 @@ impl ProposalStore for WorkspaceStore {
                         proposal.description,
                         proposal.amount,
                         write_direction(proposal.direction),
+                        proposal.foreign.amount,
+                        proposal.foreign.currency,
+                        proposal.foreign.exchange_rate,
                     ],
                 )
                 .map_err(store_problem)?;
@@ -108,6 +112,11 @@ fn read_proposal(row: &Row<'_>) -> rusqlite::Result<ProposedTransaction> {
             INCREASES_DEBT => Direction::IncreasesDebt,
             REDUCES_DEBT => Direction::ReducesDebt,
             _ => return Err(FromSqlError::InvalidType.into()),
+        },
+        foreign: ForeignDetails {
+            amount: row.get("foreign_amount")?,
+            currency: row.get("foreign_currency")?,
+            exchange_rate: row.get("exchange_rate")?,
         },
     })
 }

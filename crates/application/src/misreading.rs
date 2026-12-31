@@ -1,4 +1,6 @@
-use statementproof_domain::Fingerprint;
+use std::ops::RangeInclusive;
+
+use statementproof_domain::{Fingerprint, ForeignDetails};
 use strum::{EnumIter, IntoStaticStr};
 
 use crate::printed_text::Place;
@@ -7,6 +9,7 @@ use crate::{
     StatementRecords, StoreProblem, assess_pdf,
 };
 
+const NAMES_OF_AN_EXCHANGE_RATE: [&str; 2] = ["exchange rate", "taux de change"];
 const SEPARATE_SIGNS: [&str; 5] = ["CR", "Cr", "-", "–", "−"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +33,8 @@ pub enum Mistake {
     DateNotPrinted,
     DescriptionNotPrinted,
     AmountNotPrinted,
+    ForeignDetailsNotPrinted,
+    ExchangeRateLeftOut,
     SignLeftOut,
     TransactionLeftOut,
     ValueUnclear,
@@ -158,5 +163,63 @@ fn mistake_in(proposal: &ProposedTransaction, page: &PrintedPage) -> Option<Mist
     let is_description_near = places(&proposal.description)
         .into_iter()
         .any(|place| beside.iter().any(|other| place.is_beside(*other)));
-    (!is_description_near).then_some(Mistake::DescriptionNotPrinted)
+    if !is_description_near {
+        return Some(Mistake::DescriptionNotPrinted);
+    }
+    mistake_in_foreign_details(proposal, page, &lines)
+}
+
+fn mistake_in_foreign_details(
+    proposal: &ProposedTransaction,
+    page: &PrintedPage,
+    lines: &RangeInclusive<usize>,
+) -> Option<Mistake> {
+    let ForeignDetails {
+        amount,
+        currency,
+        exchange_rate,
+    } = &proposal.foreign;
+    let times_printed = |text: &String| page.places_of(text, lines).len();
+    let is_the_charge = amount
+        .as_ref()
+        .is_some_and(|amount| *amount == proposal.amount && times_printed(amount) == 1);
+    let are_all_printed = [amount, currency, exchange_rate]
+        .into_iter()
+        .flatten()
+        .all(|text| times_printed(text) > 0);
+    if is_the_charge || !are_all_printed {
+        return Some(Mistake::ForeignDetailsNotPrinted);
+    }
+    let is_rate_left_out = exchange_rate.is_none() && prints_another_rate(proposal, page, lines);
+    is_rate_left_out.then_some(Mistake::ExchangeRateLeftOut)
+}
+
+fn prints_another_rate(
+    proposal: &ProposedTransaction,
+    page: &PrintedPage,
+    lines: &RangeInclusive<usize>,
+) -> bool {
+    let named: Vec<&str> = [
+        &proposal.transaction_date,
+        &proposal.posting_date,
+        &proposal.foreign.amount,
+        &proposal.foreign.currency,
+    ]
+    .into_iter()
+    .flatten()
+    .chain([&proposal.description, &proposal.amount])
+    .map(String::as_str)
+    .collect();
+    let has_a_digit = |word: &str| word.contains(|letter: char| letter.is_ascii_digit());
+    page.lines_with_other_words(&named, lines, has_a_digit)
+        .into_iter()
+        .filter_map(|line| page.lines.get(line.checked_sub(1)?))
+        .any(|line| names_an_exchange_rate(line))
+}
+
+fn names_an_exchange_rate(line: &str) -> bool {
+    let line = line.to_lowercase();
+    NAMES_OF_AN_EXCHANGE_RATE
+        .iter()
+        .any(|name| line.contains(name))
 }

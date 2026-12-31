@@ -18,12 +18,17 @@ fn write_rows(writer: &mut Writer<Vec<u8>>, export: &VerifiedExport<'_>) -> csv:
     for transaction in export.transactions() {
         let transacted = transaction.transacted.as_ref().map(Date::to_string);
         let bank_id = transaction.bank_id.as_deref().map(guard);
+        let foreign = &transaction.foreign;
+        let foreign_currency = foreign.currency.as_deref().map(guard);
         writer.write_record([
             transaction.posted.to_string().as_str(),
             transacted.as_deref().unwrap_or_default(),
             &guard(&transaction.description),
             &from_cents(transaction.amount.cents()).to_string(),
             key.currency.code(),
+            foreign.amount.as_deref().unwrap_or_default(),
+            foreign_currency.as_deref().unwrap_or_default(),
+            foreign.exchange_rate.as_deref().unwrap_or_default(),
             key.account.last_digits(),
             bank_id.as_deref().unwrap_or_default(),
         ])?;

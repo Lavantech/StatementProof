@@ -7,7 +7,9 @@ use statementproof_application::{
     RecordedStatement, StatementContents, StatementHistory, StatementKey, StatementRevision,
     StoreProblem, VerifiedStatement,
 };
-use statementproof_domain::{AmountOwed, Date, Fingerprint, MaskedAccount, Money, StatementPeriod};
+use statementproof_domain::{
+    AmountOwed, Date, Fingerprint, ForeignDetails, MaskedAccount, Money, StatementPeriod,
+};
 
 use crate::WorkspaceStore;
 use crate::export_records::insert_export;
@@ -35,7 +37,8 @@ const BANK_IDS_OUTSIDE: &str = "
     WHERE bank_id IS NOT NULL AND account_digits = ?1 AND currency = ?2
         AND NOT (first_day = ?3 AND last_day = ?4)";
 const TRANSACTIONS: &str = "
-    SELECT posted, transacted, cents, description, bank_id
+    SELECT posted, transacted, cents, description, bank_id, foreign_amount, foreign_currency,
+        exchange_rate
     FROM current_transactions
     WHERE statement = ?1
     ORDER BY position";
@@ -243,13 +246,27 @@ fn read_statement(
         .map_err(store_problem)?;
     let transactions = query
         .query_map([statement.id], |row| {
-            let (Stored(posted), transacted, cents, description, bank_id) = row.try_into()?;
+            let (
+                Stored(posted),
+                transacted,
+                cents,
+                description,
+                bank_id,
+                foreign_amount,
+                foreign_currency,
+                exchange_rate,
+            ) = row.try_into()?;
             let transacted: Option<Stored<Date>> = transacted;
             Ok(PostedTransaction {
                 posted,
                 transacted: transacted.map(|Stored(date)| date),
                 amount: Money::from_cents(cents, currency),
                 description,
+                foreign: ForeignDetails {
+                    amount: foreign_amount,
+                    currency: foreign_currency,
+                    exchange_rate,
+                },
                 bank_id,
             })
         })

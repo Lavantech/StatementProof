@@ -1,4 +1,5 @@
 use statementproof_application::{Direction, PrintedPage, ProposedTransaction};
+use statementproof_domain::ForeignDetails;
 
 const BETWEEN_COLUMNS: &str = "  ";
 
@@ -27,5 +28,6 @@ fn read_line(line: usize, text: &str) -> Option<ProposedTransaction> {
         } else {
             Direction::IncreasesDebt
         },
+        foreign: ForeignDetails::default(),
     })
 }

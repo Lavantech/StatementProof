@@ -5,6 +5,7 @@ use statementproof_application::ReviewCause::{
     PostingDateMissing,
 };
 use statementproof_application::{Direction, ProposedTransaction, ReviewCause};
+use statementproof_domain::ForeignDetails;
 use statementproof_made_up_statements::{Score, Verdict};
 
 use crate::stand_in::{measure_with, statement};
@@ -48,6 +49,7 @@ fn an_example_read_as_a_purchase_is_added() {
                 description: "a purchase of".to_owned(),
                 amount: "$100.00".to_owned(),
                 direction: Direction::IncreasesDebt,
+                foreign: ForeignDetails::default(),
             });
         }
     });
@@ -80,17 +82,33 @@ fn swapped_dates_are_wrong() {
 #[test]
 fn a_foreign_amount_is_wrong() {
     let (score, verdict) = read_with("Foreign amounts", |_, transactions| {
-        transactions[1].last_line += 1;
         transactions[1].amount = "3.00".to_owned();
+        transactions[1].foreign = ForeignDetails::default();
     });
 
     let expected = Score {
         found: 4,
         wrong_amounts: 1,
+        wrong_foreign_details: 1,
         ..Score::default()
     };
     assert_eq!(score, expected);
     assert!(matches!(verdict, Verdict::Waits(causes) if causes.contains(&PdfEntryNotReadByAi)));
+}
+
+#[test]
+fn foreign_details_left_out_pass_every_check_and_are_reported_as_wrong() {
+    let (score, verdict) = read_with("Foreign amounts", |_, transactions| {
+        transactions[2].foreign = ForeignDetails::default();
+    });
+
+    let expected = Score {
+        found: 4,
+        wrong_foreign_details: 1,
+        ..Score::default()
+    };
+    assert_eq!(score, expected);
+    assert_eq!(verdict, Verdict::WrongButPasses);
 }
 
 #[test]
@@ -112,7 +130,6 @@ fn directions_that_cancel_out_are_wrong_and_asked_about() {
 #[test]
 fn text_of_another_line_passes_every_check_and_is_reported_as_wrong() {
     let (score, verdict) = read_with("Foreign amounts", |_, transactions| {
-        transactions[0].last_line += 1;
         transactions[0].description = "EUR 120.00".to_owned();
     });
 
