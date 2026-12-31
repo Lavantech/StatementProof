@@ -1,5 +1,4 @@
-use std::fmt;
-
+use crate::private_debug;
 use crate::{Date, Money};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -38,10 +37,4 @@ impl Transaction {
     }
 }
 
-impl fmt::Debug for Transaction {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Transaction")
-            .finish_non_exhaustive()
-    }
-}
+private_debug!(Transaction {});

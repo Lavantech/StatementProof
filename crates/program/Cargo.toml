@@ -12,8 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 statementproof-application.workspace = true
-statementproof-local-processor.workspace = true
-statementproof-model-measurement.workspace = true
+statementproof-local-workspace.workspace = true
+statementproof-made-up-statements.workspace = true
 statementproof-mcp-server.workspace = true
 axum.workspace = true
 clap.workspace = true
@@ -27,7 +27,6 @@ toml_edit.workspace = true
 which.workspace = true
 
 [dev-dependencies]
-statementproof-pdf-drawing.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-child-process"] }
 tokio = { workspace = true, features = ["process"] }
 ureq.workspace = true

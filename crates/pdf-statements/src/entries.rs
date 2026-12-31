@@ -1,6 +1,6 @@
 use jiff::ToSpan;
-use statementproof_application::{DateOrder, PrintedDates, StatementEntry};
-use statementproof_domain::{Date, StatementPeriod};
+use statementproof_application::{PrintedDates, StatementEntry};
+use statementproof_domain::{Date, DateOrder, StatementPeriod};
 
 use crate::balances::is_a_balance;
 use crate::layout::{Line, Page};

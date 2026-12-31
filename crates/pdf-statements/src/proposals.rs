@@ -1,8 +1,10 @@
 use statementproof_application::{
-    DateOrder, Direction, PrintedPage, ProposalReader, ProposedPages, ProposedRow,
-    ProposedTransaction, RowProblem, StatementEvidence,
+    Direction, PrintedPage, ProposalReader, ProposedPages, ProposedRow, ProposedTransaction,
+    RowProblem, StatementEvidence,
 };
-use statementproof_domain::{Currency, Date, EntryDates, Money, StatementPeriod, Transaction};
+use statementproof_domain::{
+    Currency, Date, DateOrder, EntryDates, Money, StatementPeriod, Transaction,
+};
 
 use crate::PdfStatementReader;
 use crate::entries::date_near;

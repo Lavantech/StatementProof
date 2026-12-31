@@ -1,11 +1,9 @@
-use std::sync::Arc;
-
 use rmcp::handler::server::tool::{InputResponses, RequestState, ToolRouter, schema_for_output};
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::model::{CallToolResponse, Implementation, ServerCapabilities, ServerConfig};
 use rmcp::service::RequestContext;
 use rmcp::{RoleServer, ServerHandler, ServiceExt, tool, tool_handler, tool_router};
-use statementproof_local_processor::{AssistantSettings, LocalProcessor};
+use statementproof_local_workspace::{AssistantSettings, LocalWorkspace};
 use tokio::io::{AsyncRead, AsyncWrite};
 
 use crate::asked_questions::AskedQuestions;
@@ -15,15 +13,15 @@ use crate::form_window::FormWindow;
 use crate::instructions::instructions;
 use crate::reading_request::ReadRequest;
 use crate::requests::{AnswerRequest, ExportRequest, FolderRequest, ListRequest, Scope};
-use crate::responses::{ExportList, FolderAnswer, PageList, StatementList, WorkspaceStatements};
+use crate::responses::{ExportList, FolderAnswer, PageList, StatementList};
 use crate::tool_problem::ToolProblem;
-use crate::workspace_access::{Place, WorkspaceAccess};
+use crate::workspace_access::WorkspaceAccess;
 
 const ANSWER_QUESTIONS: &str = "answer_questions";
 
 #[derive(Clone)]
 pub(crate) struct McpServer {
-    workspaces: WorkspaceAccess,
+    workspace: WorkspaceAccess,
     asked: AskedQuestions,
     settings: AssistantSettings,
     tool_router: ToolRouter<Self>,
@@ -33,13 +31,11 @@ pub(crate) struct McpServer {
 pub struct ServerStopped;
 
 pub async fn serve_assistant(
-    processor: LocalProcessor,
-    settings: AssistantSettings,
+    workspace: LocalWorkspace,
     requests: impl AsyncRead + Send + Unpin + 'static,
     responses: impl AsyncWrite + Send + Unpin + 'static,
 ) -> Result<(), ServerStopped> {
-    let server = McpServer::new(Arc::new(processor), settings);
-    let running = server
+    let running = McpServer::new(workspace)
         .serve((requests, responses))
         .await
         .map_err(|_| ServerStopped)?;
@@ -69,7 +65,7 @@ impl McpServer {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ToolProblem> {
         let question = FolderQuestion {
-            workspaces: &self.workspaces,
+            workspace: &self.workspace,
             asked: &self.asked,
             window: FormWindow(&context),
         };
@@ -77,20 +73,19 @@ impl McpServer {
     }
 
     #[tool(
-        description = "Count the PDF statements in each workspace and show the days and number \
-            of transactions of every recorded statement. Changes nothing.",
+        description = "Count the PDF statements in the permitted folders and show the days and \
+            number of transactions of every recorded statement. Changes nothing.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_statements(
         &self,
         _: Parameters<ListRequest>,
     ) -> Result<Json<StatementList>, ToolProblem> {
-        let workspaces = self.workspaces.all(|name, workspace| {
+        let list = self.workspace.run(|workspace| {
             let intake = workspace.take_in()?;
-            let recorded = workspace.statements()?;
-            Ok(WorkspaceStatements::new(name, &intake, &recorded))
+            Ok(StatementList::new(&intake, &workspace.statements()?))
         });
-        Ok(Json(StatementList::new(workspaces.await?)))
+        list.await.map(Json)
     }
 
     #[tool(
@@ -115,14 +110,10 @@ impl McpServer {
         &self,
         Parameters(request): Parameters<ReadRequest>,
     ) -> Result<Json<PageList>, ToolProblem> {
-        let place = Place {
-            workspace: request.workspace,
-            folder: request.folder,
-        };
-        let pages = self.workspaces.within(place, move |name, workspace| {
+        let pages = self.workspace.within(request.folder, move |workspace| {
             let readings = request.readings.into_iter().map(Into::into).collect();
             let progress = workspace.read_pages(readings, request.cannot_read)?;
-            Ok(PageList::new(name, progress))
+            Ok(PageList::new(progress))
         });
         pages.await.map(Json)
     }
@@ -169,7 +160,6 @@ impl McpServer {
         context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ToolProblem> {
         let export = ExportRequest {
-            workspace: request.workspace,
             folder: request.folder,
             scope: Scope::default(),
             formats: request.formats,
@@ -192,13 +182,14 @@ impl ServerHandler for McpServer {
 }
 
 impl McpServer {
-    pub(crate) fn new(processor: Arc<LocalProcessor>, settings: AssistantSettings) -> Self {
+    pub(crate) fn new(workspace: LocalWorkspace) -> Self {
+        let settings = workspace.configuration().assistant;
         let mut tool_router = Self::tool_router();
         if !settings.may_pass_answers {
             tool_router.remove_route(ANSWER_QUESTIONS);
         }
         Self {
-            workspaces: WorkspaceAccess::new(processor),
+            workspace: WorkspaceAccess::new(workspace),
             asked: AskedQuestions::default(),
             settings,
             tool_router,
@@ -212,7 +203,7 @@ impl McpServer {
         context: &RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ToolProblem> {
         let conversation = ExportConversation {
-            workspaces: &self.workspaces,
+            workspace: &self.workspace,
             asked: &self.asked,
             settings: self.settings,
             window: FormWindow(context),

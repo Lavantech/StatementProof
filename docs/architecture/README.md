@@ -4,7 +4,7 @@ StatementProof is a Rust Cargo workspace that turns local credit card statements
 
 ## From a file to an export
 
-1. **Take in files.** List the PDFs in the named folder, or in all permitted folders of a workspace, fingerprint each one and set exact copies aside.
+1. **Take in files.** List the PDFs in the named folder, or in all permitted folders, fingerprint each one and set exact copies aside.
 2. **Read the PDF twice.** Code reads the period, the balances, the account and the transactions it recognizes. Then the owner's assistant reads all transactions, page by page, with names and amounts hidden.
 3. **Verify.** Find every text of the assistant on the page, compare its transactions with the ones that code found, and compare the balances with the sum. The arithmetic is exact. A correct total alone is not enough.
 4. **Compare with the history.** A clear correction becomes a new revision. An unclear one waits for the owner, and other statements go on.
@@ -14,7 +14,7 @@ The [contract](../domain/README.md) defines each step exactly.
 
 ## Boundaries
 
-A modular monolith. Dependencies point inward, and the domain knows nothing about files, databases, formats or AI. The application coordinates the work and owns narrow interfaces, and the other crates implement them. `statementproof-local-processor` puts everything together and takes the policy from the configuration file.
+A modular monolith. Dependencies point inward, and the domain knows nothing about files, databases, formats or AI. The application coordinates the work and owns narrow interfaces, and the other crates implement them. `statementproof-local-workspace` puts everything together and takes the policy from the configuration file.
 
 ```mermaid
 flowchart TD
@@ -40,20 +40,17 @@ Every crate is in `crates/` and is named `statementproof-` and its folder.
 
 | Crate | Responsibility | Built on |
 | --- | --- | --- |
-| [domain](../../crates/domain/src/lib.rs) | Money, currencies, dates, transactions, statement periods, masked accounts and fingerprints | |
+| [domain](../../crates/domain/src/lib.rs) | Money, currencies, dates, transactions, statement periods, masked accounts and fingerprints. Amounts and dates as statements write them | |
 | [application](../../crates/application/src/lib.rs) | The interfaces for everything outside. File intake, AI proposals, reconciliation, verified statements, their history, owner decisions and exports | domain |
-| [statement-text](../../crates/statement-text/src/lib.rs) | Amounts and dates as statements write them, shared by the PDF reader and the forms | application |
-| [pdf-statements](../../crates/pdf-statements/src/lib.rs) | Reading evidence from the PDF statement of any bank, and the dates and amounts that a model points to | statement-text |
+| [pdf-statements](../../crates/pdf-statements/src/lib.rs) | Reading evidence from the PDF statement of any bank, and the dates and amounts that a model points to | application |
 | [hidden-pages](../../crates/hidden-pages/src/lib.rs) | Replacing words and amounts of a page with codes, and putting them back | application |
 | [statement-files](../../crates/statement-files/src/lib.rs) | Listing and reading files in the permitted folders, and publishing files in the outbox | application |
-| [ofx-export](../../crates/ofx-export/src/lib.rs) | Writing a verified statement as OFX and reading it back | application |
-| [csv-xlsx-export](../../crates/csv-xlsx-export/src/lib.rs) | Writing the transactions of a verified statement as a table and reading them back | application |
-| [workspace-store](../../crates/workspace-store/src/lib.rs) | Statements, revisions, export history and owner decisions of one workspace in SQLite | application |
-| [local-processor](../../crates/local-processor/src/lib.rs) | The configuration file, and all of the above put together for each workspace | all above |
-| [mcp-server](../../crates/mcp-server/src/lib.rs) | The tools for an assistant and their answers, the forms for the owner, and the key for calls over HTTP | local-processor, statement-text |
-| [pdf-drawing](../../crates/pdf-drawing/src/lib.rs) | Drawing a made-up statement as PDF, for the measurement and the tests | |
-| [model-measurement](../../crates/model-measurement/src/lib.rs) | Made-up statements with known answers, and how well a model reads them | application, pdf-drawing |
-| [program](../../crates/program/src/main.rs) | The command `statementproof` | mcp-server, model-measurement |
+| [export-files](../../crates/export-files/src/lib.rs) | Writing a verified statement as OFX, CSV or XLSX, and reading it back with other code | application |
+| [workspace-store](../../crates/workspace-store/src/lib.rs) | Statements, revisions, export history and owner decisions in SQLite | application |
+| [local-workspace](../../crates/local-workspace/src/lib.rs) | The configuration file, and all of the above put together | all above |
+| [mcp-server](../../crates/mcp-server/src/lib.rs) | The tools for an assistant and their answers, the forms for the owner, and the key for calls over HTTP | local-workspace |
+| [made-up-statements](../../crates/made-up-statements/src/lib.rs) | Made-up statements with known answers, drawn as PDF, and how well a model reads them | application |
+| [program](../../crates/program/src/main.rs) | The command `statementproof` | mcp-server, made-up-statements |
 
 Each crate has its own tests in `tests/`. These cover more than one crate.
 
@@ -87,7 +84,7 @@ Each crate has its own tests in `tests/`. These cover more than one crate.
 
 ## Storage and trust
 
-One owner can keep separate personal and business workspaces. Each has its own database file in its own state folder. The owner chooses how long details are kept.
+A workspace is what one configuration file names: the folders, the outbox, and a state folder with one database file. An owner who wants to keep accounts apart [writes a second file](../settings/README.md#keep-accounts-apart). The owner chooses how long details are kept.
 
 | Retention | What is kept | What is lost |
 | --- | --- | --- |
@@ -101,7 +98,7 @@ Each statement is recorded in a database transaction of its own, so an interrupt
 
 Each page that the assistant read is checked and saved at once. When the assistant stops in the middle, the next one starts at the first page that was not read. In a stateless workspace the readings are lost with the program.
 
-The [MCP server](../mcp/README.md) returns pages with hidden words and minimized summaries. It asks the owner in [forms](../questions/README.md) that the assistant shows. It binds an answer to the workspace, the exact PDF and the revision, and checks it with the same rules before it is saved. The assistant's model cannot approve an extraction. On a [home server](../homelab/README.md), one process serves every assistant over HTTP and shares each database. See [security requirements](../../SECURITY.md).
+The [MCP server](../mcp/README.md) returns pages with hidden words and minimized summaries. It asks the owner in [forms](../questions/README.md) that the assistant shows. It binds an answer to the exact PDF and the revision, and checks it with the same rules before it is saved. The assistant's model cannot approve an extraction. On a [home server](../homelab/README.md), one process serves every assistant over HTTP and shares the database. See [security requirements](../../SECURITY.md).
 
 ## Roadmap
 
@@ -112,7 +109,7 @@ Stages are listed in the order they were built. All of them are done except the 
 | Foundation | Cargo workspace, build, format, tests and CI configuration |
 | Financial model | Exact money, currency, signed direction, dates and tested invariants |
 | PDF evidence | Balances, period, masked account and recognizable transactions read from a PDF without AI, with contradictions named and never settled |
-| File intake | Workspaces, permitted folders and exact duplicate filtering |
+| File intake | Permitted folders and exact duplicate filtering |
 | OFX | Validated credit card exports that keep the bank's own transaction IDs and never invent one, tested against independent readers and a manual import of synthetic data into a budget program |
 | Persistence | SQLite migrations, revisions, duplicate handling, incremental exports, checkpoints and recovery tests |
 | MCP | Exports of many statements at once, with the reason for each one that waits, through a local server |

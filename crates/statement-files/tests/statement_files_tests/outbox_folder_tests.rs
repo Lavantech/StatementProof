@@ -1,11 +1,10 @@
-use std::collections::BTreeMap;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 
 use statementproof_application::{Outbox, OutboxProblem, PublishedFile};
 use statementproof_domain::Fingerprint;
-use statementproof_statement_files::{DeclaredFolders, Workspaces};
+use statementproof_statement_files::Workspace;
 use tempfile::TempDir;
 
 const SHA256_OF_ABC: [u8; 32] = [
@@ -16,7 +15,7 @@ const SHA256_OF_ABC: [u8; 32] = [
 struct Owner {
     _root: TempDir,
     outbox: PathBuf,
-    workspaces: Workspaces,
+    workspace: Workspace,
 }
 
 impl Owner {
@@ -25,22 +24,16 @@ impl Owner {
         let outbox = root.path().join("outbox");
         fs::create_dir(&outbox).unwrap();
         fs::create_dir(root.path().join("state")).unwrap();
-        let declared = DeclaredFolders {
-            statements: Vec::new(),
-            outbox: outbox.clone(),
-            state: root.path().join("state"),
-        };
-        let workspaces =
-            Workspaces::open(&BTreeMap::from([("personal".to_owned(), declared)])).unwrap();
+        let workspace = Workspace::open(&[], &outbox, &root.path().join("state")).unwrap();
         Self {
             _root: root,
             outbox,
-            workspaces,
+            workspace,
         }
     }
 
     fn publish(&self, name: &str, content: &str) -> Result<PublishedFile, OutboxProblem> {
-        let outbox = self.workspaces.get("personal").unwrap().outbox();
+        let outbox = self.workspace.outbox();
         outbox.publish(name, "ofx", content.as_bytes())
     }
 

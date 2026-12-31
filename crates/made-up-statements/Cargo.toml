@@ -1,0 +1,19 @@
+[package]
+name = "statementproof-made-up-statements"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+statementproof-application.workspace = true
+pdf-writer.workspace = true
+
+[dev-dependencies]
+statementproof-domain.workspace = true
+statementproof-pdf-statements.workspace = true
+statementproof-workspace-store.workspace = true
+
+[lints]
+workspace = true

@@ -13,11 +13,12 @@ use crate::workspace_store::store_problem;
 
 impl DecisionStore for WorkspaceStore {
     fn decisions(&self) -> Result<OwnerDecisions, StoreProblem> {
-        read_decisions(&self.connection).map_err(store_problem)
+        read_decisions(&self.connection()).map_err(store_problem)
     }
 
     fn record_decision(&mut self, decision: &OwnerDecision) -> Result<(), StoreProblem> {
-        let transaction = self.connection.transaction().map_err(store_problem)?;
+        let mut connection = self.connection();
+        let transaction = connection.transaction().map_err(store_problem)?;
         let OwnerDecision {
             pdf,
             revision,

@@ -5,7 +5,7 @@ use statementproof_application::{
     DecisionProblem, ExportFormat, ExportScope, ReviewItem, StatementReview,
 };
 use statementproof_domain::Fingerprint;
-use statementproof_local_processor::LocalWorkspace;
+use statementproof_local_workspace::LocalWorkspace;
 
 use crate::asked_questions::AskedQuestions;
 use crate::form_window::Reply;
@@ -26,7 +26,6 @@ pub(crate) enum Asking {
 }
 
 pub(crate) struct Export<'a> {
-    pub(crate) name: String,
     pub(crate) workspace: &'a LocalWorkspace,
     pub(crate) scope: ExportScope,
     pub(crate) formats: BTreeSet<ExportFormat>,
@@ -80,7 +79,7 @@ impl ExportRun {
                     self.progress.skipped.insert(id);
                 }
                 (Reply::Answered(answers), Some(item)) => {
-                    if let Some(answers) = export.asked.answers_to(&export.name, &id, answers) {
+                    if let Some(answers) = export.asked.answers_to(&id, answers) {
                         self.apply(export, id, answers, item)?;
                     }
                 }
@@ -101,7 +100,7 @@ impl ExportRun {
         if answers.asks_to_read_again() {
             let answers = answers.without_another_reading().without_long_ones();
             if workspace.allow_another_reading(item.pdf.fingerprint)? {
-                export.asked.keep_typed(&export.name, &id, answers);
+                export.asked.keep_typed(&id, answers);
             } else {
                 self.refuse(id, answers, Problem::Unreadable(READ_OFTEN_ENOUGH));
             }
@@ -140,7 +139,7 @@ impl ExportRun {
                 forms.extend(self.notice_to_show(&export, &review)?);
             }
             if !forms.is_empty() {
-                export.asked.remember(&export.name, &forms);
+                export.asked.remember(&forms);
                 return Ok(Step::Ask(forms));
             }
         }
@@ -173,7 +172,7 @@ impl ExportRun {
 
     fn form(&self, export: &Export<'_>, item: &ReviewItem) -> Option<Form> {
         let id = form_id(item);
-        let typed = export.asked.typed_before(&export.name, &id);
+        let typed = export.asked.typed_before(&id);
         let before_another_reading = typed.map(|answers| Refusal {
             answers,
             problem: None,
@@ -209,9 +208,8 @@ impl ExportRun {
             waiting.push(Waiting::new(item, &causes, asked));
             questions.extend(form.filter(|_| asked == Asked::Open));
         }
-        export.asked.remember(&export.name, &questions);
+        export.asked.remember(&questions);
         Ok(Step::Done(ExportList::new(
-            export.name,
             &exports,
             waiting,
             unread.values().sum(),

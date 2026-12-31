@@ -11,10 +11,10 @@ use crate::http_assistant::HttpAssistant;
 use crate::program::{Configured, PROGRAM, run, start_problem};
 
 fn home_server(more: &str) -> Configured {
-    let files = BankFiles::new(&["home"]);
+    let files = BankFiles::new();
     let settings = format!(
         "[server]\nassistant_key_file = {:?}\n{more}",
-        files.folder("home", "assistant-key"),
+        files.folder("assistant-key"),
     );
     Configured::with(files, &settings)
 }
@@ -43,7 +43,7 @@ fn stop(mut program: Child) {
 #[test]
 fn an_assistant_on_another_device_uses_the_server() {
     let configured = home_server("listen = \"127.0.0.1:0\"");
-    configured.files.add_month("home", 0);
+    configured.files.add_month(0);
     let made = run(&[
         "assistant-key",
         "--config",
@@ -63,10 +63,7 @@ fn an_assistant_on_another_device_uses_the_server() {
     let assistant = HttpAssistant::new(url, key.trim());
     let exported = assistant.export();
     assert_eq!(exported["exports"][0]["transactions"], 2);
-    assert_eq!(
-        file_names(&configured.files.folder("home", "outbox")).len(),
-        1
-    );
+    assert_eq!(file_names(&configured.files.folder("outbox")).len(), 1);
     let stranger = HttpAssistant::new(url, "another key");
     assert_eq!(stranger.call("export_statements", &json!({})).status(), 401);
     stop(program);
@@ -94,7 +91,7 @@ fn the_server_answers_to_its_encrypted_address() {
     let configured = home_server(&format!(
         "listen = \"127.0.0.1:{port}\"\naddress = \"https://nas.example.com\""
     ));
-    let key = make_assistant_key(&configured.files.folder("home", "assistant-key")).unwrap();
+    let key = make_assistant_key(&configured.files.folder("assistant-key")).unwrap();
 
     let (program, announced) = start(&configured);
 
@@ -114,7 +111,7 @@ fn the_server_answers_to_its_encrypted_address() {
 
 #[test]
 fn the_server_needs_its_settings_and_a_key() {
-    let without_settings = Configured::new(BankFiles::new(&["home"]));
+    let without_settings = Configured::new(BankFiles::new());
     for command in ["serve", "assistant-key"] {
         assert_eq!(
             start_problem(command, &without_settings.path),
@@ -134,7 +131,7 @@ fn a_port_that_is_in_use_is_named() {
     let other = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = other.local_addr().unwrap().port();
     let configured = home_server(&format!("listen = \"127.0.0.1:{port}\""));
-    make_assistant_key(&configured.files.folder("home", "assistant-key")).unwrap();
+    make_assistant_key(&configured.files.folder("assistant-key")).unwrap();
 
     assert_eq!(
         start_problem("serve", &configured.path),

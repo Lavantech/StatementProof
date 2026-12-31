@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use crate::assistant::Assistant;
 use crate::bank_files::BankFiles;
 use serde_json::Value;
-use statementproof_local_processor::{Configuration, LocalProcessor};
+use statementproof_local_workspace::{Configuration, LocalWorkspace};
 use statementproof_mcp_server::{ServerStopped, serve_assistant};
 
 const DOCUMENTED: &str = include_str!("../../../../docs/mcp/README.md");
@@ -17,7 +17,7 @@ const TOOLS: [&str; 4] = [
 const MOST_CHARACTERS: usize = 2_048;
 
 async fn assistant(files: &BankFiles) -> Assistant {
-    Assistant::connect(&files.settings("home", "")).await
+    Assistant::connect(&files.settings("")).await
 }
 
 fn names_in(schema: &Value, names: &mut BTreeSet<String>) {
@@ -47,7 +47,7 @@ fn names_in(schema: &Value, names: &mut BTreeSet<String>) {
 
 #[tokio::test]
 async fn no_tool_can_approve_or_change_a_transaction() {
-    let files = BankFiles::new(&["home"]);
+    let files = BankFiles::new();
     let tools = assistant(&files).await.tools().await;
 
     let mut names: Vec<&str> = tools.iter().map(|tool| tool.name.as_ref()).collect();
@@ -81,7 +81,6 @@ async fn no_tool_can_approve_or_change_a_transaction() {
             "transaction_date",
             "transactions",
             "user_agreed",
-            "workspace",
             "xlsx"
         ]
     );
@@ -89,7 +88,7 @@ async fn no_tool_can_approve_or_change_a_transaction() {
 
 #[tokio::test]
 async fn each_tool_says_whether_it_changes_anything() {
-    let files = BankFiles::new(&["home"]);
+    let files = BankFiles::new();
 
     for tool in assistant(&files).await.tools().await {
         let hints = tool.annotations.unwrap();
@@ -103,9 +102,9 @@ async fn each_tool_says_whether_it_changes_anything() {
 
 #[tokio::test]
 async fn every_tool_field_and_code_is_documented() {
-    let files = BankFiles::new(&["home"]);
+    let files = BankFiles::new();
 
-    let assistant = Assistant::connect(&files.settings("home", IN_WORDS)).await;
+    let assistant = Assistant::connect(&files.settings(IN_WORDS)).await;
     for tool in assistant.tools().await {
         let mut names = BTreeSet::from([tool.name.to_string()]);
         names_in(&tool.schema_as_json_value(), &mut names);
@@ -119,7 +118,7 @@ async fn every_tool_field_and_code_is_documented() {
 
 #[tokio::test]
 async fn the_assistant_is_told_that_it_cannot_approve_anything() {
-    let files = BankFiles::new(&["home"]);
+    let files = BankFiles::new();
     let introduction = assistant(&files).await.introduction();
 
     assert_eq!(introduction["serverInfo"]["name"], "statementproof");
@@ -134,8 +133,8 @@ async fn the_assistant_is_told_that_it_cannot_approve_anything() {
 
 #[tokio::test]
 async fn the_tool_that_passes_answers_exists_only_when_the_owner_allows_it() {
-    let files = BankFiles::new(&["home"]);
-    let assistant = Assistant::connect(&files.settings("home", IN_WORDS)).await;
+    let files = BankFiles::new();
+    let assistant = Assistant::connect(&files.settings(IN_WORDS)).await;
 
     let tools = assistant.tools().await;
     let tool = tools.iter().find(|tool| tool.name == "answer_questions");
@@ -152,7 +151,6 @@ async fn the_tool_that_passes_answers_exists_only_when_the_owner_allows_it() {
             "formats",
             "ofx",
             "question_id",
-            "workspace",
             "xlsx"
         ]
     );
@@ -163,8 +161,8 @@ async fn the_tool_that_passes_answers_exists_only_when_the_owner_allows_it() {
 
 #[tokio::test]
 async fn an_assistant_that_cuts_long_texts_still_gets_all_of_them() {
-    let files = BankFiles::new(&["home"]);
-    let assistant = Assistant::connect(&files.settings("home", IN_WORDS)).await;
+    let files = BankFiles::new();
+    let assistant = Assistant::connect(&files.settings(IN_WORDS)).await;
 
     let introduction = assistant.introduction();
     let instructions = introduction["instructions"].as_str().unwrap();
@@ -181,24 +179,18 @@ async fn an_assistant_that_cuts_long_texts_still_gets_all_of_them() {
 
 #[tokio::test]
 async fn the_server_stops_when_the_assistant_leaves() {
-    let files = BankFiles::new(&["home"]);
+    let files = BankFiles::new();
 
     assert_eq!(assistant(&files).await.leave().await, Ok(()));
 }
 
 #[tokio::test]
 async fn something_that_is_not_an_assistant_is_refused() {
-    let files = BankFiles::new(&["home"]);
-    let configuration = Configuration::parse(&files.settings("home", "")).unwrap();
-    let processor = LocalProcessor::open(&configuration).unwrap();
+    let files = BankFiles::new();
+    let configuration = Configuration::parse(&files.settings("")).unwrap();
+    let workspace = LocalWorkspace::open(configuration).unwrap();
 
-    let stopped = serve_assistant(
-        processor,
-        configuration.assistant,
-        tokio::io::empty(),
-        tokio::io::sink(),
-    )
-    .await;
+    let stopped = serve_assistant(workspace, tokio::io::empty(), tokio::io::sink()).await;
 
     assert_eq!(stopped, Err(ServerStopped));
 }

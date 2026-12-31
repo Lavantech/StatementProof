@@ -11,8 +11,6 @@ pub(crate) struct ListRequest {}
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct FolderRequest {
-    #[schemars(description = "Workspace name. Needed only when there are several.")]
-    pub(crate) workspace: Option<String>,
     #[schemars(
         description = "The full path of the folder that the user named, such as \
             /home/ana/statements or ~/statements."
@@ -29,8 +27,6 @@ pub(crate) struct FolderRequest {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ExportRequest {
-    #[schemars(description = "Workspace name. Needed only when there are several.")]
-    pub(crate) workspace: Option<String>,
     #[schemars(
         description = "The folder of the statements, when the user named one. Its full path, such \
             as /home/ana/statements or ~/statements. Every permitted folder when left out."
@@ -50,8 +46,6 @@ pub(crate) struct ExportRequest {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AnswerRequest {
-    #[schemars(description = "Workspace name. Needed only when there are several.")]
-    pub(crate) workspace: Option<String>,
     #[schemars(description = "The same folder as in the call of export_statements that asked.")]
     pub(crate) folder: Option<String>,
     #[schemars(description = "The question_id of the questions the user answered.")]

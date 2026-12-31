@@ -14,7 +14,6 @@ use crate::questions::Form;
 
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct ExportList {
-    workspace: String,
     exports: Vec<ExportSummary>,
     waiting: Vec<Waiting>,
     pages_to_read: usize,
@@ -65,7 +64,6 @@ enum Problem {
 
 impl ExportList {
     pub(crate) fn new(
-        workspace: String,
         exports: &[StatementExport],
         waiting: Vec<Waiting>,
         pages_to_read: usize,
@@ -74,7 +72,6 @@ impl ExportList {
         questions: Vec<Form>,
     ) -> Self {
         Self {
-            workspace,
             exports: exports.iter().map(ExportSummary::new).collect(),
             waiting,
             pages_to_read,

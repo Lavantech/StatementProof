@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 use std::time::Instant;
 
-use statementproof_model_measurement::{MADE_UP_STATEMENTS, Verdict};
+use statementproof_made_up_statements::{MADE_UP_STATEMENTS, Verdict};
 
 use crate::assistants::let_it_read;
 use crate::measurement_report::{conclusion, heading, row};

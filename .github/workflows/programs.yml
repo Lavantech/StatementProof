@@ -3,8 +3,10 @@ name: Ready-made programs
 on:
   pull_request:
     paths:
+      - .dockerignore
       - .github/workflows/programs.yml
       - about.toml
+      - Dockerfile
       - scripts/build_program.sh
       - scripts/check_homebrew_formula.sh
       - scripts/install.sh
@@ -93,3 +95,16 @@ jobs:
           path: programs
       - name: Install StatementProof with Homebrew and test it
         run: PATH="$PATH:/home/linuxbrew/.linuxbrew/bin" sh scripts/check_homebrew_formula.sh programs
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the code with actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build the Docker image from the source, as the owner of a home server does
+        run: docker build --tag statementproof .
+      - name: Start the program in the image
+        run: docker run --rm statementproof --version

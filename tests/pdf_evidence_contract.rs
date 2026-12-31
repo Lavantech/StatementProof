@@ -3,7 +3,7 @@ use statementproof_application::{
     reconcile,
 };
 use statementproof_domain::Currency;
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 use statementproof_pdf_statements::PdfStatementReader;
 
 use crate::careful_reader::read_carefully;

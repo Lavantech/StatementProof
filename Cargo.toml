@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/domain", "crates/application", "crates/statement-text", "crates/pdf-statements", "crates/statement-files", "crates/ofx-export", "crates/csv-xlsx-export", "crates/workspace-store", "crates/hidden-pages", "crates/pdf-drawing", "crates/model-measurement", "crates/local-processor", "crates/mcp-server", "crates/program", "tests"]
+members = ["crates/domain", "crates/application", "crates/pdf-statements", "crates/statement-files", "crates/export-files", "crates/workspace-store", "crates/hidden-pages", "crates/made-up-statements", "crates/local-workspace", "crates/mcp-server", "crates/program", "tests"]
 resolver = "3"
 
 [workspace.package]
@@ -12,16 +12,13 @@ publish = false
 [workspace.dependencies]
 statementproof-domain = { path = "crates/domain" }
 statementproof-application = { path = "crates/application" }
-statementproof-statement-text = { path = "crates/statement-text" }
 statementproof-pdf-statements = { path = "crates/pdf-statements" }
 statementproof-statement-files = { path = "crates/statement-files" }
-statementproof-ofx-export = { path = "crates/ofx-export" }
-statementproof-csv-xlsx-export = { path = "crates/csv-xlsx-export" }
+statementproof-export-files = { path = "crates/export-files" }
 statementproof-workspace-store = { path = "crates/workspace-store" }
 statementproof-hidden-pages = { path = "crates/hidden-pages" }
-statementproof-pdf-drawing = { path = "crates/pdf-drawing" }
-statementproof-model-measurement = { path = "crates/model-measurement" }
-statementproof-local-processor = { path = "crates/local-processor" }
+statementproof-made-up-statements = { path = "crates/made-up-statements" }
+statementproof-local-workspace = { path = "crates/local-workspace" }
 statementproof-mcp-server = { path = "crates/mcp-server" }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 base16ct = { version = "1.0", features = ["alloc"] }

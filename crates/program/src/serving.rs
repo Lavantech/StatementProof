@@ -1,10 +1,9 @@
 use std::future::pending;
 use std::net::SocketAddr;
 use std::path::Path;
-use std::sync::Arc;
 
 use axum::Router;
-use statementproof_local_processor::HomeAddress;
+use statementproof_local_workspace::HomeAddress;
 use statementproof_mcp_server::{
     ASSISTANT_PATH, AssistantKey, ServerStopped, assistant_router, serve_assistant,
 };
@@ -12,27 +11,20 @@ use tokio::net::TcpListener;
 use tokio::signal::ctrl_c;
 use tokio::signal::unix::{SignalKind, signal};
 
-use crate::settings::{describe, open_processor, read_configuration, server_settings};
+use crate::settings::{describe, open_workspace, server_settings};
 
 pub(crate) async fn serve_mcp(config: Option<&Path>) -> Result<(), String> {
-    let configuration = read_configuration(config)?;
-    let processor = open_processor(&configuration)?;
-    let settings = configuration.assistant;
-    serve_assistant(processor, settings, tokio::io::stdin(), tokio::io::stdout())
+    let workspace = open_workspace(config)?;
+    serve_assistant(workspace, tokio::io::stdin(), tokio::io::stdout())
         .await
         .map_err(|ServerStopped| "the connection to the assistant failed".to_owned())
 }
 
 pub(crate) async fn serve_home(config: Option<&Path>) -> Result<(), String> {
-    let configuration = read_configuration(config)?;
-    let server = server_settings(&configuration)?;
+    let workspace = open_workspace(config)?;
+    let server = server_settings(workspace.configuration())?.clone();
     let key = AssistantKey::read(&server.assistant_key_file).map_err(describe)?;
-    let router = assistant_router(
-        Arc::new(open_processor(&configuration)?),
-        configuration.assistant,
-        key,
-        server.address.as_ref(),
-    );
+    let router = assistant_router(workspace, key, server.address.as_ref());
     let listener = listen(server.listen).await?;
     let port = listener.local_addr().map_err(describe)?.port();
     let url = server

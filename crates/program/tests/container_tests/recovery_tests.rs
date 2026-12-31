@@ -31,7 +31,7 @@ fn a_backup_restores_the_history_on_a_new_server() {
     let (assistant, _) = first.start(&key);
     let exported = assistant.export();
     assert_eq!(exported["exports"].as_array().unwrap().len(), 2);
-    let outbox = first.folder("exports/home");
+    let outbox = first.folder("exports");
     let exported = file_names(&outbox);
     assert_eq!(exported.len(), 2);
     for name in exported {
@@ -60,7 +60,7 @@ fn a_backup_restores_the_history_on_a_new_server() {
     assert_eq!(exported["exports"], json!([]));
     assert_eq!(exported["waiting"], json!([]));
     assistant.ask("export_statements", &json!({ "scope": "everything" }));
-    assert_eq!(file_names(&second.folder("exports/home")).len(), 2);
+    assert_eq!(file_names(&second.folder("exports")).len(), 2);
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn the_container_only_writes_where_it_must_and_keeps_strangers_out() {
     let (assistant, _) = server.start(&key);
 
     let known = assistant.ask("list_statements", &json!({}));
-    assert_eq!(known["workspaces"][0]["workspace"], "home");
+    assert_eq!(known["files"]["pdf"], 0);
     let stranger = HttpAssistant::new("http://localhost:18420", "another key");
     assert_eq!(stranger.call("list_statements", &json!({})).status(), 401);
 

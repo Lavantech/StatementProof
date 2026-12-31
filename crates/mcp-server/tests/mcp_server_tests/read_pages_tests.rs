@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 use crate::assistant::{Assistant, Owner, accept, decline, ways_to_ask};
 use crate::mood::Mood;
@@ -16,7 +16,7 @@ fn wrong_reading(pages: &Value) -> Value {
 #[tokio::test]
 async fn an_export_says_how_many_pages_wait_and_goes_on_after_they_are_read() {
     let files = with_january(&text_of(0));
-    let assistant = Assistant::connect(&files.settings("home", "")).await;
+    let assistant = Assistant::connect(&files.settings("")).await;
 
     let unread = assistant.ask("export_statements", json!({})).await;
     let read = assistant.read_pages(Mood::Careful).await;
@@ -34,7 +34,7 @@ async fn an_export_says_how_many_pages_wait_and_goes_on_after_they_are_read() {
 #[tokio::test]
 async fn a_page_comes_with_codes_and_a_wrong_reading_is_explained_in_codes() {
     let files = with_january(&text_of(0));
-    let assistant = Assistant::connect(&files.settings("home", "")).await;
+    let assistant = Assistant::connect(&files.settings("")).await;
 
     let first = assistant.ask("read_pages", json!({})).await;
     let page = first["pages"][0]["page"].clone();
@@ -42,7 +42,6 @@ async fn a_page_comes_with_codes_and_a_wrong_reading_is_explained_in_codes() {
         .ask("read_pages", wrong_reading(&first["pages"]))
         .await;
 
-    assert_eq!(first["workspace"], "home");
     assert_eq!(first["pages"][0]["lines"][5], "6| Jan 3  Jan 4  W5 W6  A7");
     assert_eq!(
         (&first["accepted"], &first["pages_left"]),
@@ -72,7 +71,7 @@ async fn a_pdf_the_assistant_cannot_read_is_left_to_the_user() {
             0 => accept(json!({ "read_again": true })),
             _ => decline(),
         });
-        let assistant = Assistant::connect_for(owner, &files.settings("home", ""), way).await;
+        let assistant = Assistant::connect_for(owner, &files.settings(""), way).await;
         let mut pages = assistant.ask("read_pages", json!({})).await["pages"].take();
         for _ in 0..MOST_TRIES {
             if pages != json!([]) {
@@ -99,9 +98,9 @@ async fn the_user_is_asked_only_after_every_page_is_read() {
     for way in ways_to_ask() {
         let files = with_january(&without_facts(0));
         let owner = Owner::answering(|_, _| decline());
-        let assistant = Assistant::connect_for(owner, &files.settings("home", ""), way).await;
+        let assistant = Assistant::connect_for(owner, &files.settings(""), way).await;
         assistant.read_pages(Mood::Careful).await;
-        files.add_month("home", 1);
+        files.add_month(1);
 
         let unread = assistant.ask("export_statements", json!({})).await;
         assert_eq!(assistant.forms(), Vec::<Value>::new());
@@ -128,7 +127,7 @@ async fn a_page_without_a_transaction_is_accepted_empty() {
     let [way, _] = ways_to_ask();
     let files = with_january("");
     let interest = "Total interest charges|$1.00";
-    files.write("home", "january.pdf", draw_pages(&[&*text_of(0), interest]));
+    files.write("january.pdf", draw_pages(&[&*text_of(0), interest]));
 
     let (result, forms) = export(&files, &[Mood::Careful], way, |_, _| decline()).await;
 

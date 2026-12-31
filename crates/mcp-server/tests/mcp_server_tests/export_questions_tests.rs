@@ -10,7 +10,7 @@ use crate::shown_forms::{
     without_facts,
 };
 use crate::synthetic_statement::text_of;
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 #[tokio::test]
 async fn a_statement_is_read_and_exported_without_a_question() {
@@ -23,7 +23,6 @@ async fn a_statement_is_read_and_exported_without_a_question() {
         assert_eq!(
             result,
             json!({
-                "workspace": "home",
                 "exports": exported(2),
                 "waiting": [],
                 "pages_to_read": 0,
@@ -96,8 +95,8 @@ async fn a_form_the_user_skips_changes_nothing_and_holds_nothing_back() {
     for way in ways_to_ask() {
         for (skip, forms_shown) in [(decline as fn() -> ElicitResult, 2), (cancel, 1)] {
             let files = with_january(&without_facts(0));
-            files.write("home", "march.pdf", draw_pages(&[without_facts(2)]));
-            files.add_month("home", 1);
+            files.write("march.pdf", draw_pages(&[without_facts(2)]));
+            files.add_month(1);
             let way = way.clone();
             let is_retried = matches!(way, ClientLifecycleMode::Discover { .. });
 
@@ -140,7 +139,7 @@ async fn an_accepted_form_without_an_answer_counts_as_skipped() {
 #[tokio::test]
 async fn an_assistant_without_forms_says_that_it_cannot_ask() {
     let files = with_january(&without_facts(0));
-    let assistant = Assistant::connect(&files.settings("home", "")).await;
+    let assistant = Assistant::connect(&files.settings("")).await;
 
     let result = assistant.export(json!({})).await;
 
@@ -221,7 +220,7 @@ async fn answers_that_never_fit_do_not_keep_an_export_open_for_ever() {
         0..250 => accept(wrong.clone()),
         _ => decline(),
     });
-    let configuration = files.settings("home", "");
+    let configuration = files.settings("");
     let assistant = Assistant::connect_for(owner, &configuration, way).await;
 
     let result = assistant.export(json!({})).await;
@@ -234,9 +233,9 @@ async fn answers_that_never_fit_do_not_keep_an_export_open_for_ever() {
 async fn files_that_no_answer_can_fix_are_named_once_with_what_to_do() {
     for way in ways_to_ask() {
         let files = with_january(&text_of(0));
-        files.write("home", "damaged.pdf", "%PDF-1.7 damaged");
-        files.write("home", "letter.pdf", draw_pages(&["Dear customer"]));
-        files.write("home", "scan.pdf", draw_pages(&[""]));
+        files.write("damaged.pdf", "%PDF-1.7 damaged");
+        files.write("letter.pdf", draw_pages(&["Dear customer"]));
+        files.write("scan.pdf", draw_pages(&[""]));
 
         let (result, forms) = export(&files, &[Mood::Careful], way, |_, _| accept(json!({}))).await;
 
@@ -277,7 +276,7 @@ async fn a_problem_that_comes_up_while_statements_are_recorded_is_named() {
         let overlapping = text_of(0)
             .replace("Jan 1, 2020 – Jan 28, 2020", "Jan 2, 2020 – Jan 29, 2020")
             .replace("SYNTHETIC SHOP", "ANOTHER SHOP");
-        files.write("home", "overlapping.pdf", draw_pages(&[overlapping]));
+        files.write("overlapping.pdf", draw_pages(&[overlapping]));
 
         let (result, forms) = export(&files, &[Mood::Careful], way, |_, _| accept(json!({}))).await;
 
@@ -291,10 +290,10 @@ async fn a_problem_that_comes_up_while_statements_are_recorded_is_named() {
 
 #[tokio::test]
 async fn a_long_list_of_files_that_no_answer_can_fix_is_shortened() {
-    let files = BankFiles::new(&["home"]);
+    let files = BankFiles::new();
     for number in 0..25 {
         let damaged = format!("%PDF-1.7 damaged {number}");
-        files.write("home", &format!("{number}.pdf"), damaged);
+        files.write(&format!("{number}.pdf"), damaged);
     }
     let [way, _] = ways_to_ask();
 

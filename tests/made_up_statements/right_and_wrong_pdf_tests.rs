@@ -3,7 +3,7 @@ use proptest::proptest;
 use proptest::sample::{Index, select, subsequence};
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
 use statementproof_application::ItemResult;
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 use crate::made_up_statement::{
     MadeUpStatement, exported_in, same_statements_every_time, statement,

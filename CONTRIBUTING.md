@@ -19,12 +19,11 @@ git clone https://github.com/Lavantech/StatementProof.git
 cd StatementProof
 ```
 
-Then choose one of three ways. All of them use the version of Rust in `rust-toolchain.toml`.
+Then choose one of two ways. Both use the version of Rust in `rust-toolchain.toml`.
 
 | Way | What to do | What you get |
 | --- | --- | --- |
 | **Nix** | Install [Nix](https://nixos.org/download/) with [flakes turned on](https://wiki.nixos.org/wiki/Flakes#Setup) and run `nix develop`. With [direnv](https://direnv.net/), run `direnv allow` once and the shell opens by itself. | Rust, a C compiler, rust-analyzer, prek, cargo-deny, cargo-mutants and cargo-about, without a virtual machine. Not for Macs with an Intel processor. |
-| **Dev container** | Open the folder in VS Code with the [Dev Containers](https://code.visualstudio.com/docs/devcontainers/containers) extension, or in GitHub Codespaces | Rust, rust-analyzer and prek in Docker |
 | **rustup** | Install [rustup](https://rustup.rs/) and the build tools: `xcode-select --install` on macOS, `build-essential` on Ubuntu or Debian. Then run `cargo install --locked prek@0.6.2`. | Rust and prek. The other tools are listed under [Checks](#checks). |
 
 Turn on the [checks before a commit](#before-a-commit-and-a-push), then run every check that CI runs on your system. When it passes, you are ready.
@@ -139,4 +138,4 @@ cargo test --package statementproof-program --test container_tests -- --ignored 
 
 **Real statements.** The [acceptance run](docs/release/README.md#acceptance-run-with-real-statements) reads them from a folder outside this checkout. It is opt-in and refuses to run in CI.
 
-**CI.** Pull requests restore the compiled dependencies and the layers of the Docker image that the last run on `main` saved. A change to `Cargo.lock` or to the Rust version builds them again. Actions are pinned to a commit, with the version in the name of the step. The Nix shell and the dev container run all checks too, but only when one of their files changes. GitHub sometimes has no macOS machine for a job and cancels it after 15 minutes. The workflow `retry.yml` then starts that job again, three times at most. It never repeats a check that failed.
+**CI.** Pull requests restore the compiled dependencies that the last run on `main` saved. A change to `Cargo.lock` or to the Rust version builds the changed ones again. The Docker tests put a program that was built outside of Docker into the image. Ready-made programs and the image from its source take several minutes, so CI builds them only for a release and when a file for them changes. Actions are pinned to a commit, with the version in the name of the step. The Nix shell is tested only when one of its files changes. GitHub sometimes has no macOS machine for a job and cancels it after 15 minutes. The workflow `retry.yml` then starts that job again, three times at most. It never repeats a check that failed.

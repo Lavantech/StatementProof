@@ -5,12 +5,12 @@ use crate::bank_files::BankFiles;
 use crate::mood::Mood;
 use crate::shown_forms::{exported, january, with, with_january, without_facts};
 use crate::synthetic_statement::text_of;
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 const IN_WORDS: &str = "[assistant]\nmay_pass_answers = true";
 
 async fn assistant_for(files: &BankFiles) -> Assistant {
-    Assistant::connect(&files.settings("home", IN_WORDS)).await
+    Assistant::connect(&files.settings(IN_WORDS)).await
 }
 
 async fn pass_on(assistant: &Assistant, asked: &Value, answers: Value) -> Value {
@@ -59,7 +59,7 @@ async fn questions_are_asked_in_words_only_when_the_owner_allows_it() {
 async fn questions_in_words_hold_no_transaction() {
     let files = with_january(&without_facts(0));
     let undated = without_facts(1) + "\nFeb 20|soon|SYNTHETIC EXTRA|$1.00";
-    files.write("home", "february.pdf", draw_pages(&[undated]));
+    files.write("february.pdf", draw_pages(&[undated]));
     let assistant = assistant_for(&files).await;
     let asked = assistant.export(json!({})).await;
     let days = json!({ "first_day": "2020-02-01", "last_day": "2020-02-28" });

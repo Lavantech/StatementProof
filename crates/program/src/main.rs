@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand, value_parser};
-use statementproof_local_processor::hide_panic_messages;
+use statementproof_local_workspace::hide_panic_messages;
 use statementproof_mcp_server::make_assistant_key;
 use tokio::runtime::Runtime;
 

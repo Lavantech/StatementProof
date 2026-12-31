@@ -47,7 +47,7 @@ struct StatementRow {
 
 impl StatementHistory for WorkspaceStore {
     fn statements(&self) -> Result<Vec<RecordedStatement>, StoreProblem> {
-        read_statements(&self.connection, None, None, None)
+        read_statements(&self.connection(), None, None, None)
     }
 
     fn statements_sharing_days(
@@ -56,7 +56,7 @@ impl StatementHistory for WorkspaceStore {
         period: StatementPeriod,
     ) -> Result<Vec<RecordedStatement>, StoreProblem> {
         read_statements(
-            &self.connection,
+            &self.connection(),
             Some(account.last_digits()),
             Some(period.first()),
             Some(period.last()),
@@ -64,8 +64,8 @@ impl StatementHistory for WorkspaceStore {
     }
 
     fn bank_ids_outside(&self, statement: &StatementKey) -> Result<BTreeSet<String>, StoreProblem> {
-        let mut query = self
-            .connection
+        let connection = self.connection();
+        let mut query = connection
             .prepare_cached(BANK_IDS_OUTSIDE)
             .map_err(store_problem)?;
         query
@@ -87,7 +87,8 @@ impl StatementHistory for WorkspaceStore {
         pdf: &Fingerprint,
         result: &ItemResult,
     ) -> Result<(), StoreProblem> {
-        let transaction = self.connection.transaction().map_err(store_problem)?;
+        let mut connection = self.connection();
+        let transaction = connection.transaction().map_err(store_problem)?;
         let statement = match result {
             ItemResult::New(statement) => insert_statement(&transaction, statement)?,
             ItemResult::Corrected(correction) => insert_correction(&transaction, correction)?,
@@ -110,7 +111,8 @@ impl StatementHistory for WorkspaceStore {
         positions: &BTreeSet<usize>,
         file: &PublishedFile,
     ) -> Result<(), StoreProblem> {
-        let transaction = self.connection.transaction().map_err(store_problem)?;
+        let mut connection = self.connection();
+        let transaction = connection.transaction().map_err(store_problem)?;
         insert_export(&transaction, exported, format, positions, file)?;
         transaction.commit().map_err(store_problem)
     }

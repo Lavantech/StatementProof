@@ -30,9 +30,7 @@ pub use assessment::{Assessment, AssessmentRules, ItemResult, StatementRecords, 
 pub use confirmation::Confirmation;
 pub use confirmed_statement::ConfirmedStatement;
 pub use evidence_memory::EvidenceMemory;
-pub use export_format::{
-    ExportFormat, ExportReader, ExportWriter, FormatTools, UnreadableExport, UnwritableExport,
-};
+pub use export_format::{ExportFiles, ExportFormat};
 pub use exported_contents::{
     ExportedContents, ExportedRow, ExportedStatement, ExportedTransaction,
 };
@@ -46,7 +44,7 @@ pub use page_reading::{
     ReadingProblem, UnreadPage, discard_wrong_reading, record_reading, unread_pages,
     unread_pages_of,
 };
-pub use printed_text::{DateOrder, PrintedPage, PrintedText};
+pub use printed_text::{PrintedPage, PrintedText};
 pub use proposed_row::{ProposalReader, ProposedRow, RowProblem};
 pub use reconciliation::{Reconciliation, reconcile};
 pub use review_cause::{Finding, ReviewCause, StatementFact};

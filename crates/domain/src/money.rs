@@ -1,6 +1,4 @@
-use std::fmt;
-
-use crate::Currency;
+use crate::{Currency, private_debug};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Money {
@@ -25,11 +23,4 @@ impl Money {
     }
 }
 
-impl fmt::Debug for Money {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Money")
-            .field("currency", &self.currency)
-            .finish_non_exhaustive()
-    }
-}
+private_debug!(Money { currency });

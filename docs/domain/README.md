@@ -6,7 +6,7 @@ A **statement** is one PDF from a bank. It covers one account and one period. An
 
 ### Taking in files
 
-The application port `StatementSource` lists the files of one workspace and reads one of them. `StatementFolders` implements it for local folders. [Security](../../SECURITY.md#opening-files) describes what is refused.
+The application port `StatementSource` lists the files of the permitted folders and reads one of them. `StatementFolders` implements it for local folders. [Security](../../SECURITY.md#opening-files) describes what is refused.
 
 `take_in_statements` takes a source and an `EvidenceReader`. It returns a `StatementIntake`.
 
@@ -112,7 +112,7 @@ The owner sees these transactions with the direction AI read and confirms them. 
 
 `VerifiedStatement::verify` runs the comparison itself and returns either a `VerifiedStatement` or every finding. `assess_pdf` adds the check of the direction and the comparison with what is recorded. A writer only accepts a `VerifiedStatement`, so it never receives unverified data.
 
-- **A missing posting date** blocks the export until the owner agrees to use transaction dates as posting dates. The setting applies to the whole workspace and is off by default.
+- **A missing posting date** blocks the export until the owner agrees to use transaction dates as posting dates. The setting applies to every statement and is off by default.
 - **Descriptions** keep their first 255 characters. A control character becomes a space, because XML cannot hold it.
 
 ### Decisions of the owner
@@ -233,7 +233,7 @@ The outbox adds the start of the file's SHA-256 fingerprint to its name, as in `
 
 ## Planned financial vocabulary
 
-- **Account** belongs to one workspace. A masked identifier alone may be ambiguous.
+- **Account** belongs to one database. A masked identifier alone may be ambiguous.
 - **Revision** is an immutable interpretation with a reason, origin and supporting evidence. Distinguish generated identifiers from bank-issued ones.
 - **Evidence** identifies a page and line, the extraction method and the fields it supports. Inferences retain their origin.
 - **Economic event** may link a transfer across accounts. The source entries remain independent. Never manufacture a counterpart.

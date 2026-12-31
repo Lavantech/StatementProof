@@ -8,7 +8,7 @@ use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref, Str};
 use statementproof_application::{EvidenceProblem, EvidenceReader, StatementEvidence};
 use statementproof_pdf_statements::PdfStatementReader;
 
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 const FONT: Name<'static> = Name(b"F1");
 const FORM: Name<'static> = Name(b"X");

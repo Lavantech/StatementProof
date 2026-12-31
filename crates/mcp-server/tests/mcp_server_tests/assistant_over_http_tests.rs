@@ -1,11 +1,9 @@
-use std::sync::Arc;
-
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Method, Request, Response, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
-use statementproof_local_processor::{Configuration, HomeAddress, LocalProcessor};
+use statementproof_local_workspace::{Configuration, HomeAddress, LocalWorkspace};
 use statementproof_mcp_server::{
     ASSISTANT_PATH, AssistantKey, assistant_router, make_assistant_key,
 };
@@ -28,15 +26,14 @@ struct Server {
 
 impl Server {
     fn new(files: &BankFiles) -> Self {
-        let settings = files.settings("home", "");
-        let configuration = Configuration::parse(&settings).unwrap();
-        let processor = Arc::new(LocalProcessor::open(&configuration).unwrap());
-        let key_file = files.folder("home", "assistant-key");
+        let configuration = Configuration::parse(&files.settings("")).unwrap();
+        let workspace = LocalWorkspace::open(configuration).unwrap();
+        let key_file = files.folder("assistant-key");
         let key = make_assistant_key(&key_file).unwrap();
         let address = HomeAddress::parse(&format!("https://{NAS}"));
         let kept = AssistantKey::read(&key_file).unwrap();
         Self {
-            router: assistant_router(processor, configuration.assistant, kept, address.as_ref()),
+            router: assistant_router(workspace, kept, address.as_ref()),
             key,
         }
     }
@@ -184,8 +181,8 @@ fn answered() -> Value {
 
 #[tokio::test]
 async fn an_assistant_with_the_key_uses_the_same_tools() {
-    let files = BankFiles::new(&["home"]);
-    files.add_month("home", 0);
+    let files = BankFiles::new();
+    files.add_month(0);
     let server = Server::new(&files);
 
     server.read_pages().await;
@@ -244,7 +241,7 @@ async fn an_older_assistant_shows_the_form_during_the_export() {
 
 #[tokio::test]
 async fn nobody_gets_in_without_the_key() {
-    let files = BankFiles::new(&["home"]);
+    let files = BankFiles::new();
     let server = Server::new(&files);
     let as_password = format!("Basic {}", server.key);
     let changed = format!("Bearer {}0", server.key);
@@ -270,7 +267,7 @@ async fn nobody_gets_in_without_the_key() {
 
 #[tokio::test]
 async fn another_host_name_and_a_web_page_are_refused() {
-    let files = BankFiles::new(&["home"]);
+    let files = BankFiles::new();
     let server = Server::new(&files);
     let key = format!("bearer {}", server.key);
     let with_key = |host| {

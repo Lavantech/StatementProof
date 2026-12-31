@@ -36,6 +36,7 @@ CREATE TABLE exports (
     id INTEGER PRIMARY KEY,
     statement INTEGER NOT NULL,
     revision INTEGER NOT NULL,
+    format TEXT NOT NULL CHECK (format IN ('ofx', 'csv', 'xlsx')),
     file_name TEXT NOT NULL,
     file_sha256 BLOB NOT NULL CHECK (length(file_sha256) = 32),
     exported_at INTEGER NOT NULL DEFAULT (unixepoch()),
@@ -50,35 +51,53 @@ CREATE TABLE exported_transactions (
     PRIMARY KEY (statement, position, revision, export)
 ) STRICT, WITHOUT ROWID;
 
-CREATE TABLE jobs (
-    number INTEGER PRIMARY KEY,
-    id TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(16)))),
-    started_at INTEGER NOT NULL DEFAULT (unixepoch())
+CREATE TABLE ai_page_readings (
+    id INTEGER PRIMARY KEY,
+    pdf_sha256 BLOB NOT NULL CHECK (length(pdf_sha256) = 32),
+    page INTEGER NOT NULL CHECK (page >= 1),
+    read_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    statement INTEGER REFERENCES statements (id),
+    UNIQUE (pdf_sha256, page)
 ) STRICT;
 
-CREATE TABLE job_items (
-    job INTEGER NOT NULL REFERENCES jobs (number),
+CREATE TABLE ai_proposals (
+    reading INTEGER NOT NULL REFERENCES ai_page_readings (id) ON DELETE CASCADE,
     position INTEGER NOT NULL CHECK (position >= 0),
-    outcome TEXT CHECK (outcome IN ('recorded', 'unchanged', 'corrected', 'needs_review')),
-    statement INTEGER REFERENCES statements (id),
-    CHECK ((statement IS NOT NULL) = (outcome IS NOT NULL AND outcome <> 'needs_review')),
-    PRIMARY KEY (job, position)
+    first_line INTEGER NOT NULL,
+    last_line INTEGER NOT NULL,
+    transaction_date TEXT,
+    posting_date TEXT,
+    description TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    direction TEXT NOT NULL CHECK (direction IN ('increases_debt', 'reduces_debt')),
+    PRIMARY KEY (reading, position)
 ) STRICT, WITHOUT ROWID;
 
-CREATE TABLE job_item_sources (
-    job INTEGER NOT NULL,
-    position INTEGER NOT NULL,
-    sha256 BLOB NOT NULL CHECK (length(sha256) = 32),
-    PRIMARY KEY (job, position, sha256),
-    FOREIGN KEY (job, position) REFERENCES job_items (job, position)
+CREATE TABLE owner_decisions (
+    id INTEGER PRIMARY KEY,
+    pdf_sha256 BLOB NOT NULL CHECK (length(pdf_sha256) = 32),
+    revision INTEGER NOT NULL CHECK (revision >= 1),
+    account_digits TEXT CHECK (length(account_digits) = 4),
+    first_day TEXT,
+    last_day TEXT,
+    opening_cents INTEGER,
+    closing_cents INTEGER,
+    balance_date TEXT,
+    currency TEXT CHECK (length(currency) = 3),
+    decided_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    CHECK ((first_day IS NULL) = (last_day IS NULL)),
+    CHECK (first_day <= last_day),
+    UNIQUE (pdf_sha256, revision)
+) STRICT;
+
+CREATE TABLE owner_confirmations (
+    decision INTEGER NOT NULL REFERENCES owner_decisions (id),
+    confirmation TEXT NOT NULL CHECK (confirmation IN ('direction', 'no_bank_ids')),
+    PRIMARY KEY (decision, confirmation)
 ) STRICT, WITHOUT ROWID;
 
-CREATE TABLE job_item_causes (
-    job INTEGER NOT NULL,
-    position INTEGER NOT NULL,
-    cause TEXT NOT NULL,
-    PRIMARY KEY (job, position, cause),
-    FOREIGN KEY (job, position) REFERENCES job_items (job, position)
+CREATE TABLE permitted_folders (
+    real_path BLOB NOT NULL PRIMARY KEY
 ) STRICT, WITHOUT ROWID;
 
 CREATE VIEW current_statements AS
@@ -96,20 +115,37 @@ WHERE NOT EXISTS (
 );
 
 CREATE VIEW current_transactions AS
-SELECT
-    latest.*,
-    EXISTS (
-        SELECT 1 FROM exported_transactions AS exported
-        WHERE exported.statement = latest.statement
-            AND exported.position = latest.position
-            AND exported.revision = latest.revision
-    ) AS is_exported
+SELECT latest.*
 FROM transaction_revisions AS latest
 WHERE NOT EXISTS (
     SELECT 1 FROM transaction_revisions AS later
     WHERE later.statement = latest.statement
         AND later.position = latest.position
         AND later.revision > latest.revision
+);
+
+CREATE VIEW current_exports AS
+SELECT DISTINCT exported.statement, exported.position, exports.format
+FROM exported_transactions AS exported
+JOIN exports ON exports.id = exported.export
+WHERE NOT EXISTS (
+        SELECT 1 FROM transaction_revisions AS later
+        WHERE later.statement = exported.statement
+            AND later.position = exported.position
+            AND later.revision > exported.revision
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM exported_transactions AS later
+        WHERE later.statement = exported.statement
+            AND later.position = exported.position
+            AND later.revision > exported.revision
+    );
+
+CREATE VIEW current_decisions AS
+SELECT * FROM owner_decisions AS latest
+WHERE NOT EXISTS (
+    SELECT 1 FROM owner_decisions AS later
+    WHERE later.pdf_sha256 = latest.pdf_sha256 AND later.revision > latest.revision
 );
 
 CREATE TRIGGER statement_revisions_never_change
@@ -137,9 +173,8 @@ BEGIN
     SELECT RAISE(ABORT, 'a transaction revision is only deleted when its details are forgotten');
 END;
 
-CREATE TRIGGER a_finished_item_stays_finished
-BEFORE UPDATE ON job_items
-WHEN OLD.outcome IS NOT NULL
+CREATE TRIGGER owner_decisions_never_change
+BEFORE UPDATE ON owner_decisions
 BEGIN
-    SELECT RAISE(ABORT, 'a finished item stays finished');
+    SELECT RAISE(ABORT, 'an owner decision never changes');
 END;

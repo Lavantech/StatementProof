@@ -1,7 +1,6 @@
-use std::fmt;
-
+use serde::Deserialize;
 use statementproof_domain::{
-    AmountOwed, Currency, Date, MaskedAccount, Money, StatementPeriod, Transaction,
+    AmountOwed, Currency, Date, MaskedAccount, Money, StatementPeriod, Transaction, private_debug,
 };
 
 use crate::entry_matching::readable_rows;
@@ -39,7 +38,8 @@ pub struct PostedTransaction {
     pub bank_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MissingPostingDates {
     #[default]
     BlockExport,
@@ -157,34 +157,7 @@ fn printable(description: &str) -> String {
     spaced.trim().to_owned()
 }
 
-impl fmt::Debug for VerifiedStatement {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("VerifiedStatement")
-            .finish_non_exhaustive()
-    }
-}
-
-impl fmt::Debug for StatementContents {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("StatementContents")
-            .finish_non_exhaustive()
-    }
-}
-
-impl fmt::Debug for StatementKey {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("StatementKey")
-            .finish_non_exhaustive()
-    }
-}
-
-impl fmt::Debug for PostedTransaction {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("PostedTransaction")
-            .finish_non_exhaustive()
-    }
-}
+private_debug!(VerifiedStatement {});
+private_debug!(StatementContents {});
+private_debug!(StatementKey {});
+private_debug!(PostedTransaction {});

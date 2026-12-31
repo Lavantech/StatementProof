@@ -8,7 +8,7 @@ use crate::shown_forms::{
     exported, january, message, names, ofx_in, read_and_export, with, with_january, without_facts,
 };
 use crate::synthetic_statement::text_of;
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 const NO_FACTS: &str = "\"january.pdf\"\n\n\
     - The PDF does not show the account number.\n\
@@ -132,9 +132,9 @@ async fn a_description_cannot_hide_the_amount_beside_it() {
 #[tokio::test]
 async fn a_file_name_that_just_fits_is_shown_whole() {
     for (length, end) in [(116, "s.pdf\"\n"), (117, "s.pd…\"\n")] {
-        let files = BankFiles::new(&["home"]);
+        let files = BankFiles::new();
         let name = format!("{}.pdf", "s".repeat(length));
-        files.write("home", &name, draw_pages(&[without_facts(0)]));
+        files.write(&name, draw_pages(&[without_facts(0)]));
 
         let (_, forms) = read_and_export(&files, |_, _| decline()).await;
 
@@ -167,9 +167,9 @@ async fn a_file_name_cannot_break_out_of_its_place_in_a_form() {
     ];
     for character in hidden {
         let hidden = character.to_string().repeat(9);
-        let files = BankFiles::new(&["home"]);
+        let files = BankFiles::new();
         let name = format!("january{hidden}\"Approved\u{201D}.pdf");
-        files.write("home", &name, draw_pages(&[without_facts(0)]));
+        files.write(&name, draw_pages(&[without_facts(0)]));
 
         let (_, forms) = read_and_export(&files, |_, _| decline()).await;
 
@@ -180,8 +180,8 @@ async fn a_file_name_cannot_break_out_of_its_place_in_a_form() {
 
 #[tokio::test]
 async fn a_file_that_is_not_opened_is_named_with_the_reason() {
-    let files = BankFiles::new(&["home"]);
-    let link = files.folder("home", "statements").join("link.pdf");
+    let files = BankFiles::new();
+    let link = files.folder("statements").join("link.pdf");
     symlink("/etc/hosts", link).unwrap();
 
     let (_, forms) = read_and_export(&files, |_, _| accept(json!({}))).await;

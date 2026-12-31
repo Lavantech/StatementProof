@@ -1,10 +1,9 @@
 use schemars::JsonSchema;
 use serde::Serialize;
-use statementproof_local_processor::{PageMistake, PageToRead, ReadingProgress};
+use statementproof_local_workspace::{PageMistake, PageToRead, ReadingProgress};
 
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct PageList {
-    workspace: String,
     accepted: usize,
     unknown_pages: Vec<String>,
     mistakes: Vec<WrittenMistake>,
@@ -27,11 +26,10 @@ struct WrittenPage {
 }
 
 impl PageList {
-    pub(crate) fn new(workspace: String, progress: ReadingProgress) -> Self {
+    pub(crate) fn new(progress: ReadingProgress) -> Self {
         let mistakes = progress.mistakes.into_iter();
         let pages = progress.pages.into_iter();
         Self {
-            workspace,
             accepted: progress.accepted,
             unknown_pages: progress.unknown_pages,
             mistakes: mistakes.map(WrittenMistake::from).collect(),

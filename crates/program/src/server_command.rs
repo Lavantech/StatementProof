@@ -46,7 +46,7 @@ fn this_program() -> Result<PathBuf, String> {
     Ok(on_the_path.unwrap_or(running))
 }
 
-fn text_of(path: &Path) -> Result<String, String> {
+pub(crate) fn text_of(path: &Path) -> Result<String, String> {
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| format!("the path {} is not valid text", path.display()))

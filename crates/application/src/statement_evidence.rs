@@ -1,6 +1,8 @@
 use std::fmt;
 
-use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
+use statementproof_domain::{
+    AmountOwed, Currency, Date, MaskedAccount, StatementPeriod, private_debug,
+};
 
 use crate::PrintedText;
 
@@ -107,20 +109,5 @@ impl fmt::Debug for PrintedDates {
     }
 }
 
-impl fmt::Debug for StatementEntry {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("StatementEntry")
-            .field("page", &self.page)
-            .field("line", &self.line)
-            .finish_non_exhaustive()
-    }
-}
-
-impl fmt::Debug for StatementEvidence {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("StatementEvidence")
-            .finish_non_exhaustive()
-    }
-}
+private_debug!(StatementEntry { page, line });
+private_debug!(StatementEvidence {});

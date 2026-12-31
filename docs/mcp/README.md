@@ -32,13 +32,11 @@ Asks you whether StatementProof may read a folder, and remembers a yes. When the
 
 | Input | Meaning |
 | --- | --- |
-| `workspace` | Needed only when there are several |
 | `folder` | The full path of the folder |
 | `user_agreed` | Whether you said yes in the conversation. It counts only when no form can be shown, and only after this tool returned the question. |
 
 | Field | Meaning |
 | --- | --- |
-| `workspace` | Name of the workspace |
 | `permission` | `given`, `refused`, or `ask_the_user` when no form can be shown |
 | `question` | What the assistant has to ask you, with the real path of the folder. Only with `ask_the_user`. |
 
@@ -46,11 +44,10 @@ Asks you whether StatementProof may read a folder, and remembers a yes. When the
 
 ### `list_statements`
 
-Counts the files of every workspace and lists its recorded statements. It takes no input and changes nothing. `workspaces` holds one entry per workspace.
+Counts the files in every permitted folder and lists the recorded statements. It takes no input and changes nothing.
 
 | Field | Meaning |
 | --- | --- |
-| `workspace` | Name from the configuration file, or `personal` without one |
 | `files` | The counts below |
 | `pdf` | PDF files that StatementProof could open. Exact copies are not counted here. |
 | `exact_copies` | PDF files left out because another one has the same content |
@@ -72,7 +69,6 @@ The assistant reads the statements with this tool. The first call has no input a
 
 | Input | Meaning |
 | --- | --- |
-| `workspace` | Needed only when there are several |
 | `folder` | The [folder](#the-folder) of the export that waits for the pages |
 | `readings` | One entry per page: the `page` as it was named, and its `transactions`, empty when the page has none |
 | `first_line`, `last_line` | The lines a transaction is printed on |
@@ -83,7 +79,6 @@ The assistant reads the statements with this tool. The first call has no input a
 
 | Field | Meaning |
 | --- | --- |
-| `workspace` | Name of the workspace |
 | `accepted` | How many readings of this call were kept |
 | `unknown_pages` | Pages in the call that nobody asked for, for example because the file changed |
 | `mistakes` | What is wrong with a reading: the `page`, the number of the `transaction` in it or the `line` on the page, and the `mistake`. All but the last are null when it concerns the whole statement. |
@@ -109,11 +104,10 @@ Does everything from the files to the export except the reading. It processes ev
 
 While pages wait to be read, it exports what is already proven and asks nothing yet. The assistant then calls [`read_pages`](#read_pages) until no page is left, and this tool again.
 
-Input: `workspace`, [`folder`](#the-folder), `scope` and `formats`. The scope `new_and_corrected`, the default, leaves out every transaction exported before in the same format. `everything` repeats them. `formats` is a list of `ofx`, `csv` and `xlsx`. Without it, the formats from the configuration are used.
+Input: [`folder`](#the-folder), `scope` and `formats`. The scope `new_and_corrected`, the default, leaves out every transaction exported before in the same format. `everything` repeats them. `formats` is a list of `ofx`, `csv` and `xlsx`. Without it, the formats from the configuration are used.
 
 | Field | Meaning |
 | --- | --- |
-| `workspace` | Name of the workspace |
 | `exports` | One entry per statement and format with something to export: `first_day` and `last_day` of the statement period, the `format`, the number of `transactions` in the file, and a `problem` or null |
 | `waiting` | One entry per statement that still waits: its `causes`, which are [explained here](../domain/README.md#review-causes), the `first_day` and `last_day` of the statement or null when they are not known, and the `question` |
 | `pages_to_read` | Pages that the assistant has to read before the export is complete |
@@ -143,7 +137,7 @@ Input: `workspace`, [`folder`](#the-folder), `scope` and `formats`. The scope `n
 
 Passes on what you said in the conversation and then continues like `export_statements`, with the same result. This tool exists only when the configuration says `may_pass_answers = true`. An answer to a question that was not asked is ignored. After a restart of the program, the questions are asked again.
 
-Input: `workspace`, the `question_id`, `answers`, which holds your answers by their `name`, and the `folder` and `formats` of the export that asked.
+Input: the `question_id`, `answers`, which holds your answers by their `name`, and the `folder` and `formats` of the export that asked.
 
 | Field in `questions` | Meaning |
 | --- | --- |
@@ -162,13 +156,11 @@ A call that cannot be answered returns one field, `error`.
 
 | Error | Meaning |
 | --- | --- |
-| `workspace_required` | There are several workspaces, so the call must name one |
-| `unknown_workspace` | The configuration has no workspace with that name |
 | `folder_required` | You permitted no folder yet, so the call must name one |
 | `folder_not_permitted` | You have not permitted this folder. The assistant can ask you with [`ask_for_folder`](#ask_for_folder). |
 | `folder_not_found` | There is no folder with this path on the computer that runs StatementProof |
 | `folder_not_readable` | The computer does not let StatementProof read this folder. [Setup](../setup/README.md#when-something-does-not-work) says what helps on macOS. |
-| `folder_in_the_way` | The folder contains, or is inside, the exports, the database or a folder of another workspace |
+| `folder_in_the_way` | The folder contains, or is inside, the exports or the database |
 | `full_path_required` | The path must start with `/` or `~/` |
 | `too_many_files` | The folder, or all permitted folders together, hold more than 10,000 files and folders |
 | `state_unavailable` | The database could not be read or written. The disk may be full. |

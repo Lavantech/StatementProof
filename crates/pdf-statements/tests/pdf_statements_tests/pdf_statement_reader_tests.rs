@@ -4,7 +4,7 @@ use statementproof_application::{
 use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
 use statementproof_pdf_statements::PdfStatementReader;
 
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 const STATEMENT: &str = "\
 SYNTHETIC credit card statement

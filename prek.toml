@@ -11,7 +11,6 @@ hooks = [
   { id = "check-case-conflict", name = "No names that only differ in case" },
   { id = "check-toml", name = "TOML can be read" },
   { id = "check-yaml", name = "YAML can be read" },
-  { id = "check-json", name = "JSON can be read" },
 ]
 
 [[repos]]

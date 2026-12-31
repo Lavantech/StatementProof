@@ -16,7 +16,7 @@ Every change that you notice when you use StatementProof is listed here. The for
 - Name any folder in the conversation. StatementProof asks you once whether it may read it. `statementproof folders` lists your permissions and takes them back.
 - Install a ready-made program in seconds, with Homebrew or with one line for `curl`, on macOS and Linux.
 - Connect Claude Code, Claude Desktop, Codex and the ChatGPT desktop app with `statementproof setup`. No configuration file is needed.
-- Use one workspace from several assistants at the same time.
+- Use StatementProof from several assistants at the same time.
 - Run on a home server in Docker, for assistants on your other devices.
 
 ### Changed
@@ -27,6 +27,7 @@ Every change that you notice when you use StatementProof is listed here. The for
 
 - The options `--statements`, `--exports` and `--state` of `statementproof setup`, which no longer writes a configuration file. A file that you have already is still used.
 - Reading CSV statements. Every statement is read from its PDF now, so your assistant has to read it. Statements that you exported before stay recorded. Your answers about CSV files are forgotten. The export formats are the same as before.
+- The tables `[workspaces.<name>]`. Move the settings of the table to the top of the configuration file. For a second workspace, [write a second file](docs/settings/README.md#keep-accounts-apart).
 - The settings `ai`, `[ai.local]` and `[ai.cloud]`, with the API key. Your assistant reads the statements now. Remove these settings from your configuration file, because StatementProof refuses to start with a setting it does not know.
 
 [Unreleased]: https://github.com/Lavantech/StatementProof/commits/main

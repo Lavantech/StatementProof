@@ -6,7 +6,7 @@ use clap::{Args, ValueEnum};
 use crate::assistants::Assistant;
 use crate::open_folders;
 use crate::server_command::ServerCommand;
-use crate::settings::{describe, open_processor, read_configuration};
+use crate::settings::{describe, open_workspace};
 
 const FIRST_REQUEST: &str = "Restart your assistant, start a new conversation and say:\n\
     Process all the statements in ~/Downloads/statements";
@@ -30,8 +30,8 @@ pub(crate) struct WantedSetup {
 pub(crate) fn set_up(wanted: &WantedSetup) -> Result<(), String> {
     let config = wanted.config.as_ref().map(absolute).transpose();
     let config = config.map_err(describe)?;
-    let configuration = read_configuration(config.as_deref())?;
-    open_processor(&configuration)?;
+    let workspace = open_workspace(config.as_deref())?;
+    let configuration = workspace.configuration();
     let server = ServerCommand::new(config.as_deref())?;
     let assistants = Assistant::value_variants().iter();
     let assistants = assistants.filter(|assistant| !wanted.skip.contains(assistant));
@@ -45,12 +45,12 @@ pub(crate) fn set_up(wanted: &WantedSetup) -> Result<(), String> {
             "Another assistant needs this in its MCP settings:\n{}",
             server.settings()
         ),
+        format!(
+            "Exported files appear in {}",
+            configuration.outbox.display()
+        ),
     ];
-    for workspace in configuration.workspaces.values() {
-        let exports = workspace.folders.outbox.display();
-        parts.push(format!("Exported files appear in {exports}"));
-    }
-    parts.extend(open_folders::warnings(&configuration).map_err(describe)?);
+    parts.extend(open_folders::warnings(configuration).map_err(describe)?);
     parts.push(FIRST_REQUEST.to_owned());
     writeln!(io::stdout(), "{}", parts.join("\n\n")).map_err(describe)
 }

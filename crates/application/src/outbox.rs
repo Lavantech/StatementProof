@@ -1,6 +1,4 @@
-use std::fmt;
-
-use statementproof_domain::Fingerprint;
+use statementproof_domain::{Fingerprint, private_debug};
 
 pub trait Outbox {
     fn publish(
@@ -23,11 +21,4 @@ pub struct PublishedFile {
     pub fingerprint: Fingerprint,
 }
 
-impl fmt::Debug for PublishedFile {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("PublishedFile")
-            .field("fingerprint", &self.fingerprint)
-            .finish_non_exhaustive()
-    }
-}
+private_debug!(PublishedFile { fingerprint });

@@ -1,5 +1,5 @@
 use statementproof_application::ReviewCause;
-use statementproof_model_measurement::{Measurement, Score, Verdict};
+use statementproof_made_up_statements::{Measurement, Score, Verdict};
 
 pub(crate) fn heading(time: u8, times: u8) -> String {
     let title = format!("Reading {time} of {times}");

@@ -1,3 +1,0 @@
-CREATE TABLE permitted_folders (
-    real_path BLOB NOT NULL PRIMARY KEY
-) STRICT, WITHOUT ROWID;

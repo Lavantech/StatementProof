@@ -1,11 +1,11 @@
 use statementproof_application::{
-    DateOrder, Direction, EvidenceReader, PrintedPage, ProposalReader, ProposedPages,
-    ProposedTransaction, RowProblem, StatementEvidence,
+    Direction, EvidenceReader, PrintedPage, ProposalReader, ProposedPages, ProposedTransaction,
+    RowProblem, StatementEvidence,
 };
-use statementproof_domain::{Currency, Date, Transaction};
+use statementproof_domain::{Currency, Date, DateOrder, Transaction};
 use statementproof_pdf_statements::PdfStatementReader;
 
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 const TITLE: &str = "Your credit limit is unchanged";
 const SUMMARY: &str = "\

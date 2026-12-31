@@ -1,0 +1,27 @@
+[package]
+name = "statementproof-local-workspace"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+statementproof-domain.workspace = true
+statementproof-application.workspace = true
+statementproof-pdf-statements.workspace = true
+statementproof-statement-files.workspace = true
+statementproof-export-files.workspace = true
+statementproof-workspace-store.workspace = true
+statementproof-hidden-pages.workspace = true
+http.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+statementproof-made-up-statements.workspace = true
+rusqlite.workspace = true
+
+[lints]
+workspace = true

@@ -1,7 +1,7 @@
 use std::fs;
 
 use serde_json::json;
-use statementproof_pdf_drawing::draw_pages;
+use statementproof_made_up_statements::draw_pages;
 
 use crate::assistant::{ask, connect};
 use crate::bank_files::BankFiles;
@@ -14,11 +14,11 @@ use crate::written_reading::written_reading;
 
 #[tokio::test]
 async fn an_assistant_processes_and_exports_statements_through_the_program() {
-    let files = BankFiles::new(&["home"]);
-    files.add_month("home", 0);
-    files.add_month("home", 1);
+    let files = BankFiles::new();
+    files.add_month(0);
+    files.add_month(1);
     let wrong = text_of(2).replace("$4.25", "$4.26");
-    files.write("home", "wrong.pdf", draw_pages(&[wrong]));
+    files.write("wrong.pdf", draw_pages(&[wrong]));
     let configured = Configured::new(files);
     let assistant = connect(&configured.path).await;
 
@@ -30,15 +30,15 @@ async fn an_assistant_processes_and_exports_statements_through_the_program() {
         exported["waiting"][0]["causes"],
         json!(["balance_change_differs"])
     );
-    let outbox = file_names(&configured.files.folder("home", "outbox"));
+    let outbox = file_names(&configured.files.folder("outbox"));
     assert_eq!(outbox.len(), 2);
     assistant.cancel().await.unwrap();
 }
 
 #[tokio::test]
 async fn a_restart_remembers_what_was_recorded_and_exported() {
-    let files = BankFiles::new(&["home"]);
-    files.add_month("home", 0);
+    let files = BankFiles::new();
+    files.add_month(0);
     let configured = Configured::new(files);
     let first = connect(&configured.path).await;
     export(&first).await;
@@ -55,12 +55,12 @@ async fn a_restart_remembers_what_was_recorded_and_exported() {
 
 #[tokio::test]
 async fn a_page_that_a_lost_assistant_read_is_not_read_again() {
-    let files = BankFiles::new(&["home"]);
+    let files = BankFiles::new();
     let first_page = text_of(0).replace("SYNTHETIC SHOP|$615.50", "SYNTHETIC SHOP|$600.00");
     let second_page = "Trans date|Post date|Description|Amount (CAD)\n\
         Jan 17|Jan 18|SYNTHETIC HOTEL|$15.50";
     let pages = [first_page.as_str(), second_page];
-    files.write("home", "two-pages.pdf", draw_pages(&pages));
+    files.write("two-pages.pdf", draw_pages(&pages));
     let configured = Configured::new(files);
     let first = connect(&configured.path).await;
     let found = read_pages(&first, &json!({})).await;
@@ -77,14 +77,14 @@ async fn a_page_that_a_lost_assistant_read_is_not_read_again() {
 
 #[test]
 fn a_problem_at_the_start_is_explained_outside_the_protocol() {
-    let configured = Configured::new(BankFiles::new(&["home"]));
+    let configured = Configured::new(BankFiles::new());
     let missing = configured.path.with_extension("missing");
     assert_eq!(
         start_problem("mcp", &missing),
         "statementproof: the configuration file cannot be read\n"
     );
 
-    fs::remove_dir(configured.files.folder("home", "outbox")).unwrap();
+    fs::remove_dir(configured.files.folder("outbox")).unwrap();
     assert!(
         start_problem("mcp", &configured.path)
             .starts_with("statementproof: cannot open the folder /")
@@ -93,7 +93,7 @@ fn a_problem_at_the_start_is_explained_outside_the_protocol() {
 
 #[test]
 fn a_connection_that_never_becomes_an_assistant_is_a_failure() {
-    let configured = Configured::new(BankFiles::new(&["home"]));
+    let configured = Configured::new(BankFiles::new());
 
     assert_eq!(
         start_problem("mcp", &configured.path),

@@ -7,12 +7,6 @@ use super::statement_gaps::{Gap, gaps_in};
 
 #[derive(Debug, Serialize, JsonSchema)]
 pub(crate) struct StatementList {
-    workspaces: Vec<WorkspaceStatements>,
-}
-
-#[derive(Debug, Serialize, JsonSchema)]
-pub(crate) struct WorkspaceStatements {
-    workspace: String,
     files: FileCounts,
     recorded_statements: Vec<RecordedSummary>,
     statement_gaps: Vec<Gap>,
@@ -35,26 +29,14 @@ struct RecordedSummary {
 }
 
 impl StatementList {
-    pub(crate) fn new(workspaces: Vec<WorkspaceStatements>) -> Self {
-        Self { workspaces }
-    }
-}
-
-impl WorkspaceStatements {
-    pub(crate) fn new(
-        workspace: String,
-        intake: &StatementIntake,
-        recorded: &[RecordedStatement],
-    ) -> Self {
-        let files = FileCounts {
-            pdf: intake.statements.len(),
-            exact_copies: intake.duplicates.len(),
-            not_opened: intake.refused.len(),
-            not_pdf: intake.other_files,
-        };
+    pub(crate) fn new(intake: &StatementIntake, recorded: &[RecordedStatement]) -> Self {
         Self {
-            workspace,
-            files,
+            files: FileCounts {
+                pdf: intake.statements.len(),
+                exact_copies: intake.duplicates.len(),
+                not_opened: intake.refused.len(),
+                not_pdf: intake.other_files,
+            },
             recorded_statements: recorded.iter().map(RecordedSummary::new).collect(),
             statement_gaps: gaps_in(recorded),
         }
