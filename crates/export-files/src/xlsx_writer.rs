@@ -1,10 +1,11 @@
 use rust_xlsxwriter::{DocProperties, Format, Workbook, XlsxError};
 use statementproof_application::VerifiedExport;
+use statementproof_domain::ForeignDetails;
 
 use crate::amount::from_cents;
 use crate::columns::COLUMNS;
 
-const WIDTHS: [u16; 7] = [13, 16, 45, 12, 10, 15, 30];
+const WIDTHS: [u16; 10] = [13, 16, 45, 12, 10, 15, 17, 14, 15, 30];
 
 pub(crate) fn write_xlsx(export: &VerifiedExport<'_>) -> Result<Vec<u8>, XlsxError> {
     let statement = export.statement();
@@ -27,9 +28,21 @@ pub(crate) fn write_xlsx(export: &VerifiedExport<'_>) -> Result<Vec<u8>, XlsxErr
         sheet.write_string(row, 2, &transaction.description)?;
         sheet.write_with_format(row, 3, from_cents(transaction.amount.cents()), &money)?;
         sheet.write_string(row, 4, statement.key.currency.code())?;
-        sheet.write_string(row, 5, statement.key.account.last_digits())?;
-        if let Some(bank_id) = &transaction.bank_id {
-            sheet.write_string(row, 6, bank_id)?;
+        sheet.write_string(row, 8, statement.key.account.last_digits())?;
+        let ForeignDetails {
+            amount,
+            currency,
+            exchange_rate,
+        } = &transaction.foreign;
+        for (column, text) in [
+            (5, amount),
+            (6, currency),
+            (7, exchange_rate),
+            (9, &transaction.bank_id),
+        ] {
+            if let Some(text) = text {
+                sheet.write_string(row, column, text)?;
+            }
         }
     }
     workbook.save_to_buffer()

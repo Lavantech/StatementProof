@@ -1,8 +1,11 @@
 use roxmltree::{Document, Node};
 use statementproof_application::{ExportedStatement, ExportedTransaction};
-use statementproof_domain::Date;
+use statementproof_domain::{Date, ForeignDetails};
 
 use crate::amount::to_cents;
+use crate::foreign_note::read_note;
+use crate::ofx_writer::BETWEEN_NOTES;
+use crate::original_currency::OriginalCurrency;
 
 const DATE_DIGITS: usize = 8;
 const ACCOUNT_DIGITS: usize = 4;
@@ -43,8 +46,14 @@ fn read_transaction(node: Node<'_, '_>) -> Option<ExportedTransaction> {
         _ => return None,
     };
     let name = text(child(node, "NAME")?);
-    let description = child(node, "MEMO").map_or(name.clone(), text);
-    if is_charge != (cents < 0) || !description.starts_with(&name) {
+    let (description, foreign) = match child(node, "MEMO").map(text) {
+        Some(memo) => read_memo(&name, memo),
+        None => (name.clone(), ForeignDetails::default()),
+    };
+    let is_consistent = is_charge == (cents < 0)
+        && description.starts_with(&name)
+        && has_its_original_currency(node, &foreign, cents);
+    if !is_consistent {
         return None;
     }
     let transacted = match child(node, "DTUSER") {
@@ -56,8 +65,31 @@ fn read_transaction(node: Node<'_, '_>) -> Option<ExportedTransaction> {
         transacted,
         cents,
         description,
+        foreign,
         bank_id: child(node, "FITID").map(text),
     })
+}
+
+fn has_its_original_currency(node: Node<'_, '_>, foreign: &ForeignDetails, cents: i64) -> bool {
+    let printed = child(node, "ORIGCURRENCY").map(|original| {
+        ["CURSYM", "CURRATE"].map(|tag| child(original, tag).map(text).unwrap_or_default())
+    });
+    let expected = OriginalCurrency::of(foreign, cents);
+    printed == expected.map(|original| [original.code.to_owned(), original.rate.to_string()])
+}
+
+fn read_memo(name: &str, memo: String) -> (String, ForeignDetails) {
+    if !memo.starts_with(name)
+        && let Some(foreign) = read_note(&memo)
+    {
+        return (name.to_owned(), foreign);
+    }
+    let parts = memo.rsplit_once(BETWEEN_NOTES);
+    let with_a_note = parts.and_then(|(full_name, note)| Some((full_name, read_note(note)?)));
+    match with_a_note {
+        Some((full_name, foreign)) => (full_name.to_owned(), foreign),
+        None => (memo, ForeignDetails::default()),
+    }
 }
 
 fn descend<'a, 'input>(from: Node<'a, 'input>, path: &[&str]) -> Option<Node<'a, 'input>> {

@@ -2,7 +2,7 @@ use std::io::Cursor;
 
 use calamine::{Data, Reader, Xlsx};
 use statementproof_application::{ExportedRow, ExportedTransaction};
-use statementproof_domain::Date;
+use statementproof_domain::{Date, ForeignDetails};
 
 use crate::amount::to_cents;
 use crate::columns::COLUMNS;
@@ -25,6 +25,9 @@ fn read_row(cells: &[Data]) -> Option<ExportedRow> {
         description,
         amount,
         currency,
+        foreign_amount,
+        foreign_currency,
+        exchange_rate,
         account,
         bank_id,
     ] = cells
@@ -42,6 +45,11 @@ fn read_row(cells: &[Data]) -> Option<ExportedRow> {
             transacted: unless_empty(transacted, day)?,
             cents: to_cents(&amount.to_string())?,
             description: unless_empty(description, text)?.unwrap_or_default(),
+            foreign: ForeignDetails {
+                amount: unless_empty(foreign_amount, text)?,
+                currency: unless_empty(foreign_currency, text)?,
+                exchange_rate: unless_empty(exchange_rate, text)?,
+            },
             bank_id: unless_empty(bank_id, text)?,
         },
     })

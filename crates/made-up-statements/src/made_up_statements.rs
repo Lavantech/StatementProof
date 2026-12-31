@@ -1,5 +1,7 @@
 use crate::made_up_statement::Line::Text;
-use crate::made_up_statement::{Line, MadeUpStatement, charge, credit};
+use crate::made_up_statement::{
+    KnownForeignDetails, Line, MadeUpStatement, charge, credit, foreign_charge,
+};
 
 const ACCOUNT: Line = Text("Account number: **** **** **** 4821");
 const BALANCES: Line = Text("Previous balance|New balance|Minimum payment");
@@ -83,11 +85,38 @@ pub const MADE_UP_STATEMENTS: &[MadeUpStatement] = &[
             BALANCES,
             Text("$34.84|$255.37|$10.00"),
             TWO_DATES,
-            charge(&["Jul 4", "Jul 6"], "HARBOUR HOTEL", "$180.53"),
+            foreign_charge(
+                &["Jul 4", "Jul 6"],
+                "HARBOUR HOTEL",
+                "$180.53",
+                KnownForeignDetails {
+                    amount: "120.00",
+                    currency: "EUR",
+                    exchange_rate: "1.50442",
+                },
+            ),
             Text("||EUR 120.00 at 1.50442"),
-            charge(&["Jul 5", "Jul 6"], "TRAM TICKETS", "$4.51"),
+            foreign_charge(
+                &["Jul 5", "Jul 6"],
+                "TRAM TICKETS",
+                "$4.51",
+                KnownForeignDetails {
+                    amount: "3.00",
+                    currency: "EUR",
+                    exchange_rate: "1.50333",
+                },
+            ),
             Text("||EUR 3.00 at 1.50333"),
-            charge(&["Jul 17", "Jul 18"], "SOFTWARE SHOP", "$27.39"),
+            foreign_charge(
+                &["Jul 17", "Jul 18"],
+                "SOFTWARE SHOP",
+                "$27.39",
+                KnownForeignDetails {
+                    amount: "20.00",
+                    currency: "USD",
+                    exchange_rate: "1.36950",
+                },
+            ),
             Text("||USD 20.00 at 1.36950"),
             charge(&["Jul 23", "Jul 24"], "CORNER CAFE", "$8.10"),
         ]],

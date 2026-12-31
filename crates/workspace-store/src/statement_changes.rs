@@ -98,8 +98,9 @@ fn insert_revision(
     let mut insert = transaction
         .prepare_cached(
             "INSERT INTO transaction_revisions
-            (statement, position, revision, posted, transacted, cents, description, bank_id)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            (statement, position, revision, posted, transacted, cents, description, bank_id,
+                foreign_amount, foreign_currency, exchange_rate)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         )
         .map_err(store_problem)?;
     let changed = contents
@@ -118,6 +119,9 @@ fn insert_revision(
                 posted.amount.cents(),
                 posted.description,
                 posted.bank_id,
+                posted.foreign.amount,
+                posted.foreign.currency,
+                posted.foreign.exchange_rate,
             ])
             .map_err(store_problem)?;
     }

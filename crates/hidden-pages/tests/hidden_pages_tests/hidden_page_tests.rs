@@ -1,4 +1,5 @@
 use statementproof_application::{Direction, PrintedPage, ProposedTransaction};
+use statementproof_domain::ForeignDetails;
 use statementproof_hidden_pages::HiddenPage;
 
 const README: &str = include_str!("../../../../README.md");
@@ -30,6 +31,7 @@ fn read(dates: [Option<&str>; 2], description: &str, amount: &str) -> ProposedTr
         description: description.to_owned(),
         amount: amount.to_owned(),
         direction: Direction::ReducesDebt,
+        foreign: ForeignDetails::default(),
     }
 }
 
@@ -81,6 +83,25 @@ fn hidden_words_come_back_as_they_were_printed() {
     ] {
         assert!(page.reveal(answered) == printed);
     }
+}
+
+#[test]
+fn hidden_foreign_details_come_back_as_they_were_printed() {
+    let page = page(&["$20.00 EUR • 1.36950 exchange rate"]);
+    let details = |texts: [&str; 3]| {
+        let [amount, currency, exchange_rate] = texts.map(|text| Some(text.to_owned()));
+        ForeignDetails {
+            amount,
+            currency,
+            exchange_rate,
+        }
+    };
+    let answered = ProposedTransaction {
+        foreign: details(["A1", "W2", "W3"]),
+        ..read([None, None], "", "")
+    };
+
+    assert!(page.reveal(answered).foreign == details(["$20.00", "EUR", "1.36950"]));
 }
 
 #[test]

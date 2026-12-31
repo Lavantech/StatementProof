@@ -8,14 +8,17 @@ use statementproof_application::{ExportFiles, ExportFormat, ExportedContents, Po
 use statementproof_domain::{Currency, Money};
 use statementproof_export_files::OfxCsvXlsx;
 
-use crate::made_up::{march, named, purchase, refund, rows_of, write};
+use crate::made_up::{march, named, purchase, purchase_abroad, refund, rows_of, write};
 
-const NAMES: [&str; 7] = [
+const NAMES: [&str; 10] = [
     "Posting date",
     "Transaction date",
     "Description",
     "Amount",
     "Currency",
+    "Foreign amount",
+    "Foreign currency",
+    "Exchange rate",
     "Account ending",
     "Transaction ID",
 ];
@@ -36,7 +39,7 @@ fn file_with(change: fn(&mut Worksheet) -> Written<'_>) -> Vec<u8> {
         .unwrap()
         .write_string(1, 4, "CAD")
         .unwrap()
-        .write_string(1, 5, "0234")
+        .write_string(1, 8, "0234")
         .unwrap();
     change(sheet).unwrap();
     workbook.save_to_buffer().unwrap()
@@ -44,7 +47,7 @@ fn file_with(change: fn(&mut Worksheet) -> Written<'_>) -> Vec<u8> {
 
 #[test]
 fn dates_and_amounts_are_values_and_everything_else_is_text() {
-    let file = write(ExportFormat::Xlsx, &[purchase(), refund()]).unwrap();
+    let file = write(ExportFormat::Xlsx, &[purchase_abroad(), refund()]).unwrap();
 
     let mut workbook = Xlsx::new(Cursor::new(file)).unwrap();
 
@@ -55,17 +58,8 @@ fn dates_and_amounts_are_values_and_everything_else_is_text() {
         rows.next().unwrap(),
         NAMES.map(|name| Data::String(name.to_owned()))
     );
-    let [
-        posted,
-        transacted,
-        description,
-        amount,
-        currency,
-        account,
-        bank_id,
-    ] = rows.next().unwrap()
-    else {
-        panic!("a row has seven cells");
+    let [posted, transacted, description, amount, text @ ..] = rows.next().unwrap() else {
+        panic!("a row starts with four cells");
     };
     let days = [posted, transacted].map(|cell| match cell {
         Data::DateTime(moment) => moment.to_ymd_hms_milli(),
@@ -73,24 +67,32 @@ fn dates_and_amounts_are_values_and_everything_else_is_text() {
     });
     assert_eq!(days, [(2026, 3, 5, 0, 0, 0, 0), (2026, 3, 4, 0, 0, 0, 0)]);
     assert_eq!(*amount, Data::Float(-1234.05));
-    let text = [description, currency, account, bank_id].map(ToString::to_string);
-    assert_eq!(
-        text,
-        [
-            "CAFÉ SYNTHÉTIQUE, \"NORTH\"",
-            "CAD",
-            "0234",
-            "0012345678901234567890"
-        ]
-    );
+    let name = Data::String("CAFÉ SYNTHÉTIQUE, \"NORTH\"".to_owned());
+    assert_eq!(*description, name);
+    let expected = [
+        "CAD",
+        "1,002.80",
+        "EUR",
+        "1.23060",
+        "0234",
+        "0012345678901234567890",
+    ];
+    assert_eq!(text, expected.map(|text| Data::String(text.to_owned())));
     let refund = rows.next().unwrap();
-    assert_eq!([&refund[1], &refund[6]], [&Data::Empty, &Data::Empty]);
+    for empty in [1, 5, 6, 7, 9] {
+        assert_eq!(refund[empty], Data::Empty, "{empty}");
+    }
     assert_eq!(rows.next(), None);
 }
 
 #[test]
 fn a_written_xlsx_file_reads_back_the_same() {
-    for transactions in [vec![purchase(), refund()], vec![refund()], vec![]] {
+    for transactions in [
+        vec![purchase(), refund()],
+        vec![purchase_abroad(), refund()],
+        vec![refund()],
+        vec![],
+    ] {
         assert_eq!(
             OfxCsvXlsx.read(
                 ExportFormat::Xlsx,
@@ -140,7 +142,7 @@ fn an_xlsx_file_with_a_wrong_cell_is_refused() {
         OfxCsvXlsx.read(ExportFormat::Xlsx, &file_with(|sheet| Ok(sheet))),
         expected
     );
-    let changes: [fn(&mut Worksheet) -> Written<'_>; 9] = [
+    let changes: [fn(&mut Worksheet) -> Written<'_>; 12] = [
         |sheet| sheet.write_string(0, 0, "Posted"),
         |sheet| sheet.write_string(1, 0, "2026-03-09"),
         |sheet| {
@@ -151,8 +153,11 @@ fn an_xlsx_file_with_a_wrong_cell_is_refused() {
         |sheet| sheet.write_number(1, 2, 7),
         |sheet| sheet.write_string(1, 3, "0.07"),
         |sheet| sheet.write_number(1, 3, 0.075),
-        |sheet| sheet.write_number(1, 5, 234),
-        |sheet| sheet.write_string(1, 7, "more"),
+        |sheet| sheet.write_number(1, 5, 20),
+        |sheet| sheet.write_number(1, 6, 7),
+        |sheet| sheet.write_number(1, 7, 1.5),
+        |sheet| sheet.write_number(1, 8, 234),
+        |sheet| sheet.write_string(1, 10, "more"),
     ];
     for (position, change) in changes.into_iter().enumerate() {
         assert_eq!(

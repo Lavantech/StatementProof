@@ -12,9 +12,9 @@ use crate::processor::Processor;
 fn in_csv(file: &str) -> Vec<Exported> {
     let rows = file.lines().skip(1).map(|line| {
         let fields: Vec<&str> = line.split(',').collect();
-        assert_eq!(fields[4..6], ["CAD", "1234"]);
+        assert_eq!(fields[4..9], ["CAD", "", "", "", "1234"]);
         Exported {
-            id: fields[6].to_owned(),
+            id: fields[9].to_owned(),
             posted: fields[0].replace('-', ""),
             amount: fields[3].to_owned(),
             name: fields[2].to_owned(),
@@ -32,11 +32,11 @@ fn in_xlsx(file: Vec<u8>) -> Vec<Exported> {
         };
         let (year, month, day, ..) = posted.to_ymd_hms_milli();
         assert_eq!(
-            [&cells[4], &cells[5]].map(ToString::to_string),
+            [&cells[4], &cells[8]].map(ToString::to_string),
             ["CAD", "1234"]
         );
         Exported {
-            id: cells[6].to_string(),
+            id: cells[9].to_string(),
             posted: format!("{year}{month:02}{day:02}"),
             amount: format!("{amount:.2}"),
             name: cells[2].to_string(),

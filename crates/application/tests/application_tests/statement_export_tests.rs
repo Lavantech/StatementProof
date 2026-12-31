@@ -8,7 +8,7 @@ use statementproof_application::{
     ExportedRow, ExportedStatement, ExportedTransaction, Outbox, OutboxProblem, PostedTransaction,
     PublishedFile, StatementExport, StatementKey, StoreProblem, VerifiedExport, export_statements,
 };
-use statementproof_domain::Fingerprint;
+use statementproof_domain::{Fingerprint, ForeignDetails};
 
 use crate::in_memory_store::InMemoryStore;
 use crate::recorded::{day, key, purchase, recorded, statement};
@@ -107,6 +107,7 @@ fn copy_of(transaction: &PostedTransaction) -> ExportedTransaction {
         cents: transaction.amount.cents(),
         description: transaction.description.clone(),
         bank_id: transaction.bank_id.clone(),
+        foreign: ForeignDetails::default(),
     }
 }
 

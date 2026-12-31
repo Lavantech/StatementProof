@@ -1,4 +1,5 @@
 use statementproof_application::ProposedTransaction;
+use statementproof_domain::ForeignDetails;
 use statementproof_made_up_statements::{KnownTransaction, Line, MADE_UP_STATEMENTS};
 
 const BETWEEN_COLUMNS: &str = "  ";
@@ -9,7 +10,10 @@ pub(crate) fn read_right(lines: &[String]) -> Vec<ProposedTransaction> {
         .flat_map(|statement| statement.pages);
     let page = pages.find(|page| is_printed_as(page, lines)).unwrap();
     entries(page, lines)
-        .map(|(number, known, columns)| transaction(number, known, &columns))
+        .map(|(number, known, columns)| {
+            let foreign = known.foreign.map(|_| foreign_details(&lines[number]));
+            transaction(number, known, &columns, foreign)
+        })
         .collect()
 }
 
@@ -32,18 +36,36 @@ fn entries<'a>(
     })
 }
 
-fn transaction(line: usize, known: &KnownTransaction, columns: &[&str]) -> ProposedTransaction {
+fn foreign_details(line: &str) -> ForeignDetails {
+    let words: Vec<&str> = line.split_whitespace().skip(1).collect();
+    let [currency, amount, "at", exchange_rate] = words[..] else {
+        panic!("a line with foreign details has a currency, an amount and a rate");
+    };
+    ForeignDetails {
+        amount: Some(amount.to_owned()),
+        currency: Some(currency.to_owned()),
+        exchange_rate: Some(exchange_rate.to_owned()),
+    }
+}
+
+fn transaction(
+    line: usize,
+    known: &KnownTransaction,
+    columns: &[&str],
+    foreign: Option<ForeignDetails>,
+) -> ProposedTransaction {
     let [.., description, amount] = columns else {
         panic!("a transaction has a description and an amount");
     };
     let date = |position: usize| known.dates.get(position).map(ToString::to_string);
     ProposedTransaction {
         first_line: line,
-        last_line: line,
+        last_line: line + usize::from(foreign.is_some()),
         transaction_date: date(0),
         posting_date: date(1),
         description: (*description).to_owned(),
         amount: (*amount).to_owned(),
         direction: known.direction,
+        foreign: foreign.unwrap_or_default(),
     }
 }

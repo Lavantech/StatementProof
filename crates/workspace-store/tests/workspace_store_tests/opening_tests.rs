@@ -1,8 +1,8 @@
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 
-use crate::state::{State, cafe, key, record, refund, statement};
-use statementproof_application::StatementHistory;
+use crate::state::{State, abroad, cafe, key, record, refund, statement};
+use statementproof_application::{PostedTransaction, StatementHistory};
 use statementproof_workspace_store::Retention::Persistent;
 use statementproof_workspace_store::{OpenProblem, WorkspaceStore};
 
@@ -49,8 +49,35 @@ fn opening_again_keeps_the_version_and_the_data() {
 
     assert_eq!(state.open().statements().unwrap().len(), 1);
 
-    assert_eq!(before, 1);
+    assert_eq!(before, 2);
     assert_eq!(version(), before);
+}
+
+#[test]
+fn a_database_from_before_foreign_details_keeps_its_statements() {
+    let state = State::new();
+    let march = statement(key("1234", 3), vec![cafe(), refund()]);
+    record(&mut state.open(), &march);
+    let recorded = state.open().statements().unwrap();
+    let raw = state.raw();
+    for table in ["ai_proposals", "transaction_revisions"] {
+        for column in ["foreign_amount", "foreign_currency", "exchange_rate"] {
+            raw.execute(&format!("ALTER TABLE {table} DROP COLUMN {column}"), [])
+                .unwrap();
+        }
+    }
+    raw.pragma_update(None, "user_version", 1).unwrap();
+    drop(raw);
+
+    let mut store = state.open();
+
+    assert_eq!(store.statements().unwrap(), recorded);
+    let abroad = PostedTransaction {
+        foreign: abroad(),
+        ..cafe()
+    };
+    record(&mut store, &statement(key("1234", 4), vec![abroad]));
+    assert_eq!(state.open().statements().unwrap().len(), 2);
 }
 
 #[test]

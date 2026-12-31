@@ -1,4 +1,5 @@
 use statementproof_application::{PrintedPage, ProposedTransaction};
+use statementproof_domain::ForeignDetails;
 
 use crate::hidden_words::HiddenWords;
 
@@ -31,6 +32,11 @@ impl HiddenPage {
             posting_date: read.posting_date.map(reveal),
             description: reveal(read.description),
             amount: reveal(read.amount),
+            foreign: ForeignDetails {
+                amount: read.foreign.amount.map(reveal),
+                currency: read.foreign.currency.map(reveal),
+                exchange_rate: read.foreign.exchange_rate.map(reveal),
+            },
             ..read
         }
     }

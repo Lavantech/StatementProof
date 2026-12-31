@@ -1,5 +1,6 @@
 use csv::{Reader, StringRecord};
 use statementproof_application::{ExportedRow, ExportedTransaction};
+use statementproof_domain::ForeignDetails;
 
 use crate::amount::to_cents;
 use crate::columns::COLUMNS;
@@ -24,6 +25,9 @@ fn read_row(record: &StringRecord) -> Option<ExportedRow> {
         description,
         amount,
         currency,
+        foreign_amount,
+        foreign_currency,
+        exchange_rate,
         account,
         bank_id,
     ] = fields[..]
@@ -34,6 +38,7 @@ fn read_row(record: &StringRecord) -> Option<ExportedRow> {
         "" => None,
         date => Some(date.parse().ok()?),
     };
+    let unless_empty = |text: &str| (!text.is_empty()).then(|| without_guard(text));
     Some(ExportedRow {
         account_digits: account.to_owned(),
         currency: currency.to_owned(),
@@ -42,7 +47,12 @@ fn read_row(record: &StringRecord) -> Option<ExportedRow> {
             transacted,
             cents: to_cents(amount)?,
             description: without_guard(description),
-            bank_id: (!bank_id.is_empty()).then(|| without_guard(bank_id)),
+            foreign: ForeignDetails {
+                amount: unless_empty(foreign_amount),
+                currency: unless_empty(foreign_currency),
+                exchange_rate: unless_empty(exchange_rate),
+            },
+            bank_id: unless_empty(bank_id),
         },
     })
 }

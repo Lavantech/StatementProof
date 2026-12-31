@@ -29,6 +29,7 @@ fn merge(recorded: &PostedTransaction, incoming: &PostedTransaction) -> Option<P
     );
     (!is_another_transaction).then(|| PostedTransaction {
         transacted: incoming.transacted.or(recorded.transacted),
+        foreign: incoming.foreign.clone().or(recorded.foreign.clone()),
         bank_id: incoming.bank_id.clone().or(recorded.bank_id.clone()),
         ..incoming.clone()
     })

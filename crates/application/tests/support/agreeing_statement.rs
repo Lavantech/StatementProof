@@ -2,7 +2,8 @@ use statementproof_application::{
     Evidence, PrintedDates, PrintedText, ProposedRow, StatementEntry, StatementEvidence,
 };
 use statementproof_domain::{
-    AmountOwed, Currency, Date, EntryDates, MaskedAccount, Money, StatementPeriod, Transaction,
+    AmountOwed, Currency, Date, EntryDates, ForeignDetails, MaskedAccount, Money, StatementPeriod,
+    Transaction,
 };
 
 const OPENING_BALANCE: i64 = 10_000;
@@ -26,6 +27,7 @@ pub(crate) fn agreeing_statement(entries: &[Entry]) -> (Vec<ProposedRow>, Statem
             dates: entry.dates,
             description: entry.description.to_owned(),
             amount: Money::from_cents(entry.cents, Currency::Cad),
+            foreign: ForeignDetails::default(),
         }),
     });
     let printed = entries.iter().zip(1..).map(|(entry, line)| StatementEntry {

@@ -2,7 +2,7 @@ use statementproof_application::{
     AssessmentRules, Direction, MissingPostingDates, PrintedPage, PrintedText, ProposalReader,
     ProposedPages, ProposedRow, ProposedTransaction, RowProblem, StatementEvidence,
 };
-use statementproof_domain::{Currency, EntryDates, Money, Transaction};
+use statementproof_domain::{Currency, EntryDates, ForeignDetails, Money, Transaction};
 
 use crate::agreeing_statement::march;
 
@@ -69,6 +69,7 @@ pub(crate) fn proposed(line: usize, printed: [&str; 3]) -> ProposedTransaction {
         description: description.to_owned(),
         amount: amount.to_owned(),
         direction: Direction::IncreasesDebt,
+        foreign: ForeignDetails::default(),
     }
 }
 
@@ -96,5 +97,6 @@ fn read_cents(
             },
             currency,
         ),
+        foreign: ForeignDetails::default(),
     })
 }

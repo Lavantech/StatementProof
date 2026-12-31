@@ -31,12 +31,14 @@ fn the_report_shows_what_a_weak_model_did_with_each_statement() {
         let columns = row.strip_prefix(name).unwrap().split_whitespace();
         columns.collect::<Vec<_>>()
     };
-    let two_dates = ["6", "0", "0", "0", "0", "0", "0", "right"];
+    let two_dates = ["6", "0", "0", "0", "0", "0", "0", "0", "right"];
     assert_eq!(row("Two printed dates"), two_dates);
-    let without_a_sign = ["5", "0", "0", "0", "0", "2", "0", "waits:"];
-    assert_eq!(row("Payments without a sign")[..8], without_a_sign);
+    let without_a_sign = ["5", "0", "0", "0", "0", "2", "0", "0", "waits:"];
+    assert_eq!(row("Payments without a sign")[..9], without_a_sign);
+    let without_foreign_details = ["4", "0", "0", "0", "0", "0", "0", "3", "WRONG,"];
+    assert_eq!(row("Foreign amounts")[..9], without_foreign_details);
     let conclusion = report.lines().last();
-    let expected = "Not good enough: the model read 4 of 7 statements right.";
+    let expected = "Not good enough: the model read 3 of 7 statements right.";
     assert_eq!(conclusion, Some(expected), "{report}");
 }
 

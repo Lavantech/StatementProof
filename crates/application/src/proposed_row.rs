@@ -22,6 +22,7 @@ pub enum RowProblem {
     InvalidTransactionDate,
     InvalidPostingDate,
     InvalidAmount,
+    InvalidForeignDetails,
     SignContradictsDirection,
     PostedBeforeTransacted,
 }

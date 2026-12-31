@@ -1,5 +1,5 @@
 use crate::private_debug;
-use crate::{Date, Money};
+use crate::{Date, ForeignDetails, Money};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum EntryDates {
@@ -14,6 +14,7 @@ pub struct Transaction {
     pub dates: EntryDates,
     pub description: String,
     pub amount: Money,
+    pub foreign: ForeignDetails,
 }
 
 impl Transaction {

@@ -1,4 +1,4 @@
-use statementproof_domain::{Date, private_debug};
+use statementproof_domain::{Date, ForeignDetails, private_debug};
 
 use crate::{PostedTransaction, VerifiedExport};
 
@@ -32,6 +32,7 @@ pub struct ExportedTransaction {
     pub transacted: Option<Date>,
     pub cents: i64,
     pub description: String,
+    pub foreign: ForeignDetails,
     pub bank_id: Option<String>,
 }
 
@@ -84,6 +85,7 @@ impl ExportedTransaction {
             transacted: transaction.transacted,
             cents: transaction.amount.cents(),
             description: transaction.description.clone(),
+            foreign: transaction.foreign.clone(),
             bank_id: transaction.bank_id.clone(),
         }
     }

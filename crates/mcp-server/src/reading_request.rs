@@ -1,6 +1,7 @@
 use schemars::JsonSchema;
 use serde::Deserialize;
 use statementproof_application::{Direction, ProposedTransaction};
+use statementproof_domain::ForeignDetails;
 use statementproof_local_workspace::PageReading;
 
 #[derive(Deserialize, JsonSchema)]
@@ -37,7 +38,10 @@ pub(crate) struct WrittenReading {
 struct WrittenTransaction {
     #[schemars(description = "The number of the first line it is printed on.")]
     first_line: usize,
-    #[schemars(description = "The number of the last line it is printed on.")]
+    #[schemars(
+        description = "The number of the last line it is printed on. Lines with a foreign amount \
+            or an exchange rate belong to it."
+    )]
     last_line: usize,
     #[schemars(
         description = "The date it was made, exactly as printed. Also the only date, when the \
@@ -49,8 +53,8 @@ struct WrittenTransaction {
     )]
     posting_date: Option<String>,
     #[schemars(
-        description = "All words and codes of the description, in the same order, without dates \
-            and the amount."
+        description = "All words and codes of the description, in the same order, without dates, \
+            amounts and the exchange rate."
     )]
     description: String,
     #[schemars(
@@ -58,6 +62,21 @@ struct WrittenTransaction {
             printed, such as A7 or -A7. Of a foreign purchase, the converted amount."
     )]
     amount: String,
+    #[schemars(
+        description = "Of a purchase or refund in another currency, the amount in that currency, \
+            exactly as printed, such as A8. Null when it is not printed."
+    )]
+    foreign_amount: Option<String>,
+    #[schemars(
+        description = "That other currency, exactly as printed, such as USD or W9. Null when it \
+            is not printed."
+    )]
+    foreign_currency: Option<String>,
+    #[schemars(
+        description = "The number of the exchange rate, exactly as printed, such as W10. Null \
+            when it is not printed."
+    )]
+    exchange_rate: Option<String>,
     #[schemars(
         description = "increases_debt for a purchase, cash advance, fee or interest. \
             reduces_debt for a payment, refund or credit."
@@ -94,6 +113,11 @@ impl From<WrittenTransaction> for ProposedTransaction {
             direction: match written.direction {
                 WrittenDirection::IncreasesDebt => Direction::IncreasesDebt,
                 WrittenDirection::ReducesDebt => Direction::ReducesDebt,
+            },
+            foreign: ForeignDetails {
+                amount: written.foreign_amount,
+                currency: written.foreign_currency,
+                exchange_rate: written.exchange_rate,
             },
         }
     }

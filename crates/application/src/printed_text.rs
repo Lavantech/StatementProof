@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 use statementproof_domain::{DateOrder, private_debug};
@@ -46,12 +46,7 @@ impl PrintedPage {
         if wanted.is_empty() {
             return Vec::new();
         }
-        let words: Vec<(usize, &str)> = (1..)
-            .zip(&self.lines)
-            .filter(|(line, _)| lines.contains(line))
-            .flat_map(|(line, text)| text.split_whitespace().map(move |word| (line, word)))
-            .collect();
-        words
+        self.words_on(lines)
             .windows(wanted.len())
             .enumerate()
             .filter(|(_, printed)| {
@@ -67,6 +62,35 @@ impl PrintedPage {
                     first_word,
                 })
             })
+            .collect()
+    }
+
+    pub(crate) fn lines_with_other_words(
+        &self,
+        named: &[&str],
+        lines: &RangeInclusive<usize>,
+        is_wanted: fn(&str) -> bool,
+    ) -> BTreeSet<usize> {
+        let named_words: BTreeSet<usize> = named
+            .iter()
+            .flat_map(|text| {
+                let length = text.split_whitespace().count();
+                let places = self.places_of(text, lines).into_iter();
+                places.flat_map(move |place| (place.first_word..).take(length))
+            })
+            .collect();
+        (0..)
+            .zip(self.words_on(lines))
+            .filter(|(position, (_, word))| !named_words.contains(position) && is_wanted(word))
+            .map(|(_, (line, _))| line)
+            .collect()
+    }
+
+    fn words_on(&self, lines: &RangeInclusive<usize>) -> Vec<(usize, &str)> {
+        (1..)
+            .zip(&self.lines)
+            .filter(|(line, _)| lines.contains(line))
+            .flat_map(|(line, text)| text.split_whitespace().map(move |word| (line, word)))
             .collect()
     }
 }

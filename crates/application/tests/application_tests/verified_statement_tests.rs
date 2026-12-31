@@ -4,7 +4,7 @@ use statementproof_application::{
     ProposedRow, StatementEvidence, StatementFact, VerifiedStatement,
 };
 use statementproof_domain::EntryDates::{Both, Posted, Transacted};
-use statementproof_domain::{AmountOwed, Currency, Money, StatementPeriod};
+use statementproof_domain::{AmountOwed, Currency, ForeignDetails, Money, StatementPeriod};
 
 use crate::agreeing_statement::{Entry, agreeing_statement, march};
 
@@ -45,6 +45,7 @@ fn a_statement_that_agrees_with_its_pdf_is_verified() {
         amount: Money::from_cents(cents, Currency::Cad),
         description: "SYNTHETIC CAFE".to_owned(),
         bank_id: bank_id.map(str::to_owned),
+        foreign: ForeignDetails::default(),
     };
     assert_eq!(
         verified.contents().transactions,

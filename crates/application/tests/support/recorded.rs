@@ -4,7 +4,9 @@ use statementproof_application::{
     PostedTransaction, RecordedStatement, StatementContents, StatementKey, StatementRevision,
     VerifiedStatement,
 };
-use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, Money, StatementPeriod};
+use statementproof_domain::{
+    AmountOwed, Currency, Date, ForeignDetails, MaskedAccount, Money, StatementPeriod,
+};
 
 const OPENING_BALANCE: i64 = 10_000;
 
@@ -32,6 +34,7 @@ pub(crate) fn purchase(
         amount: Money::from_cents(-cents, Currency::Cad),
         description: description.to_owned(),
         bank_id: bank_id.map(str::to_owned),
+        foreign: ForeignDetails::default(),
     }
 }
 

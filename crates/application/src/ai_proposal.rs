@@ -1,4 +1,4 @@
-use statementproof_domain::{Fingerprint, private_debug};
+use statementproof_domain::{Fingerprint, ForeignDetails, private_debug};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::StoreProblem;
@@ -35,6 +35,7 @@ pub struct ProposedTransaction {
     pub description: String,
     pub amount: String,
     pub direction: Direction,
+    pub foreign: ForeignDetails,
 }
 
 private_debug!(ProposedTransaction {

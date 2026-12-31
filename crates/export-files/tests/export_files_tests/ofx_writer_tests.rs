@@ -1,9 +1,10 @@
+use ofx_kit::aggregates::CurrencyInfo;
 use ofx_kit::types::TransactionType;
 use statementproof_application::ExportFormat::Ofx;
 use statementproof_application::PostedTransaction;
 use statementproof_domain::{Currency, Money};
 
-use crate::made_up::{named, purchase as accented_purchase, write_text};
+use crate::made_up::{foreign, named, purchase as accented_purchase, purchase_abroad, write_text};
 
 const LONG_NAME: &str = "REFUND FROM A SHOP WITH A RATHER LONG NAME";
 
@@ -85,6 +86,79 @@ fn a_statement_is_written_as_a_credit_card_ofx_file() {
 }
 
 #[test]
+fn a_foreign_purchase_says_so_and_names_its_exchange_rate() {
+    let written = "<MEMO>Foreign amount 1,002.80 EUR, exchange rate 1.23060</MEMO>
+<ORIGCURRENCY>
+<CURRATE>1.23060</CURRATE>
+<CURSYM>EUR</CURSYM>
+</ORIGCURRENCY>
+</STMTTRN>";
+
+    assert!(write_text(Ofx, &[purchase_abroad()]).contains(written));
+}
+
+#[test]
+fn a_note_names_what_is_printed_after_a_name_that_was_cut() {
+    for (details, note) in [
+        (
+            [Some("20.00"), Some("US$"), Some("1.5")],
+            "Foreign amount 20.00 US$, exchange rate 1.5",
+        ),
+        (
+            [Some("20.00"), Some("USD"), None],
+            "Foreign amount 20.00 USD",
+        ),
+        (
+            [Some("20.00"), None, Some("1.5")],
+            "Foreign amount 20.00, exchange rate 1.5",
+        ),
+        (
+            [None, Some("USD"), Some("1.5")],
+            "Foreign currency USD, exchange rate 1.5",
+        ),
+        ([Some("20.00"), None, None], "Foreign amount 20.00"),
+        ([None, Some("USD"), None], "Foreign currency USD"),
+        ([None, None, Some("1.5")], "Foreign exchange rate 1.5"),
+    ] {
+        for (name, memo) in [
+            ("SYNTHETIC REFUND", note.to_owned()),
+            (LONG_NAME, format!("{LONG_NAME} | {note}")),
+        ] {
+            let refund = PostedTransaction {
+                foreign: foreign(details),
+                ..named(name)
+            };
+            let file = write_text(Ofx, &[refund]);
+            assert!(file.contains(&format!("<MEMO>{memo}</MEMO>\n</STMTTRN>")));
+        }
+    }
+}
+
+#[test]
+fn a_rate_is_only_given_to_programs_when_it_leads_to_the_charge() {
+    for (details, is_given) in [
+        (["1,002.80", "EUR", "1.23060"], true),
+        (["1002.80", "EUR", "1.2429"], true),
+        (["1002.80", "EUR", "1.2183"], true),
+        (["1002.80", "EUR", "1.2430"], false),
+        (["1002.80", "EUR", "1.2182"], false),
+        (["1002.80", "EUR", ".81261"], false),
+        (["1002,80", "EUR", "1,23060"], false),
+        (["1002.80", "€", "1.23060"], false),
+        (["1002.80", "eur", "1.23060"], false),
+        (["1002.80", "EURO", "1.23060"], false),
+    ] {
+        let abroad = PostedTransaction {
+            foreign: foreign(details.map(Some)),
+            ..accented_purchase()
+        };
+        let file = write_text(Ofx, &[abroad]);
+        assert_eq!(file.contains("<ORIGCURRENCY>"), is_given, "{details:?}");
+        assert!(file.contains(&format!("exchange rate {}<", details[2])));
+    }
+}
+
+#[test]
 fn a_name_is_never_cut_inside_a_character_or_left_with_a_space() {
     let accents = write_text(Ofx, &[named("ÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉÉ")]);
     assert!(accents.contains(&format!("<NAME>{}</NAME>", "É".repeat(32))));
@@ -108,7 +182,11 @@ fn an_ofx_library_by_someone_else_reads_the_same_statement() {
         bank_id: Some("bank-2".to_owned()),
         ..refund(7)
     };
-    let file = write_text(Ofx, &[purchase("SYNTHETIC CAFE"), second]);
+    let abroad = PostedTransaction {
+        foreign: purchase_abroad().foreign,
+        ..purchase("SYNTHETIC CAFE")
+    };
+    let file = write_text(Ofx, &[abroad, second]);
 
     let document = ofx_kit::parse(&file).unwrap();
 
@@ -123,6 +201,11 @@ fn an_ofx_library_by_someone_else_reads_the_same_statement() {
     let balance = statement.ledger_balance().unwrap();
     assert_eq!(balance.amount().to_string(), "-1233.98");
     let transactions = statement.transaction_list().unwrap().transactions();
+    let Some(CurrencyInfo::OrigCurrency { code, rate }) = transactions[0].currency() else {
+        panic!("{:?}", transactions[0].currency());
+    };
+    assert_eq!((code.as_str(), &*rate.to_string()), ("EUR", "1.23060"));
+    assert_eq!(transactions[1].currency(), None);
     let read: Vec<(TransactionType, String, &str, &str)> = transactions
         .iter()
         .map(|transaction| {

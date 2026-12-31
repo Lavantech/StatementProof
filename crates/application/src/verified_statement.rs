@@ -1,6 +1,7 @@
 use serde::Deserialize;
 use statementproof_domain::{
-    AmountOwed, Currency, Date, MaskedAccount, Money, StatementPeriod, Transaction, private_debug,
+    AmountOwed, Currency, Date, ForeignDetails, MaskedAccount, Money, StatementPeriod, Transaction,
+    private_debug,
 };
 
 use crate::entry_matching::readable_rows;
@@ -35,6 +36,7 @@ pub struct PostedTransaction {
     pub transacted: Option<Date>,
     pub amount: Money,
     pub description: String,
+    pub foreign: ForeignDetails,
     pub bank_id: Option<String>,
 }
 
@@ -137,6 +139,7 @@ impl PostedTransaction {
             transacted,
             amount: transaction.amount,
             description: printable(&transaction.description),
+            foreign: transaction.foreign.clone(),
             bank_id: transaction.bank_id.clone(),
         })
     }

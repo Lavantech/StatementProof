@@ -2,9 +2,10 @@ use statementproof_application::ExportFormat::Ofx;
 use statementproof_application::{
     ExportFiles, ExportedContents, ExportedStatement, ExportedTransaction, PostedTransaction,
 };
+use statementproof_domain::ForeignDetails;
 use statementproof_export_files::OfxCsvXlsx;
 
-use crate::made_up::{march, named, purchase, write_text};
+use crate::made_up::{foreign, march, named, purchase, purchase_abroad, write_text};
 
 fn file() -> String {
     let long_name = PostedTransaction {
@@ -37,6 +38,7 @@ fn contents() -> ExportedStatement {
                 cents: -123_405,
                 description: "SYNTHETIC B&B <NORTH> WITH A LONG NAME".to_owned(),
                 bank_id: Some("bank-1".to_owned()),
+                foreign: ForeignDetails::default(),
             },
             ExportedTransaction {
                 posted: march(9),
@@ -44,6 +46,7 @@ fn contents() -> ExportedStatement {
                 cents: 7,
                 description: "REFUND".to_owned(),
                 bank_id: None,
+                foreign: ForeignDetails::default(),
             },
         ],
     }
@@ -52,6 +55,70 @@ fn contents() -> ExportedStatement {
 #[test]
 fn a_written_file_reads_back_the_same() {
     assert_eq!(read(&file()), Some(contents()));
+}
+
+fn read_first(transaction: PostedTransaction) -> ExportedTransaction {
+    let file = write_text(Ofx, &[transaction]);
+    read(&file).unwrap().transactions.remove(0)
+}
+
+#[test]
+fn foreign_details_read_back_the_same() {
+    for amount in [Some("1,002.80"), Some("1 002,80"), None] {
+        for currency in [Some("EUR"), Some("U.S. DOLLAR"), Some("€"), None] {
+            for rate in [Some("1.23060"), Some(".81261"), None] {
+                for name in ["SHOP", "SYNTHETIC B&B <NORTH> WITH A LONG NAME"] {
+                    let transaction = PostedTransaction {
+                        description: name.to_owned(),
+                        foreign: foreign([amount, currency, rate]),
+                        ..purchase()
+                    };
+                    let read = read_first(transaction.clone());
+                    assert!(read.foreign == transaction.foreign, "{read:?}");
+                    assert_eq!(read.description, name);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_name_that_looks_like_a_note_is_still_a_name() {
+    for name in [
+        "Foreign currency conversion fee for a purchase",
+        "Foreign amount 20.00 USD, exchange rate 1.5",
+        "SYNTHETIC GROCER ON THE CORNER | NORTH",
+    ] {
+        for details in [[None; 3], [Some("20.00"), Some("USD"), Some("1.5")]] {
+            let read = read_first(PostedTransaction {
+                foreign: foreign(details),
+                ..named(name)
+            });
+            assert_eq!(read.description, name);
+            assert!(read.foreign == foreign(details), "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_file_with_changed_foreign_details_never_reads_the_same() {
+    let file = write_text(Ofx, &[purchase_abroad()]);
+    let original = read(&file);
+    assert!(original.is_some());
+    for (from, to) in [
+        ("amount 1,002.80", "amount 1,002.81"),
+        ("80 EUR", "80 USD"),
+        ("rate 1.23060", "rate 1.23061"),
+        (", exchange rate 1.23060", ""),
+        ("<CURRATE>1.23060", "<CURRATE>1.23061"),
+        ("<CURSYM>EUR", "<CURSYM>USD"),
+        ("<CURSYM>EUR</CURSYM>\n", ""),
+        ("ORIGCURRENCY", "CURRENCY"),
+    ] {
+        let changed = file.replace(from, to);
+        assert_ne!(changed, file, "{from}");
+        assert!(read(&changed) != original, "{from}");
+    }
 }
 
 #[test]

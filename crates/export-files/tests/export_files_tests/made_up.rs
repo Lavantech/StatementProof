@@ -2,7 +2,9 @@ use statementproof_application::{
     ExportFiles, ExportFormat, ExportedRow, ExportedTransaction, PostedTransaction,
     StatementContents, StatementKey, VerifiedStatement,
 };
-use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, Money, StatementPeriod};
+use statementproof_domain::{
+    AmountOwed, Currency, Date, ForeignDetails, MaskedAccount, Money, StatementPeriod,
+};
 use statementproof_export_files::OfxCsvXlsx;
 
 pub(crate) fn march(day: i8) -> Date {
@@ -16,6 +18,23 @@ pub(crate) fn purchase() -> PostedTransaction {
         amount: Money::from_cents(-123_405, Currency::Cad),
         description: "CAFÉ SYNTHÉTIQUE, \"NORTH\"".to_owned(),
         bank_id: Some("0012345678901234567890".to_owned()),
+        foreign: ForeignDetails::default(),
+    }
+}
+
+pub(crate) fn purchase_abroad() -> PostedTransaction {
+    PostedTransaction {
+        foreign: foreign([Some("1,002.80"), Some("EUR"), Some("1.23060")]),
+        ..purchase()
+    }
+}
+
+pub(crate) fn foreign(details: [Option<&str>; 3]) -> ForeignDetails {
+    let [amount, currency, exchange_rate] = details.map(|text| text.map(str::to_owned));
+    ForeignDetails {
+        amount,
+        currency,
+        exchange_rate,
     }
 }
 
@@ -26,6 +45,7 @@ pub(crate) fn refund() -> PostedTransaction {
         amount: Money::from_cents(7, Currency::Cad),
         description: "SYNTHETIC REFUND".to_owned(),
         bank_id: None,
+        foreign: ForeignDetails::default(),
     }
 }
 
@@ -74,6 +94,7 @@ pub(crate) fn rows_of(transactions: &[PostedTransaction]) -> Vec<ExportedRow> {
             cents: transaction.amount.cents(),
             description: transaction.description.clone(),
             bank_id: transaction.bank_id.clone(),
+            foreign: transaction.foreign.clone(),
         },
     });
     rows.collect()

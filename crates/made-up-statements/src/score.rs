@@ -13,6 +13,7 @@ pub struct Score {
     pub wrong_amounts: usize,
     pub wrong_directions: usize,
     pub wrong_descriptions: usize,
+    pub wrong_foreign_details: usize,
 }
 
 struct Comparison {
@@ -20,6 +21,7 @@ struct Comparison {
     same_amount: bool,
     same_direction: bool,
     same_description: bool,
+    same_foreign_details: bool,
 }
 
 impl Score {
@@ -72,6 +74,10 @@ impl Score {
         count(&mut self.wrong_amounts, !comparison.same_amount);
         count(&mut self.wrong_directions, !comparison.same_direction);
         count(&mut self.wrong_descriptions, !comparison.same_description);
+        count(
+            &mut self.wrong_foreign_details,
+            !comparison.same_foreign_details,
+        );
     }
 }
 
@@ -82,6 +88,7 @@ impl Comparison {
             same_amount: known.amount == proposed.amount,
             same_direction: known.direction == proposed.direction,
             same_description: proposed.description.contains(known.description),
+            same_foreign_details: known.foreign_details() == proposed.foreign,
         }
     }
 
