@@ -38,35 +38,50 @@ jobs:
     needs: conditions
     uses: ./.github/workflows/ci.yml
 
-  homebrew:
+  programs:
     needs: conditions
-    uses: ./.github/workflows/homebrew.yml
+    uses: ./.github/workflows/programs.yml
 
   draft:
     if: github.ref_type == 'tag'
-    needs: [checks, homebrew]
+    needs: [checks, programs]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      attestations: write
       contents: write
+      id-token: write
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
     steps:
+      - name: Check out the code with actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - name: Get the notes with actions/download-artifact v8.0.2
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: notes
+      - name: Get the programs with actions/download-artifact v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: program-*
+          merge-multiple: true
+          path: release
+      - name: Add the installer and the checksums
+        working-directory: release
+        run: |
+          cp ../scripts/install.sh .
+          sha256sum statementproof-*.tar.gz install.sh >SHA256SUMS
+      - name: Sign where the files come from with actions/attest v4.2.2
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-checksums: release/SHA256SUMS
       - name: Create a draft that a person publishes
         env:
           IS_CANDIDATE: ${{ contains(github.ref_name, '-rc.') }}
         run: |
           gh release create "$TAG" --draft --verify-tag --title "StatementProof ${TAG#v}" \
-            --notes-file notes.md --prerelease="$IS_CANDIDATE"
-      - name: Show the lines that the Homebrew formula needs
-        run: |
-          source="https://github.com/$GH_REPO/archive/refs/tags/$TAG.tar.gz"
-          curl --fail --silent --show-error --location --output source.tar.gz "$source"
-          checksum=$(sha256sum source.tar.gz | cut -d ' ' -f 1)
-          printf '```ruby\nurl "%s"\nsha256 "%s"\n```\n' "$source" "$checksum" >>"$GITHUB_STEP_SUMMARY"
+            --notes-file notes.md --prerelease="$IS_CANDIDATE" release/*

@@ -23,7 +23,7 @@ Then choose one of three ways. All of them use the version of Rust in `rust-tool
 
 | Way | What to do | What you get |
 | --- | --- | --- |
-| **Nix** | Install [Nix](https://nixos.org/download/) with [flakes turned on](https://wiki.nixos.org/wiki/Flakes#Setup) and run `nix develop`. With [direnv](https://direnv.net/), run `direnv allow` once and the shell opens by itself. | Rust, a C compiler, rust-analyzer, prek, cargo-deny and cargo-mutants, without a virtual machine. Not for Macs with an Intel processor. |
+| **Nix** | Install [Nix](https://nixos.org/download/) with [flakes turned on](https://wiki.nixos.org/wiki/Flakes#Setup) and run `nix develop`. With [direnv](https://direnv.net/), run `direnv allow` once and the shell opens by itself. | Rust, a C compiler, rust-analyzer, prek, cargo-deny, cargo-mutants and cargo-about, without a virtual machine. Not for Macs with an Intel processor. |
 | **Dev container** | Open the folder in VS Code with the [Dev Containers](https://code.visualstudio.com/docs/devcontainers/containers) extension, or in GitHub Codespaces | Rust, rust-analyzer and prek in Docker |
 | **rustup** | Install [rustup](https://rustup.rs/) and the build tools: `xcode-select --install` on macOS, `build-essential` on Ubuntu or Debian. Then run `cargo install --locked prek@0.6.2`. | Rust and prek. The other tools are listed under [Checks](#checks). |
 
@@ -51,7 +51,7 @@ The owner reviews and merges. CI has to pass first.
 
 - You keep the copyright of what you write, and you offer it under both licenses of the project, [MIT](LICENSE-MIT) and [Apache 2.0](LICENSE-APACHE). There is no other agreement to sign.
 - You confirm with `git commit --signoff` that you may do so, as described in the [Developer Certificate of Origin](https://developercertificate.org/). The name and email address in a commit become public.
-- Code from elsewhere needs a license from the list in `deny.toml`. Say in the pull request where it comes from.
+- Code from elsewhere needs a license from the lists in `deny.toml` and `about.toml`. Say in the pull request where it comes from.
 
 ## Rules for the code
 
@@ -101,7 +101,7 @@ Each script runs on your computer the same way as in CI.
 | `check_sign_off.sh <base branch>` | Whether every commit that is not on the base branch is [signed off](#contribution-terms) | |
 | `check_dependencies.sh` | Known flaws and unsuitable licenses in the dependencies | `cargo install --locked cargo-deny@0.22.3` |
 | `check_for_secrets.sh` | Secrets, and files that could be statements, in the whole history | Docker |
-| `check_homebrew_formula.sh` | Whether Homebrew can install StatementProof. CI runs it when the formula or the Rust version changes. It refuses to run elsewhere unless you allow it. | Homebrew |
+| `check_homebrew_formula.sh <folder with programs>` | Whether Homebrew can install StatementProof. CI runs it when something about installing changes. It refuses to run elsewhere unless you allow it. | Homebrew and Python |
 | `check_release.sh` | Whether the version, the changelog and the tag [fit together](docs/release/README.md#publishing-a-release) | |
 
 No check can recognize a real merchant or amount, so read the staged diff yourself before any commit.
@@ -121,6 +121,14 @@ No check can recognize a real merchant or amount, so read the staged diff yourse
 ### Good to know
 
 **Broken code.** A passing test can still miss a mistake. The script breaks each changed function in small ways and runs that crate's own tests. It works on copies of the checkout, and `JOBS=4` uses four at the same time. A break that no test notices is printed as `MISSED`. Add a test that fails for it, or delete the code if it does nothing. The script refuses to run while Git does not know a new Rust file, because it would skip that file. CI runs it on every pull request, against the branch it targets, in four parts at the same time. `PART=0/4` runs the first of them.
+
+**Ready-made programs.** The first script builds the program for your computer the way a release does, with the license texts of its libraries. It needs `cargo install --locked --features cli cargo-about@0.9.0` and [jq](https://jqlang.org/). The test then installs that program into a temporary home folder, connects it and exports a statement.
+
+```sh
+sh scripts/build_program.sh
+STATEMENTPROOF_RELEASE="file://$PWD/target/programs" cargo test \
+    --package statementproof-program --test program_tests ready_made_program_tests -- --ignored
+```
 
 **Docker.** The Docker setup has its own tests, which `check.sh` only compiles. CI runs them on every pull request and prints the measured performance.
 

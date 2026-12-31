@@ -14,7 +14,8 @@ Every change that you notice when you use StatementProof is listed here. The for
 - Ask you in a form inside the conversation when something is missing. The model never sees your answers.
 - Measure how well a model in Claude Code reads made-up statements, with `statementproof measure-model opus`.
 - Name any folder in the conversation. StatementProof asks you once whether it may read it. `statementproof folders` lists your permissions and takes them back.
-- Start without a configuration file. `statementproof setup` connects your assistant, and Homebrew installs the program.
+- Install a ready-made program in seconds, with Homebrew or with one line for `curl`, on macOS and Linux.
+- Connect Claude Code, Claude Desktop, Codex and the ChatGPT desktop app with `statementproof setup`. No configuration file is needed.
 - Use one workspace from several assistants at the same time.
 - Run on a home server in Docker, for assistants on your other devices.
 

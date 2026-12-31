@@ -11,6 +11,7 @@ on:
       - rust-toolchain.toml
       - scripts/check_dependencies.sh
       - scripts/check_tests_notice_broken_code.sh
+      - scripts/write_licenses.sh
       - .github/workflows/development-environments.yml
   workflow_dispatch:
 

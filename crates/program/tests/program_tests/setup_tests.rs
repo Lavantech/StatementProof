@@ -2,7 +2,7 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
-use serde_json::{Value, json};
+use serde_json::{Deserializer, Value, json};
 
 use crate::assistant::{ask_with, start};
 use crate::home::{CONFIG, Home};
@@ -19,7 +19,8 @@ fn mode(path: &Path) -> u32 {
 }
 
 fn server(output: &str) -> Value {
-    let settings: Value = serde_json::from_str(&output[output.find('{').unwrap()..]).unwrap();
+    let settings = Deserializer::from_str(&output[output.find('{').unwrap()..]);
+    let settings: Value = settings.into_iter().next().unwrap().unwrap();
     settings["mcpServers"]["statementproof"].clone()
 }
 
@@ -55,7 +56,7 @@ fn only_the_owner_can_read_what_the_first_use_creates() {
     let output = home.output("setup", &[]);
 
     let exports = home.path("StatementProof/exports");
-    assert!(output.starts_with(&format!("Exported files appear in {}\n", exports.display())));
+    assert!(output.contains(&format!("Exported files appear in {}\n", exports.display())));
     assert_eq!(mode(&home.path(DATABASE)), 0o600);
     for folder in [
         ".local/share/statementproof/personal",
@@ -106,17 +107,17 @@ fn claude_code_is_connected_for_every_project() {
 fn claude_code_can_refuse_or_be_left_alone() {
     let refusing = Home::with_claude_code(REFUSES);
     let output = refusing.output("setup", &[]);
-    assert!(output.contains("Claude Code was not changed: statementproof already exists\n"));
+    assert!(output.contains("Did not change Claude Code: statementproof already exists\n"));
 
     let left_alone = Home::with_claude_code(KEEPS_ITS_ARGUMENTS);
-    let output = left_alone.output("setup", &["--skip-claude-code"]);
+    let output = left_alone.output("setup", &["--skip", "claude-code"]);
     assert!(!output.contains("Claude Code"));
     assert!(!left_alone.path("arguments").exists());
 
     assert!(
         Home::new()
             .output("setup", &[])
-            .contains("Claude Code is not installed.")
+            .contains("Did not find Claude Code.\n")
     );
 }
 
@@ -144,7 +145,7 @@ fn a_configuration_at_another_place_is_used_and_passed_on() {
 
     assert_eq!(server(&output)["args"], json!(["mcp", "--config", config]));
     let shown = format!("Exported files appear in {}\n", exports.display());
-    assert!(output.starts_with(&shown), "{output}");
+    assert!(output.contains(&shown), "{output}");
     assert!(!home.path("StatementProof").exists());
 }
 

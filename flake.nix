@@ -62,6 +62,8 @@
             }))
             (neededBy ./scripts/check_dependencies.sh pkgs.cargo-deny)
             (neededBy ./scripts/check_tests_notice_broken_code.sh pkgs.cargo-mutants)
+            (neededBy ./scripts/write_licenses.sh pkgs.cargo-about)
+            pkgs.jq
             (exactly (lib.importTOML prekSettings).minimum_prek_version prekSettings pkgs.prek)
           ];
         };

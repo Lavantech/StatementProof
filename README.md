@@ -41,24 +41,34 @@ My bank already gives me a PDF that holds all of it. So StatementProof needs no 
 - **Hides your data from the AI.** Dates and the words of every statement stay readable, and [this list](docs/ai/README.md#what-the-assistant-sees-of-a-page) names the rest. No setting turns that off.
 - **Does not trust the AI.** The assistant only points to text on the page. StatementProof reads the amounts and dates itself and checks them.
 
-## Install
+## Quick start
 
-You need macOS or Linux and [Homebrew](https://brew.sh/).
+1. **Install it** on macOS or Linux, with [Homebrew](https://brew.sh/):
 
-```sh
-brew tap lavantech/statementproof https://github.com/Lavantech/StatementProof
-brew install --HEAD lavantech/statementproof/statementproof
-statementproof setup
-```
+   ```sh
+   brew tap lavantech/statementproof https://github.com/Lavantech/StatementProof
+   brew install lavantech/statementproof/statementproof
+   ```
 
-`setup` connects Claude Code if that is installed, and prints the settings for other assistants. You can also [install it with Cargo](docs/setup/README.md#install-without-homebrew) or run it on a [home server](docs/homelab/README.md) with Docker.
+   or without it:
 
-## Use it
+   ```sh
+   curl -fsSL https://github.com/Lavantech/StatementProof/releases/latest/download/install.sh | sh
+   ```
 
-1. Download your statements from your bank as PDF, into any folder.
-2. Tell your assistant: "Process all the statements in ~/Downloads/statements."
-3. Permit the folder the first time, and answer the form if another one opens.
-4. Import the file from `~/StatementProof/exports` into your budget program.
+2. **Connect your assistants.** This finds Claude Code, Claude Desktop, Codex and the ChatGPT desktop app. Restart yours afterwards. The `curl` line prints this command with its full path if your shell needs it.
+
+   ```sh
+   statementproof setup
+   ```
+
+3. **Ask for your statements** in a new conversation, wherever you saved them.
+
+   > Process all the statements in ~/Downloads/statements
+
+   You permit the folder once. The files for your budget program appear in `~/StatementProof/exports`.
+
+The two ways to install work from the first release on. Until then, [build it from source](docs/setup/README.md#build-it-from-source).
 
 ## What it supports
 
@@ -66,7 +76,7 @@ statementproof setup
 | --- | --- |
 | Statements | Credit card statements as PDF, in English and in CAD, USD or AUD. No scanned PDFs. |
 | Exports | [OFX, CSV and XLSX](docs/exports/README.md) |
-| Assistants | Claude Code and any other that supports the [Model Context Protocol](https://modelcontextprotocol.io/), with the model you chose there. It should be able to show [forms](docs/questions/README.md#an-assistant-without-forms). |
+| Assistants | Claude Code, Claude Desktop, Codex, the ChatGPT desktop app and any other that can start a local server of the [Model Context Protocol](https://modelcontextprotocol.io/), with the model you chose there. It should be able to show [forms](docs/questions/README.md#an-assistant-without-forms). A chatbot in the browser cannot reach a program on your computer. |
 | Systems | macOS and Linux, and Docker for a home server |
 
 ## Privacy

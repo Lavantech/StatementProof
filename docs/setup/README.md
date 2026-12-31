@@ -2,37 +2,52 @@
 
 StatementProof runs on your computer. Your assistant starts it and talks to it over standard input and output, so it opens no network port. To reach it from other devices, set up a [home server](../homelab/README.md) instead.
 
-## Install and connect
+## Install
 
-1. Install the program with [Homebrew](https://brew.sh/), on macOS or Linux. `--HEAD` builds the newest version from its source, because there is no release yet. The full name tells Homebrew that you trust this formula. The build takes a few minutes.
+**With [Homebrew](https://brew.sh/).** The full name tells Homebrew that you trust this formula.
 
-   ```sh
-   brew tap lavantech/statementproof https://github.com/Lavantech/StatementProof
-   brew install --HEAD lavantech/statementproof/statementproof
-   ```
+```sh
+brew tap lavantech/statementproof https://github.com/Lavantech/StatementProof
+brew install lavantech/statementproof/statementproof
+```
 
-2. Connect Claude Code, if it is installed.
+**Without Homebrew.** This line downloads the program for your system, compares it with its checksum and puts it into `~/.local/bin`. The licenses of the libraries inside go to `~/.local/share/doc/statementproof`. It needs no administrator rights and changes nothing else. [Read it](../../scripts/install.sh) first if you like.
 
-   ```sh
-   statementproof setup
-   ```
+```sh
+curl -fsSL https://github.com/Lavantech/StatementProof/releases/latest/download/install.sh | sh
+```
 
-3. For another assistant, copy the settings that `setup` prints into its MCP settings.
-4. Start a new conversation and name the folder with your PDF statements.
+Both work from the first release on.
 
-   > Process all the statements in ~/Downloads/statements
+### Build it from source
 
-   StatementProof asks you once whether it may read that folder. The files appear in `~/StatementProof/exports`.
-
-Your assistant [reads the statements](../ai/README.md) with the model that you chose there. StatementProof needs no API key and no model of its own.
-
-## Install without Homebrew
-
-Install [Rust](https://rustup.rs/) and build the program with Cargo. Then continue with step 2.
+This takes a few minutes. Install [Rust](https://rustup.rs/) and build the program with Cargo.
 
 ```sh
 cargo install --locked --git https://github.com/Lavantech/StatementProof statementproof-program
 ```
+
+## Connect your assistants
+
+```sh
+statementproof setup
+```
+
+It adds StatementProof to every assistant it finds and changes nothing else in their settings. Restart the assistant afterwards.
+
+| Assistant | What `setup` changes |
+| --- | --- |
+| Claude Code | It runs `claude mcp add` for all your projects |
+| Claude Desktop | `claude_desktop_config.json` |
+| Codex and the ChatGPT desktop app, which share their settings | `~/.codex/config.toml`. Codex waits ten minutes for an answer instead of one, so that you have time to fill in a form. |
+
+`--skip claude-code` leaves that assistant alone. The others are `claude-desktop` and `codex`. For any other assistant, copy the settings that `setup` prints. It has to run on your computer, because a chatbot in the browser cannot start a program there. An assistant on another device needs a [home server](../homelab/README.md).
+
+Then start a new conversation and name the folder with your PDF statements.
+
+> Process all the statements in ~/Downloads/statements
+
+StatementProof asks you once whether it may read that folder. The files appear in `~/StatementProof/exports`. Your assistant [reads the statements](../ai/README.md) with the model that you chose there. StatementProof needs no API key and no model of its own.
 
 ## Your folders
 
@@ -53,21 +68,33 @@ statementproof folders
 
 Write a [configuration file](../settings/README.md) when you want other places, several workspaces or another export format.
 
-Running `setup` again changes no statement and no database. `--skip-claude-code` leaves Claude Code alone. When others can read a folder from your configuration file, `setup` leaves it as it is, and every run says so.
+Running `setup` again changes no statement and no database. When others can read a folder from your configuration file, `setup` leaves it as it is, and every run says so.
 
 ## Update
 
 ```sh
-brew upgrade --fetch-HEAD statementproof
+brew upgrade statementproof
 ```
 
-With Cargo, run the install command again with `--force`. An update can change the database, and an older version cannot open it afterwards. So copy the database folder first.
+Without Homebrew, run the line that installed it again. With Cargo, add `--force`. An update can change the database, and an older version cannot open it afterwards. So copy the database folder first.
+
+## Check where a download comes from
+
+GitHub signs every file of a release when it is built from this repository. With the [GitHub CLI](https://cli.github.com/), you can check that for a file you downloaded.
+
+```sh
+gh attestation verify statementproof-aarch64-apple-darwin.tar.gz --repo Lavantech/StatementProof
+```
 
 ## When something does not work
+
+**Homebrew says that the Command Line Tools are too old.** Homebrew then installs nothing until macOS has updated them. Do that, or use the line without Homebrew, which does not need them.
 
 **The program does not start.** Run `statementproof mcp` in a terminal. It names the folder, workspace or setting that is wrong.
 
 **The folder cannot be read.** macOS protects some folders, such as Downloads, Documents and Desktop. Open System Settings, then **Privacy & Security** and **Files and Folders**, and allow the program in which your assistant runs, such as your terminal.
+
+**The assistant still starts an old copy.** Claude Code keeps the first connection it was given, and `setup` says that it already exists. Run `claude mcp remove --scope user statementproof` and then `statementproof setup`.
 
 **No form opens.** The assistant has to support forms, which the protocol calls elicitation. [Not every assistant does](../questions/README.md#an-assistant-without-forms).
 
