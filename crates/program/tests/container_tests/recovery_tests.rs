@@ -34,7 +34,7 @@ fn a_backup_restores_the_history_on_a_new_server() {
     let outbox = first.folder("exports");
     let exported = file_names(&outbox);
     assert_eq!(exported.len(), 2);
-    for name in exported {
+    for name in &exported {
         let mode = fs::metadata(outbox.join(name))
             .unwrap()
             .permissions()
@@ -56,11 +56,19 @@ fn a_backup_restores_the_history_on_a_new_server() {
     let (assistant, _) = second.start(&key);
 
     assert_eq!(assistant.read_every_page(), 0);
-    let exported = assistant.ask("export_statements", &json!({}));
-    assert_eq!(exported["exports"], json!([]));
-    assert_eq!(exported["waiting"], json!([]));
-    assistant.ask("export_statements", &json!({ "scope": "everything" }));
-    assert_eq!(file_names(&second.folder("exports")).len(), 2);
+    let restored = assistant.ask("export_statements", &json!({}));
+    let written = restored["exports"].as_array().unwrap();
+    assert_eq!(written.len(), 2);
+    for file in written {
+        assert_eq!(file["replaces_missing_file"], true);
+    }
+    assert_eq!(restored["waiting"], json!([]));
+    assert_eq!(file_names(&second.folder("exports")), exported);
+
+    let again = assistant.ask("export_statements", &json!({}));
+    assert_eq!(again["exports"], json!([]));
+    assert_eq!(again["already_exported"][0]["statements"], 2);
+    assert_eq!(file_names(&second.folder("exports")), exported);
 }
 
 #[test]
