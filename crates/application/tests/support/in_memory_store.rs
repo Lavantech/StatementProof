@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use statementproof_application::{
-    DecisionStore, ExportFormat, ItemResult, OwnerDecision, OwnerDecisions, ProposalStore,
-    ProposedPages, ProposedTransaction, PublishedFile, RecordedBalances, RecordedStatement,
-    StatementHistory, StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
+    DecisionStore, ExportFormat, FileState, ItemResult, OwnerDecision, OwnerDecisions,
+    ProposalStore, ProposedPages, ProposedTransaction, PublishedFile, RecordedBalances,
+    RecordedExport, RecordedStatement, StatementHistory, StatementKey, StatementRevision,
+    StoreProblem, VerifiedStatement,
 };
 use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
 
@@ -30,11 +31,13 @@ impl InMemoryStore {
         let contents = statement.contents();
         let mut earlier = self.recorded.iter();
         let earlier = earlier.find(|recorded| recorded.revision.key == contents.key);
-        let mut exported = earlier
-            .map(|recorded| recorded.exported.clone())
+        let mut exports = earlier
+            .map(|recorded| recorded.exports.clone())
             .unwrap_or_default();
-        for positions in exported.values_mut() {
-            positions.retain(|position| !changed.contains(position));
+        for export in &mut exports {
+            export
+                .positions
+                .retain(|position| !changed.contains(position));
         }
         self.recorded
             .retain(|recorded| recorded.revision.key != contents.key);
@@ -46,7 +49,7 @@ impl InMemoryStore {
             opening_balance: contents.opening_balance,
             closing_balance: contents.closing_balance,
             details: Some(statement.clone()),
-            exported,
+            exports,
         });
     }
 }
@@ -131,7 +134,7 @@ impl StatementHistory for InMemoryStore {
         exported: &StatementRevision,
         format: ExportFormat,
         positions: &BTreeSet<usize>,
-        _: &PublishedFile,
+        file: &PublishedFile,
     ) -> Result<(), StoreProblem> {
         if let Some(problem) = self.next_export_problem.take() {
             return Err(problem);
@@ -140,8 +143,13 @@ impl StatementHistory for InMemoryStore {
             .push((exported.clone(), format, positions.clone()));
         for recorded in &mut self.recorded {
             if recorded.revision == *exported {
-                let known = recorded.exported.entry(format).or_default();
-                known.extend(positions);
+                recorded.exports.push(RecordedExport {
+                    format,
+                    folder: Some(file.folder.clone()),
+                    file_name: file.name.clone(),
+                    positions: positions.clone(),
+                    state: FileState::NotChecked,
+                });
             }
         }
         Ok(())

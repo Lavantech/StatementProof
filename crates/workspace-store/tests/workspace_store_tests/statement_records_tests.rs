@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 
@@ -36,7 +36,7 @@ fn recorded(statement: &VerifiedStatement, revision: u32) -> RecordedStatement {
         opening_balance: contents.opening_balance,
         closing_balance: contents.closing_balance,
         details: Some(statement.clone()),
-        exported: BTreeMap::new(),
+        exports: Vec::new(),
     }
 }
 

@@ -226,7 +226,7 @@ async fn a_folder_that_cannot_hold_the_exports_gets_a_clear_answer() {
 }
 
 #[tokio::test]
-async fn a_folder_that_is_gone_is_asked_for_again() {
+async fn a_folder_that_something_else_replaced_is_asked_for_again() {
     let files = with_january();
     let folder = files.folder("budget");
     let shown = real_path(&files, "budget");
@@ -235,9 +235,11 @@ async fn a_folder_that_is_gone_is_asked_for_again() {
     let assistant = Assistant::connect_for(owner, &without_outbox(&files, ""), way).await;
     assistant.ask("ask_where_to_save", name(&folder)).await;
     fs::remove_dir(&folder).unwrap();
+    fs::write(&folder, "").unwrap();
     assistant.read_pages(Mood::Careful).await;
 
     assert_no_folder(&assistant).await;
+    fs::remove_file(&folder).unwrap();
     let answer = assistant.ask("ask_where_to_save", json!({})).await;
 
     assert_eq!(answer["permission"], "given");

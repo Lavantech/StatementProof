@@ -52,6 +52,7 @@ fn a_published_file_is_complete_and_private() {
     assert_eq!(
         published,
         PublishedFile {
+            folder: owner.outbox.clone(),
             name: "march-ba7816bf.ofx".to_owned(),
             fingerprint: Fingerprint::from_sha256(SHA256_OF_ABC),
         }

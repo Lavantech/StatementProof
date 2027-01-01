@@ -3,15 +3,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use statementproof_application::{
-    DecisionProblem, EvidenceMemory, ExportFormat, ExportScope, OwnerDecision, ProposalStore,
-    ProposedPages, RecordedStatement, StatementExport, StatementHistory, StatementIntake,
-    StatementReview, StoreProblem, TooManyFiles, decide, export_statements,
-    has_something_to_export, process_statements, review_statements, take_in_statements,
+    DecisionProblem, EarlierExports, EvidenceMemory, ExportFormat, ExportScope, OwnerDecision,
+    ProposalStore, ProposedPages, RecordedStatement, StatementExport, StatementHistory,
+    StatementIntake, StatementKey, StatementReview, StoreProblem, TooManyFiles,
+    check_exported_files, decide, export_statements, find_earlier_exports, has_something_to_export,
+    process_statements, review_statements, take_in_statements,
 };
 use statementproof_domain::Fingerprint;
 use statementproof_export_files::OfxCsvXlsx;
 use statementproof_pdf_statements::PdfStatementReader;
-use statementproof_statement_files::{StatementFolders, Workspace};
+use statementproof_statement_files::{SavedFiles, StatementFolders, Workspace};
 use statementproof_workspace_store::WorkspaceStore;
 
 use crate::assistant_reading::AssistantReading;
@@ -117,8 +118,16 @@ impl LocalWorkspace {
         )
     }
 
-    pub fn statements(&self) -> Result<Vec<RecordedStatement>, ProcessingProblem> {
-        Ok(self.store.statements()?)
+    pub fn statements(
+        &self,
+        in_folder: &BTreeSet<&StatementKey>,
+    ) -> Result<Vec<RecordedStatement>, ProcessingProblem> {
+        let mut recorded = self.store.statements()?;
+        let mut saved = SavedFiles::default();
+        check_exported_files(&mut recorded, in_folder, |folder, name| {
+            saved.is_gone(folder, name)
+        });
+        Ok(recorded)
     }
 
     pub fn process(&self) -> Result<StatementReview, ProcessingProblem> {
@@ -163,6 +172,16 @@ impl LocalWorkspace {
         asked_for: &BTreeSet<ExportFormat>,
     ) -> bool {
         has_something_to_export(scope, recorded, self.formats(asked_for))
+    }
+
+    #[must_use]
+    pub fn earlier_exports<'a>(
+        &self,
+        scope: ExportScope,
+        recorded: &'a [RecordedStatement],
+        asked_for: &BTreeSet<ExportFormat>,
+    ) -> Vec<EarlierExports<'a>> {
+        find_earlier_exports(scope, recorded, self.formats(asked_for))
     }
 
     pub fn export(

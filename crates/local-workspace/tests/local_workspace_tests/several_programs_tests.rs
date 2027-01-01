@@ -21,7 +21,7 @@ fn process_and_export(configuration: &Configuration, start: &Barrier) -> BTreeSe
     read_everything(Mood::Careful, &workspace);
     workspace.process().unwrap();
 
-    let recorded = workspace.statements().unwrap();
+    let recorded = workspace.statements(&BTreeSet::new()).unwrap();
     let exports = workspace.export(NewAndCorrected, &recorded, &BTreeSet::new());
     let files = exports
         .unwrap()

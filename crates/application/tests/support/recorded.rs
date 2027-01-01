@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use statementproof_application::{
-    PostedTransaction, RecordedStatement, StatementContents, StatementKey, StatementRevision,
-    VerifiedStatement,
+    ExportFormat, FileState, PostedTransaction, RecordedExport, RecordedStatement,
+    StatementContents, StatementKey, StatementRevision, VerifiedStatement,
 };
 use statementproof_domain::{
     AmountOwed, Currency, Date, ForeignDetails, MaskedAccount, Money, StatementPeriod,
@@ -69,6 +69,19 @@ pub(crate) fn recorded(statement: &VerifiedStatement) -> RecordedStatement {
         opening_balance: contents.opening_balance,
         closing_balance: contents.closing_balance,
         details: Some(statement.clone()),
-        exported: BTreeMap::new(),
+        exports: Vec::new(),
+    }
+}
+
+pub(crate) fn exported_as<const N: usize>(
+    format: ExportFormat,
+    positions: [usize; N],
+) -> RecordedExport {
+    RecordedExport {
+        format,
+        folder: Some("/exports".into()),
+        file_name: format!("card-1234.{}", format.code()),
+        positions: BTreeSet::from(positions),
+        state: FileState::NotChecked,
     }
 }

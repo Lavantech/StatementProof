@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use statementproof_application::{RecordedStatement, StatementKey, find_gaps};
 use statementproof_domain::{AmountOwed, Currency, Date, MaskedAccount, StatementPeriod};
 
@@ -107,7 +105,7 @@ fn a_corrected_balance_changes_the_answer() {
 fn a_statement_whose_transactions_were_forgotten_still_counts() {
     let forgotten = |statement| RecordedStatement {
         details: None,
-        exported: BTreeMap::new(),
+        exports: Vec::new(),
         ..statement
     };
 

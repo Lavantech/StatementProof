@@ -108,7 +108,8 @@ impl McpServer {
     ) -> Result<Json<StatementList>, ToolProblem> {
         let list = self.workspace.run(|workspace| {
             let intake = workspace.take_in()?;
-            Ok(StatementList::new(&intake, &workspace.statements()?))
+            let recorded = workspace.statements(&intake.recorded())?;
+            Ok(StatementList::new(&intake, &recorded))
         });
         list.await.map(Json)
     }
@@ -145,7 +146,8 @@ impl McpServer {
 
     #[tool(
         description = "Process the user's PDF statements and write each proven one as an \
-            OFX, CSV or XLSX file into the folder the user chose. When pages_to_read is not 0, call read_pages \
+            OFX, CSV or XLSX file into the folder the user chose. Files that were deleted since \
+            an earlier export are written again. When pages_to_read is not 0, call read_pages \
             until it returns no more pages, and then this tool again. It then asks the user in a \
             form for what the PDFs leave open and checks the answers. Statements that wait do not \
             hold back the others.",

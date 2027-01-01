@@ -47,6 +47,7 @@ pub struct StatementExport {
 pub struct ExportedFile {
     pub file: PublishedFile,
     pub transactions: usize,
+    pub replaces_missing_file: bool,
 }
 
 impl VerifiedStatement {
@@ -176,6 +177,7 @@ fn export_recorded(
     Ok(ExportedFile {
         file,
         transactions: positions.len(),
+        replaces_missing_file: recorded.is_missing_a_file(*format),
     })
 }
 

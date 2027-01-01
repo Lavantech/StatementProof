@@ -34,6 +34,7 @@ pub(crate) fn exported(transactions: usize) -> Value {
         "last_day": "2020-01-28",
         "format": "ofx",
         "transactions": transactions,
+        "replaces_missing_file": false,
         "problem": null
     }])
 }

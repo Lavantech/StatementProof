@@ -1,11 +1,13 @@
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use schemars::JsonSchema;
 use serde::Serialize;
 use statementproof_application::{
-    ExportProblem, OutboxProblem, RecordedStatement, ReviewCause, ReviewItem, StatementExport,
-    StatementReview,
+    EarlierExports, ExportProblem, OutboxProblem, RecordedStatement, ReviewCause, ReviewItem,
+    StatementExport, StatementReview,
 };
+use statementproof_local_workspace::shorten_home;
 
 use super::days::days;
 use super::statement_gaps::{Gap, gaps_in};
@@ -15,6 +17,8 @@ use crate::questions::Form;
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct ExportList {
     exports: Vec<ExportSummary>,
+    saved_in: Option<String>,
+    already_exported: Vec<AlreadyExported>,
     waiting: Vec<Waiting>,
     pages_to_read: usize,
     files_not_opened: usize,
@@ -48,7 +52,17 @@ struct ExportSummary {
     last_day: String,
     format: &'static str,
     transactions: usize,
+    replaces_missing_file: bool,
     problem: Option<Problem>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct AlreadyExported {
+    format: &'static str,
+    folder: Option<String>,
+    statements: usize,
+    first_day: String,
+    last_day: String,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -65,14 +79,20 @@ enum Problem {
 impl ExportList {
     pub(crate) fn new(
         exports: &[StatementExport],
+        earlier: Vec<EarlierExports<'_>>,
         waiting: Vec<Waiting>,
         pages_to_read: usize,
         review: &StatementReview,
         recorded: &[RecordedStatement],
         questions: Vec<Form>,
     ) -> Self {
+        let mut saved = exports
+            .iter()
+            .filter_map(|export| export.result.as_ref().ok());
         Self {
+            saved_in: saved.next().map(|exported| shown(&exported.file.folder)),
             exports: exports.iter().map(ExportSummary::new).collect(),
+            already_exported: earlier.into_iter().map(AlreadyExported::from).collect(),
             waiting,
             pages_to_read,
             files_not_opened: review.refused.len(),
@@ -98,16 +118,27 @@ impl Waiting {
 impl ExportSummary {
     fn new(export: &StatementExport) -> Self {
         let (first_day, last_day) = days(&export.key);
-        let (transactions, problem) = match &export.result {
-            Ok(exported) => (exported.transactions, None),
-            Err(problem) => (0, Some((*problem).into())),
-        };
+        let exported = export.result.as_ref();
+        let problem = exported.err().map(|problem| (*problem).into());
         Self {
             first_day,
             last_day,
             format: export.format.code(),
-            transactions,
+            transactions: exported.map_or(0, |exported| exported.transactions),
+            replaces_missing_file: exported.is_ok_and(|exported| exported.replaces_missing_file),
             problem,
+        }
+    }
+}
+
+impl From<EarlierExports<'_>> for AlreadyExported {
+    fn from(earlier: EarlierExports<'_>) -> Self {
+        Self {
+            format: earlier.format.code(),
+            folder: earlier.folder.map(shown),
+            statements: earlier.statements,
+            first_day: earlier.first_day.to_string(),
+            last_day: earlier.last_day.to_string(),
         }
     }
 }
@@ -123,6 +154,10 @@ impl From<ExportProblem> for Problem {
             ExportProblem::NotRecorded => Self::NotRecorded,
         }
     }
+}
+
+fn shown(folder: &Path) -> String {
+    shorten_home(folder).display().to_string()
 }
 
 fn printed_days(item: &ReviewItem) -> Option<(String, String)> {

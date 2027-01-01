@@ -10,7 +10,7 @@ You can also name the folder right away, or choose another one later. You confir
 
 > Process all the statements in ~/Downloads/statements and save the exports in ~/Documents/budget
 
-Files that were exported before stay where they are. To have them in the new folder too, ask the assistant to export everything again. `statementproof folders` shows the folder you chose. A [configuration file](../settings/README.md#folders-and-exports) can set it for good, and then nothing asks.
+Files that were exported before stay where they are, and the assistant tells you the folder when you export the same statements again. To have them in the new folder too, ask the assistant to export everything again. `statementproof folders` shows the folder you chose. A [configuration file](../settings/README.md#folders-and-exports) can set it for good, and then nothing asks.
 
 ## Formats
 
@@ -22,7 +22,9 @@ Files that were exported before stay where they are. To have them in the new fol
 
 ## What an export holds
 
-An export holds every transaction that is new or corrected since the last one. Each format remembers its own exports, so the first CSV after months of OFX holds everything. If you lost your files, ask the assistant to export everything again.
+An export holds every transaction that is new or corrected since the last one. Each format remembers its own exports, so the first CSV after months of OFX holds everything.
+
+StatementProof also looks whether the files of the statements you export still exist. When you deleted, moved or renamed them, it writes them again without asking, and the assistant says so. Importing such a file a second time can double its transactions, unless your bank prints transaction IDs and your finance program compares them. So leave imported files in their folder when you keep your statements in one place, or export only the folder with the new ones.
 
 StatementProof never overwrites a file and never invents a transaction ID. The ID is the one that your bank prints in a column such as "Reference number", or it is missing. Every file is read back and compared with the statement before it appears.
 

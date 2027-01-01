@@ -202,8 +202,18 @@ A gap never blocks an export. It is computed from what is recorded each time, so
 
 | Scope | Contents |
 | --- | --- |
-| `NewAndCorrected` | Only transactions whose current revision was never exported in this format. A statement without any is skipped. |
+| `NewAndCorrected` | Only transactions whose current revision is in no file of this format that counts. A statement without any is skipped. |
 | `Everything` | Every transaction of every statement. |
+
+`RecordedExport` names the file, its folder and the transactions in it, and its `FileState` says whether it counts. `check_exported_files` sets the state of the statements whose PDFs are processed.
+
+| `FileState` | When | Counts |
+| --- | --- | --- |
+| `NotChecked` | The PDF is not among the processed ones, or the details are forgotten, so that nothing could be written again | Yes |
+| `Exists` | The folder holds a file with this name. Also when the folder may not be read, or an older version did not note it. | Yes |
+| `Gone` | The folder does not exist, or it holds no file with this name | No |
+
+`find_earlier_exports` counts the statements whose files exist and that need no new one, by format and folder.
 
 For each statement and format it writes the file, reads it back through `ExportReader`, compares every field with the verified statement, hands the file to the `Outbox` and records the export with its format. The first problem stops that file, and the next one continues. An interruption between publishing and recording is harmless, because the same export gives the same file.
 
@@ -239,7 +249,7 @@ An incremental OFX file still states the full statement's period and closing bal
 
 A CSV cell cannot be marked as text. `CsvWriter` puts `'` before a description, a category or an ID that starts with `=`, `+`, `-` or `@`, and `CsvReader` takes it away again before the comparison. It does the same after a semicolon, a tab and a line break, where some spreadsheet programs start a new cell. An XLSX file names the balance date as its creation date, so the same statement always gives the same file.
 
-The outbox is the folder from the configuration, or the one the owner chose last. Nothing is exported before there is one. It adds the start of the file's SHA-256 fingerprint to its name, as in `card-1234-2026-12-14-139eeb3b.ofx`. The same export repeated is one file, and a different one gets a new name.
+The outbox is the folder from the configuration, or the one the owner chose last. Nothing is exported before there is one. A chosen folder that was deleted is created again at the same path. It adds the start of the file's SHA-256 fingerprint to its name, as in `card-1234-2026-12-14-139eeb3b.ofx`. The same export repeated is one file, and a different one gets a new name.
 
 ## Planned financial vocabulary
 

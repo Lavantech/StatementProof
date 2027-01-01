@@ -18,4 +18,4 @@ pub use private_file::write_private_file;
 pub use private_panics::hide_panic_messages;
 pub use server_settings::{HomeAddress, ServerSettings, known_hosts};
 pub use setup_problem::SetupProblem;
-pub use statementproof_statement_files::{PlannedFolder, UnusableFolder};
+pub use statementproof_statement_files::{PlannedFolder, UnusableFolder, shorten_home};

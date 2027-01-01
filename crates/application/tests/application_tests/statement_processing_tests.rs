@@ -72,6 +72,26 @@ fn a_pdf_that_is_already_recorded_is_not_recorded_again() {
     let review = process_statements(intake(vec![known]), &RULES, &mut store).unwrap();
 
     assert_eq!(review.items[0].assessment.result, Unchanged(key("1234")));
+    assert_eq!(review.recorded(), BTreeSet::from([&key("1234")]));
+}
+
+#[test]
+fn a_review_names_every_statement_it_recorded() {
+    let mut store = InMemoryStore::default();
+    let restated = pdf(3, "CAFE NORTH", |evidence| {
+        evidence.opening_balance = found_on_page_one(OPENING_CENTS + 100);
+        evidence.closing_balance = found_on_page_one(CLOSING_CENTS + 100);
+    });
+
+    for known in [pdf(1, "CAFE", |_| {}), pdf(2, "CAFE", |_| {}), restated] {
+        let mut damaged = pdf(9, "CAFE", |_| {});
+        damaged.evidence = Err(NoEvidence::Problem(EvidenceProblem::Damaged));
+        let intake = read(vec![known, damaged], &mut store);
+
+        let review = process_statements(intake, &RULES, &mut store).unwrap();
+
+        assert_eq!(review.recorded(), BTreeSet::from([&key("1234")]));
+    }
 }
 
 #[test]

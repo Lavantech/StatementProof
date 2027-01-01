@@ -4,9 +4,10 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use statementproof_application::ExportFormat::{Csv, Ofx};
+use statementproof_application::{FileState, StatementHistory};
 use statementproof_workspace_store::Retention;
 
-use crate::exports::export_as;
+use crate::exports::{FOLDER, export_as};
 use crate::state::{State, cafe, key, record, statement};
 
 #[test]
@@ -42,7 +43,7 @@ fn the_choice_ends_with_a_workspace_that_keeps_nothing() {
 }
 
 #[test]
-fn every_exported_file_is_known_by_its_name() {
+fn every_exported_file_is_known_by_its_name_and_folder() {
     let state = State::new();
     let mut store = state.open();
     assert_eq!(store.exported_files(), Ok(BTreeSet::new()));
@@ -53,4 +54,12 @@ fn every_exported_file_is_known_by_its_name() {
 
     let names = BTreeSet::from(["card-1234.csv".to_owned(), "card-1234.ofx".to_owned()]);
     assert_eq!(store.exported_files(), Ok(names));
+    let statements = store.statements().unwrap();
+    let files = statements[0].exports.iter().map(|export| {
+        assert_eq!(export.state, FileState::NotChecked);
+        assert_eq!(export.folder.as_deref(), Some(Path::new(FOLDER)));
+        (export.format, export.file_name.as_str())
+    });
+    let expected = [(Ofx, "card-1234.ofx"), (Csv, "card-1234.csv")];
+    assert_eq!(files.collect::<Vec<_>>(), expected);
 }

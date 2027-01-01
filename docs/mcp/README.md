@@ -15,7 +15,7 @@ No tool can approve a statement, change a transaction or change a setting. The a
 
 ## What the assistant sees
 
-Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number or a file name. A folder stands only in the question about it, when the assistant shows no forms. So the assistant does not know the folder you type into a form, and says only that the files are where you chose. On a page to read, [codes stand in their place](../ai/README.md#what-the-assistant-sees-of-a-page). The dates on a page are readable, and the other answers name only the first and last day of a statement and of the days without one.
+Everything in an answer reaches the assistant, and usually the company that runs its model. So answers hold only the fields below. They never hold a merchant, an amount, a balance, an account number or a file name. The folder of your exported files stands in the result of an export, so that the assistant can tell you where they are. Your home folder is shown as `~`, because its path holds your user name. A folder to read or to save in also stands in the question about it, when the assistant shows no forms. On a page to read, [codes stand in their place](../ai/README.md#what-the-assistant-sees-of-a-page). The dates on a page are readable, and the other answers name only the first and last day of a statement and of the days without one.
 
 A [form](../questions/README.md) shows more, such as file names, balances and the transactions that differ. It is for you and not for the model. The assistant's program shows it and sends your answer to StatementProof. With `may_pass_answers`, the questions and your answers reach the model instead. Transactions still do not.
 
@@ -73,7 +73,7 @@ Counts the files in every permitted folder and lists the recorded statements. It
 | `recorded_statements` | One entry per recorded statement, with the fields below |
 | `first_day`, `last_day` | Statement period |
 | `transactions` | Number of transactions, or null once their details were forgotten |
-| `not_exported` | How many of them were never exported in any format, or null |
+| `not_exported` | How many of them are in no exported file that still exists, or null |
 | `statement_gaps` | One entry for each two recorded statements that do not follow each other, with the fields below |
 | `reason` | `statement_missing` or `balances_contradict` |
 | `first_day`, `last_day` | The days without a statement. For `balances_contradict`, the last day of the earlier statement and the first day of the next one |
@@ -124,15 +124,22 @@ A page is given out three times at most, and a statement whose reading does not 
 
 Does everything from the files to the export except the reading. It processes every statement, [asks you](../questions/README.md) for what the PDFs leave open, checks your answers, and writes a file into [the folder you chose](#ask_where_to_save) for each recorded statement and format. A statement that still waits is left out and does not hold back the others.
 
-When there is something to save or to ask and you chose no folder yet, it returns `export_folder_required` and saves no file. The same happens when the folder you chose is gone.
+When there is something to save or to ask and you chose no folder yet, it returns `export_folder_required` and saves no file. A chosen folder that you deleted is created again without a question. When that is not possible, for example because its drive is not connected, it returns `export_folder_required` too.
+
+It looks for the files that it saved before. This concerns only the statements whose PDF is in the [folder](#the-folder) of the call, so nothing else comes back. When such a file is gone, it is written again into the folder you chose last. When it still exists, `already_exported` says where.
 
 While pages wait to be read, it exports what is already proven and asks nothing yet. The assistant then calls [`read_pages`](#read_pages) until no page is left, and this tool again.
 
-Input: [`folder`](#the-folder), `scope` and `formats`. The scope `new_and_corrected`, the default, leaves out every transaction exported before in the same format, also into another folder. `everything` repeats them. `formats` is a list of `ofx`, `csv` and `xlsx`. Without it, the formats from the configuration are used.
+Input: [`folder`](#the-folder), `scope` and `formats`. The scope `new_and_corrected`, the default, leaves out every transaction that is in an exported file of the same format, also in another folder. A file that is gone does not count. `everything` repeats them. `formats` is a list of `ofx`, `csv` and `xlsx`. Without it, the formats from the configuration are used.
 
 | Field | Meaning |
 | --- | --- |
-| `exports` | One entry per statement and format with something to export: `first_day` and `last_day` of the statement period, the `format`, the number of `transactions` in the file, and a `problem` or null |
+| `exports` | One entry per statement and format with something to export: `first_day` and `last_day` of the statement period, the `format`, the number of `transactions` in the file, `replaces_missing_file`, which is true when an earlier file with some of them is gone, and a `problem` or null |
+| `saved_in` | The folder with the files of this export, or null when none was written |
+| `already_exported` | The statements that need no new file, counted by format and folder, with the fields below. With the scope `everything` there are none. |
+| `format`, `folder` | The format of the files and the folder they were saved in. The folder is null when an older version saved them and did not note it. |
+| `statements` | How many statements have their files there |
+| `first_day`, `last_day` | The first day of the earliest and the last day of the latest of these statements |
 | `waiting` | One entry per statement that still waits: its `causes`, which are [explained here](../domain/README.md#review-causes), the `first_day` and `last_day` of the statement or null when they are not known, and the `question` |
 | `pages_to_read` | Pages that the assistant has to read before the export is complete |
 | `files_not_opened` | Number of PDF files StatementProof cannot open |
@@ -186,7 +193,7 @@ A call that cannot be answered returns one field, `error`.
 | `folder_not_readable` | The computer does not let StatementProof read this folder. [Setup](../setup/README.md#when-something-does-not-work) says what helps on macOS. |
 | `folder_not_writable` | StatementProof cannot create this folder or save a file in it |
 | `folder_in_the_way` | The folder contains, or is inside, the folder of the database |
-| `export_folder_required` | You have not chosen where to save the files, or the folder is gone. The assistant can ask you with [`ask_where_to_save`](#ask_where_to_save). |
+| `export_folder_required` | You have not chosen where to save the files, or the folder is gone and cannot be created again. The assistant can ask you with [`ask_where_to_save`](#ask_where_to_save). |
 | `full_path_required` | The path must start with `/` or `~/` |
 | `too_many_files` | The folder, or all permitted folders together, hold more than 10,000 files and folders |
 | `state_unavailable` | The database could not be read or written. The disk may be full. |

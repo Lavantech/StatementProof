@@ -37,7 +37,7 @@ My bank already gives me a PDF that holds all of it. So StatementProof needs no 
 - **Works with any bank.** Almost every bank lets you download statements as PDF, and nothing here depends on the layout of one of them.
 - **Never guesses.** Every transaction has to be printed on the page, and every statement has to add up. If something is missing, it [asks you](docs/questions/README.md). If something contradicts, it does not export the statement.
 - **Leaves nothing out in silence.** It tells you about statements that wait, files it could not open and months that seem to be missing.
-- **Exports nothing twice.** Each export holds only what is new or corrected since the last one.
+- **Exports nothing twice.** Each export holds only what is new or corrected since the last one. A file that you deleted is written again.
 - **Hides your data from the AI.** Dates and the words of every statement stay readable, and [this list](docs/ai/README.md#what-the-assistant-sees-of-a-page) names the rest. No setting turns that off.
 - **Does not trust the AI.** The assistant only points to text on the page. StatementProof reads the amounts and dates itself and checks them.
 

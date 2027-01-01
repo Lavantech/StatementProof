@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use statementproof_domain::{Fingerprint, private_debug};
 
 pub trait Outbox: Sync {
@@ -19,6 +21,7 @@ pub enum OutboxProblem {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct PublishedFile {
+    pub folder: PathBuf,
     pub name: String,
     pub fingerprint: Fingerprint,
 }
