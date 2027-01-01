@@ -33,6 +33,7 @@ getrandom = "0.4"
 http = "1.6"
 http-body-util = "0.1"
 icu_properties = "2.4"
+iso_currency = "0.7"
 jiff = { version = "1.1", default-features = false }
 jsonc-parser = { version = "0.35", features = ["cst"] }
 ofx-kit = { version = "0.3", default-features = false }

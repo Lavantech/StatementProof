@@ -10,16 +10,16 @@ use statementproof_export_files::OfxCsvXlsx;
 use crate::made_up::{named, rows_of, write, write_text};
 
 const KINDS: [(Option<TransactionKind>, &str, TransactionType); 10] = [
-    (Some(Purchase), "Purchase", TransactionType::Debit),
+    (Some(Purchase), "Purchase", TransactionType::Pos),
     (Some(CashAdvance), "Cash advance", TransactionType::Cash),
     (Some(Interest), "Interest", TransactionType::Interest),
     (Some(Fee), "Fee", TransactionType::Fee),
-    (Some(OtherCharge), "Other charge", TransactionType::Debit),
-    (None, "", TransactionType::Debit),
+    (Some(OtherCharge), "Other charge", TransactionType::Other),
+    (None, "", TransactionType::Other),
     (Some(Payment), "Payment", TransactionType::Payment),
-    (Some(Refund), "Refund", TransactionType::Credit),
-    (Some(OtherCredit), "Other credit", TransactionType::Credit),
-    (None, "", TransactionType::Credit),
+    (Some(Refund), "Refund", TransactionType::Pos),
+    (Some(OtherCredit), "Other credit", TransactionType::Other),
+    (None, "", TransactionType::Other),
 ];
 const CREDITS: usize = 6;
 

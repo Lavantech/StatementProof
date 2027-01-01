@@ -20,13 +20,13 @@ pub(crate) fn kind_named(name: &str) -> Option<TransactionKind> {
     TransactionKind::iter().find(|kind| name_of(*kind) == name)
 }
 
-pub(crate) fn ofx_type(kind: Option<TransactionKind>, cents: i64) -> &'static str {
+pub(crate) fn ofx_type(kind: Option<TransactionKind>) -> &'static str {
     match kind {
+        Some(Purchase | Refund) => "POS",
         Some(CashAdvance) => "CASH",
         Some(Interest) => "INT",
         Some(Fee) => "FEE",
         Some(Payment) => "PAYMENT",
-        _ if cents < 0 => "DEBIT",
-        _ => "CREDIT",
+        Some(OtherCharge | OtherCredit) | None => "OTHER",
     }
 }

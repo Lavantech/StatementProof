@@ -10,7 +10,7 @@ Every change that you notice when you use StatementProof is listed here. The for
 - Check every statement before it is recorded. Every transaction has to be printed on the page, and all of them have to add up from the opening to the closing balance.
 - Export only what is new or corrected, as OFX, CSV or XLSX. Every file is read back and compared before it appears in your folder.
 - Keep the bank's own transaction ID when the PDF prints one, so that a budget program recognizes a transaction it already has. Nothing is made up when there is none.
-- Record the type of every transaction, such as a purchase, a cash advance or a payment, and the category when your bank prints one.
+- Record the type of every transaction, such as a purchase, a cash advance or a payment, and the category when your bank prints one. OFX has no word for a purchase, so it is `POS` there and the note says `Purchase`.
 - Recognize a purchase in another currency. The foreign amount, its currency and the exchange rate are exported exactly as your bank prints them.
 - Warn when a statement seems to be missing between two others.
 - Ask you in a form inside the conversation when something is missing. The model never sees your answers.

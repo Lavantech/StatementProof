@@ -69,7 +69,7 @@ Each crate has its own tests in `tests/`. These cover more than one crate.
 | Reading PDF | [pdf_oxide](https://crates.io/crates/pdf_oxide) |
 | Reading and writing several files at the same time | [rayon](https://crates.io/crates/rayon) |
 | Staying inside permitted folders and publishing a file in one step | [cap-std](https://crates.io/crates/cap-std), [cap-tempfile](https://crates.io/crates/cap-tempfile) |
-| Writing OFX and reading it back | [quick-xml](https://crates.io/crates/quick-xml), [roxmltree](https://crates.io/crates/roxmltree) |
+| Writing OFX and reading it back | [quick-xml](https://crates.io/crates/quick-xml), [roxmltree](https://crates.io/crates/roxmltree), [iso_currency](https://crates.io/crates/iso_currency) for the currency codes |
 | Writing CSV and reading it back | [csv](https://crates.io/crates/csv) |
 | Writing XLSX and reading it back | [rust_xlsxwriter](https://crates.io/crates/rust_xlsxwriter), [calamine](https://crates.io/crates/calamine) |
 | Storage and database versions | [rusqlite](https://crates.io/crates/rusqlite) with its bundled SQLite, [rusqlite_migration](https://crates.io/crates/rusqlite_migration) |

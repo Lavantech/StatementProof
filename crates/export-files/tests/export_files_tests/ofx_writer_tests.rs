@@ -4,7 +4,9 @@ use statementproof_application::ExportFormat::Ofx;
 use statementproof_application::PostedTransaction;
 use statementproof_domain::{Currency, Money};
 
-use crate::made_up::{foreign, named, purchase as accented_purchase, purchase_abroad, write_text};
+use crate::made_up::{
+    foreign, named, purchase as accented_purchase, purchase_abroad, write, write_text,
+};
 
 const LONG_NAME: &str = "REFUND FROM A SHOP WITH A RATHER LONG NAME";
 
@@ -35,9 +37,9 @@ const EXPECTED: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 </CCACCTFROM>
 <BANKTRANLIST>
 <DTSTART>20260301120000</DTSTART>
-<DTEND>20260331120000</DTEND>
+<DTEND>20260401120000</DTEND>
 <STMTTRN>
-<TRNTYPE>DEBIT</TRNTYPE>
+<TRNTYPE>POS</TRNTYPE>
 <DTPOSTED>20260305120000</DTPOSTED>
 <DTUSER>20260304120000</DTUSER>
 <TRNAMT>-1234.05</TRNAMT>
@@ -46,7 +48,7 @@ const EXPECTED: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <MEMO>Purchase</MEMO>
 </STMTTRN>
 <STMTTRN>
-<TRNTYPE>CREDIT</TRNTYPE>
+<TRNTYPE>POS</TRNTYPE>
 <DTPOSTED>20260309120000</DTPOSTED>
 <TRNAMT>0.07</TRNAMT>
 <NAME>REFUND FROM A SHOP WITH A RATHER</NAME>
@@ -186,6 +188,8 @@ fn a_rate_is_only_given_to_programs_when_it_leads_to_the_charge() {
         (["1002.80", "€", "1.23060"], false),
         (["1002.80", "eur", "1.23060"], false),
         (["1002.80", "EURO", "1.23060"], false),
+        (["1002.80", "VND", "1.23060"], true),
+        (["1002.80", "RMB", "1.23060"], false),
     ] {
         let abroad = PostedTransaction {
             foreign: foreign(details.map(Some)),
@@ -203,6 +207,17 @@ fn a_name_is_never_cut_inside_a_character_or_left_with_a_space() {
     assert!(accents.contains(&format!("<NAME>{}</NAME>", "É".repeat(32))));
     let space_at_the_cut = write_text(Ofx, &[named("SYNTHETIC GROCER ON THE CORNERS OF MAIN")]);
     assert!(space_at_the_cut.contains("<NAME>SYNTHETIC GROCER ON THE CORNERS</NAME>"));
+}
+
+#[test]
+fn a_memo_longer_than_ofx_allows_does_not_fit() {
+    let longest = format!(
+        "{LONG_NAME}{}",
+        "É".repeat(255 - LONG_NAME.len() - " | Refund".len())
+    );
+    let file = write_text(Ofx, &[named(&longest)]);
+    assert!(file.contains(&format!("<MEMO>{longest} | Refund</MEMO>")));
+    assert_eq!(write(Ofx, &[named(&format!("{longest}É"))]), None);
 }
 
 #[test]
@@ -260,13 +275,13 @@ fn an_ofx_library_by_someone_else_reads_the_same_statement() {
         read,
         [
             (
-                TransactionType::Debit,
+                TransactionType::Pos,
                 "-1234.05".to_owned(),
                 "bank-1",
                 "SYNTHETIC CAFE"
             ),
             (
-                TransactionType::Credit,
+                TransactionType::Pos,
                 "0.07".to_owned(),
                 "bank-2",
                 "REFUND FROM A SHOP WITH A RATHER"

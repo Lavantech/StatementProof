@@ -35,7 +35,7 @@ Every transaction has a type: `Purchase`, `Cash advance`, `Interest`, `Fee`, `Ot
 A category is only there when your statement prints one, and it is exported exactly as printed. StatementProof never chooses a category. Your finance program does that better, because it knows your other accounts.
 
 - **CSV and XLSX** have a `Type` and a `Category` column.
-- **OFX** has its own list of types. A cash advance is `CASH`, interest is `INT`, a fee is `FEE` and a payment is `PAYMENT`. Every other charge is `DEBIT` and every other credit is `CREDIT`, because OFX has no better word for them. The note of the transaction always names the exact type and the category, such as `Purchase | Category Restaurants`.
+- **OFX** has its own list of types, without a word for a purchase. A purchase and a refund are `POS`, which stands for point of sale. A cash advance is `CASH`, interest is `INT`, a fee is `FEE` and a payment is `PAYMENT`. Everything else is `OTHER`. The note of the transaction always names the exact type and the category, such as `Purchase | Category Restaurants`.
 
 Many finance programs ignore the type of an OFX transaction but show its note, so you see the exact type there too. Whether you owe more or less always follows from the sign of the amount.
 
