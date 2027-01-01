@@ -19,14 +19,14 @@ use crate::processor::Processor;
 const OPENING: i64 = 1_000_000;
 const FIRST_ROW: usize = 6;
 const TYPES: [(TransactionKind, &str, &str); 8] = [
-    (Purchase, "Purchase", "DEBIT"),
+    (Purchase, "Purchase", "POS"),
     (CashAdvance, "Cash advance", "CASH"),
     (Interest, "Interest", "INT"),
     (Fee, "Fee", "FEE"),
-    (OtherCharge, "Other charge", "DEBIT"),
+    (OtherCharge, "Other charge", "OTHER"),
     (Payment, "Payment", "PAYMENT"),
-    (Refund, "Refund", "CREDIT"),
-    (OtherCredit, "Other credit", "CREDIT"),
+    (Refund, "Refund", "POS"),
+    (OtherCredit, "Other credit", "OTHER"),
 ];
 const CATEGORIES: [&str; 3] = ["Restaurants", "Travel, Hotels and Fun", "Home & Office"];
 

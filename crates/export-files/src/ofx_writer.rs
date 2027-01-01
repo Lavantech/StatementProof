@@ -3,7 +3,7 @@ use statementproof_application::{PostedTransaction, VerifiedExport};
 use statementproof_domain::Date;
 
 use crate::amount::from_cents;
-use crate::memo::{short_name, write_memo};
+use crate::memo::{is_too_long, short_name, write_memo};
 use crate::original_currency::OriginalCurrency;
 use crate::type_names::ofx_type;
 
@@ -15,7 +15,7 @@ const HEADER: &str = concat!(
 );
 const NO_REQUEST: &str = "0";
 
-pub(crate) fn write_ofx(export: &VerifiedExport<'_>) -> Vec<u8> {
+pub(crate) fn write_ofx(export: &VerifiedExport<'_>) -> Option<Vec<u8>> {
     let signon = aggregate(
         "SONRS",
         &[
@@ -29,7 +29,7 @@ pub(crate) fn write_ofx(export: &VerifiedExport<'_>) -> Vec<u8> {
         &[
             element("TRNUID", NO_REQUEST),
             success(),
-            credit_card_statement(export),
+            credit_card_statement(export)?,
         ],
     );
     let document = aggregate(
@@ -39,25 +39,23 @@ pub(crate) fn write_ofx(export: &VerifiedExport<'_>) -> Vec<u8> {
             aggregate("CREDITCARDMSGSRSV1", &[response]),
         ],
     );
-    format!("{HEADER}{document}").into_bytes()
+    Some(format!("{HEADER}{document}").into_bytes())
 }
 
-fn credit_card_statement(export: &VerifiedExport<'_>) -> String {
+fn credit_card_statement(export: &VerifiedExport<'_>) -> Option<String> {
     let statement = export.statement();
     let period = statement.key.period;
     let account = format!("XXXX{}", statement.key.account.last_digits());
+    let day_after = period.last().tomorrow().ok()?;
     let mut transactions = vec![
         element("DTSTART", &noon(period.first())),
-        element("DTEND", &noon(period.last())),
+        element("DTEND", &noon(day_after)),
     ];
-    transactions.extend(
-        export
-            .transactions()
-            .iter()
-            .map(|posted| transaction(posted)),
-    );
+    for posted in export.transactions() {
+        transactions.push(transaction(posted)?);
+    }
     let owed = statement.closing_balance.cents();
-    aggregate(
+    Some(aggregate(
         "CCSTMTRS",
         &[
             element("CURDEF", statement.key.currency.code()),
@@ -71,13 +69,13 @@ fn credit_card_statement(export: &VerifiedExport<'_>) -> String {
                 ],
             ),
         ],
-    )
+    ))
 }
 
-fn transaction(transaction: &PostedTransaction) -> String {
+fn transaction(transaction: &PostedTransaction) -> Option<String> {
     let cents = transaction.amount.cents();
     let mut fields = vec![
-        element("TRNTYPE", ofx_type(transaction.kind, cents)),
+        element("TRNTYPE", ofx_type(transaction.kind)),
         element("DTPOSTED", &noon(transaction.posted)),
     ];
     if let Some(transacted) = transaction.transacted {
@@ -88,7 +86,11 @@ fn transaction(transaction: &PostedTransaction) -> String {
         fields.push(element("FITID", bank_id));
     }
     fields.push(element("NAME", &short_name(&transaction.description)));
-    if let Some(memo) = write_memo(transaction) {
+    let memo = write_memo(transaction);
+    if is_too_long(&memo) {
+        return None;
+    }
+    if !memo.is_empty() {
         fields.push(element("MEMO", &memo));
     }
     if let Some(original) = OriginalCurrency::of(&transaction.foreign, cents) {
@@ -96,7 +98,7 @@ fn transaction(transaction: &PostedTransaction) -> String {
         let code = element("CURSYM", original.code);
         fields.push(aggregate("ORIGCURRENCY", &[rate, code]));
     }
-    aggregate("STMTTRN", &fields)
+    Some(aggregate("STMTTRN", &fields))
 }
 
 fn success() -> String {

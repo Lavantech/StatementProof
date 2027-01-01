@@ -26,7 +26,7 @@ pub struct OfxCsvXlsx;
 impl ExportFiles for OfxCsvXlsx {
     fn write(&self, format: ExportFormat, export: &VerifiedExport<'_>) -> Option<Vec<u8>> {
         match format {
-            ExportFormat::Ofx => Some(write_ofx(export)),
+            ExportFormat::Ofx => write_ofx(export),
             ExportFormat::Csv => write_csv(export),
             ExportFormat::Xlsx => write_xlsx(export).ok(),
         }

@@ -11,6 +11,7 @@ statementproof-domain.workspace = true
 statementproof-application.workspace = true
 calamine.workspace = true
 csv.workspace = true
+iso_currency.workspace = true
 quick-xml.workspace = true
 roxmltree.workspace = true
 rust_decimal.workspace = true

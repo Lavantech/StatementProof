@@ -31,7 +31,7 @@ fn read_statement(ofx: Node<'_, '_>) -> Option<ExportedStatement> {
             .to_owned(),
         currency: text(child(statement, "CURDEF")?),
         first_day: date(child(list, "DTSTART")?)?,
-        last_day: date(child(list, "DTEND")?)?,
+        last_day: date(child(list, "DTEND")?)?.yesterday().ok()?,
         balance_cents: to_cents(&text(child(balance, "BALAMT")?))?,
         balance_date: date(child(balance, "DTASOF")?)?,
         transactions: transactions?,
@@ -50,7 +50,7 @@ fn read_transaction(node: Node<'_, '_>) -> Option<ExportedTransaction> {
         .map(|memo| read_memo(&name, &text(memo)))
         .unwrap_or_default();
     let description = full_name.unwrap_or_else(|| name.clone());
-    let is_consistent = text(child(node, "TRNTYPE")?) == ofx_type(kind, cents)
+    let is_consistent = text(child(node, "TRNTYPE")?) == ofx_type(kind)
         && description.starts_with(&name)
         && has_its_original_currency(node, &foreign, cents);
     if !is_consistent {

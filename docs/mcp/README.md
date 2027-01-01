@@ -151,7 +151,7 @@ Input: [`folder`](#the-folder), `scope` and `formats`. The scope `new_and_correc
 | Problem | Meaning |
 | --- | --- |
 | `details_forgotten` | Retention removed the transactions of this statement, and this format does not have all of them yet |
-| `does_not_fit_the_format` | The format cannot hold this statement, for example because an XLSX cell takes at most 32,767 characters |
+| `does_not_fit_the_format` | The format cannot hold this statement, for example because an OFX memo takes at most 255 characters and an XLSX cell 32,767 |
 | `file_failed_its_check` | The file did not read back the same, so it was not published |
 | `file_name_taken` | The folder has a different file with that name |
 | `outbox_unavailable` | The folder could not be written |

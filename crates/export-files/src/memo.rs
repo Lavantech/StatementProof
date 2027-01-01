@@ -5,6 +5,7 @@ use crate::foreign_note::{read_note, write_note};
 use crate::type_names::{kind_named, name_of};
 
 const LONGEST_NAME: usize = 32;
+const LONGEST_MEMO: usize = 255;
 const BETWEEN_NOTES: &str = " | ";
 const BEFORE_THE_CATEGORY: &str = " | Category ";
 
@@ -21,7 +22,7 @@ pub(crate) fn short_name(description: &str) -> String {
     start.trim_end().to_owned()
 }
 
-pub(crate) fn write_memo(transaction: &PostedTransaction) -> Option<String> {
+pub(crate) fn write_memo(transaction: &PostedTransaction) -> String {
     let mut memo = String::new();
     if is_longer_than_a_name(&transaction.description) {
         memo.push_str(&transaction.description);
@@ -38,8 +39,11 @@ pub(crate) fn write_memo(transaction: &PostedTransaction) -> Option<String> {
         memo.push_str(BETWEEN_NOTES);
         memo.push_str(&note);
     }
-    let memo = memo.strip_prefix(BETWEEN_NOTES).unwrap_or(&memo);
-    (!memo.is_empty()).then(|| memo.to_owned())
+    memo.strip_prefix(BETWEEN_NOTES).unwrap_or(&memo).to_owned()
+}
+
+pub(crate) fn is_too_long(memo: &str) -> bool {
+    memo.chars().count() > LONGEST_MEMO
 }
 
 pub(crate) fn read_memo(name: &str, memo: &str) -> Memo {

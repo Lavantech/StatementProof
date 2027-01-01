@@ -138,7 +138,7 @@ fn a_file_with_changed_details_never_reads_the_same() {
     let original = read(&file);
     assert!(original.is_some());
     for (from, to) in [
-        ("<TRNTYPE>DEBIT", "<TRNTYPE>FEE"),
+        ("<TRNTYPE>POS", "<TRNTYPE>FEE"),
         ("Category TRAVEL", "Category TRAVELS"),
         ("Category TRAVEL, FOOD | ", ""),
         ("amount 1,002.80", "amount 1,002.81"),
@@ -171,7 +171,7 @@ fn a_changed_file_never_reads_the_same() {
         ("<CURDEF>CAD", "<CURDEF>USD"),
         ("XXXX0234", "XXXX0235"),
         ("<DTSTART>20260301", "<DTSTART>20260302"),
-        ("<DTEND>20260331", "<DTEND>20260330"),
+        ("<DTEND>20260401", "<DTEND>20260331"),
         ("<BALAMT>-1233.98", "<BALAMT>1233.98"),
         ("<DTASOF>20260331", "<DTASOF>20260330"),
         ("<DTPOSTED>20260305", "<DTPOSTED>20260306"),
@@ -195,8 +195,8 @@ fn a_file_with_a_missing_or_impossible_part_is_refused() {
         ("CREDITCARDMSGSRSV1", "BANKMSGSRSV1"),
         ("LEDGERBAL", "AVAILBAL"),
         ("<ACCTID>XXXX0234", "<ACCTID>234"),
-        ("<TRNTYPE>DEBIT", "<TRNTYPE>CREDIT"),
-        ("<TRNTYPE>CREDIT", "<TRNTYPE>OTHER"),
+        ("<TRNTYPE>POS", "<TRNTYPE>DEBIT"),
+        ("<TRNTYPE>POS", "<TRNTYPE>OTHER"),
         ("<TRNAMT>-1234.05", "<TRNAMT>-1234.055"),
         ("<TRNAMT>-1234.05", "<TRNAMT>-1,234.05"),
         ("<DTPOSTED>20260305", "<DTPOSTED>20260230"),
