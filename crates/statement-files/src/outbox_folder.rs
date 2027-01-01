@@ -1,7 +1,7 @@
 use std::fs::{self, DirBuilder};
 use std::io::{self, Write};
 use std::os::unix::fs::DirBuilderExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cap_std::ambient_authority;
@@ -17,6 +17,7 @@ const FINGERPRINT_BYTES_IN_THE_NAME: usize = 4;
 
 #[derive(Debug, Clone)]
 pub struct OutboxFolder {
+    real_path: PathBuf,
     directory: Arc<Dir>,
 }
 
@@ -27,6 +28,7 @@ impl OutboxFolder {
         }
         let directory = Dir::open_ambient_dir(real_path, ambient_authority())?;
         Ok(Self {
+            real_path: real_path.to_path_buf(),
             directory: Arc::new(directory),
         })
     }
@@ -77,7 +79,11 @@ impl Outbox for OutboxFolder {
                 .map_err(|_| OutboxProblem::Unwritable)?,
             Err(_) => return Err(OutboxProblem::Unwritable),
         }
-        Ok(PublishedFile { name, fingerprint })
+        Ok(PublishedFile {
+            folder: self.real_path.clone(),
+            name,
+            fingerprint,
+        })
     }
 
     fn keep_published_files(&self) -> Result<(), OutboxProblem> {

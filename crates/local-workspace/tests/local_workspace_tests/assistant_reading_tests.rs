@@ -88,7 +88,7 @@ fn a_statement_that_the_assistant_reads_is_recorded_with_its_real_words() {
     assert_eq!(progress.mistakes, []);
     assert_eq!(home.waiting(), [0; 0]);
     assert!(matches!(home.process()[..], [ItemResult::New(_)]));
-    let statements = home.workspace.statements().unwrap();
+    let statements = home.workspace.statements(&BTreeSet::new()).unwrap();
     let statement = statements[0].details.as_ref().unwrap();
     let transactions = &statement.contents().transactions;
     let read: Vec<(&str, i64)> = transactions
@@ -213,7 +213,7 @@ fn a_pdf_is_given_up_after_three_wrong_answers_about_one_page() {
     }
 
     assert_eq!(home.process(), review([ReviewCause::PagesNotRead]));
-    assert_eq!(home.workspace.statements().unwrap(), []);
+    assert_eq!(home.workspace.statements(&BTreeSet::new()).unwrap(), []);
     assert!(home.allows_another(home.pdfs()[0]));
     assert_eq!(home.waiting(), [1]);
     read_everything(Mood::Careful, &home.workspace);

@@ -1,3 +1,4 @@
+use std::io;
 use std::path::{Path, PathBuf};
 
 use statementproof_application::StoreProblem;
@@ -35,7 +36,7 @@ impl LocalWorkspace {
     }
 
     pub fn saves_exports_in(&self, folder: &PlannedFolder) -> Result<bool, StoreProblem> {
-        Ok(self.has_outbox()? && self.export_folder()?.as_ref() == Some(&folder.real_path))
+        Ok(self.export_folder()?.as_ref() == Some(&folder.real_path) && self.has_outbox()?)
     }
 
     pub fn has_outbox(&self) -> Result<bool, StoreProblem> {
@@ -47,6 +48,15 @@ impl LocalWorkspace {
             return Ok(Some(outbox.clone()));
         }
         let chosen = self.store.export_folder()?;
-        Ok(chosen.and_then(|folder| OutboxFolder::open(&folder).ok()))
+        Ok(chosen.and_then(|folder| open_or_create_again(&folder).ok()))
+    }
+}
+
+fn open_or_create_again(chosen: &Path) -> io::Result<OutboxFolder> {
+    match plan_folder(chosen) {
+        Ok(planned) if planned.real_path == chosen && !planned.exists => {
+            OutboxFolder::create(chosen)
+        }
+        _ => OutboxFolder::open(chosen),
     }
 }

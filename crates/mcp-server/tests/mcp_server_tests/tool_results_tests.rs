@@ -35,6 +35,7 @@ fn january(problem: Option<&str>) -> Value {
         "last_day": "2020-01-28",
         "format": "ofx",
         "transactions": if problem.is_none() { 2 } else { 0 },
+        "replaces_missing_file": false,
         "problem": problem
     }])
 }
@@ -92,6 +93,8 @@ async fn every_statement_is_exported_or_waits_with_its_reasons() {
         assistant.export(json!({})).await,
         json!({
             "exports": january(None),
+            "saved_in": fs::canonicalize(files.folder("outbox")).unwrap(),
+            "already_exported": [],
             "waiting": [
                 {
                     "causes": ["pdf_unreadable"],

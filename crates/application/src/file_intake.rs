@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use rayon::iter::{IntoParallelIterator, ParallelIterator};
@@ -38,6 +38,18 @@ pub struct DuplicateFile {
 }
 
 impl StatementIntake {
+    #[must_use]
+    pub fn recorded(&self) -> BTreeSet<&StatementKey> {
+        let recorded = self
+            .statements
+            .iter()
+            .filter_map(|pdf| match &pdf.evidence {
+                Err(NoEvidence::AlreadyRecorded(key)) => Some(key),
+                _ => None,
+            });
+        recorded.collect()
+    }
+
     pub(crate) fn statement(&self, pdf: &Fingerprint) -> Option<&StatementPdf> {
         self.statements
             .iter()

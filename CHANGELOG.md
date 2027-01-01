@@ -17,6 +17,7 @@ Every change that you notice when you use StatementProof is listed here. The for
 - Measure how well a model in Claude Code reads made-up statements, with `statementproof measure-model opus`.
 - Name any folder in the conversation. StatementProof asks you once whether it may read it. `statementproof folders` lists your permissions and takes them back.
 - Choose where the exported files go. The first export asks you, or you name a folder in the conversation, and StatementProof creates it when it does not exist yet.
+- Get deleted files back. When you export the same statements again, StatementProof looks whether their files still exist. It writes missing ones again without asking, and the assistant tells you the folder of the others.
 - Install a ready-made program in seconds, with Homebrew or with one line for `curl`, on macOS and Linux.
 - Connect Claude Code, Claude Desktop, Codex and the ChatGPT desktop app with `statementproof setup`. No configuration file is needed.
 - Use StatementProof from several assistants at the same time.

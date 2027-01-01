@@ -157,7 +157,7 @@ Only your user account can read the copy, but it is not encrypted. Treat it like
 3. Copy your statements into `statements` again.
 4. Build and start it with `docker compose up --detach --build`.
 
-The assistant's key still works. Export once. The statements in the copy count as unchanged and are not exported again. Ask the assistant to export everything if the files in `exports` are lost.
+The assistant's key still works. Export once. The statements in the copy count as unchanged, and only the files that are missing in `exports` are written again.
 
 Without a copy, nothing is lost from your statements, but the history starts again. Every transaction then counts as new, your answers are gone, and the next export repeats everything.
 

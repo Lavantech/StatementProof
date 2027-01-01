@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -273,10 +273,11 @@ fn a_recorded_pdf_is_counted_but_never_read_again() {
             StatementPdf {
                 file: file("march.pdf"),
                 fingerprint: fingerprint("-1250"),
-                evidence: Err(NoEvidence::AlreadyRecorded(recorded)),
+                evidence: Err(NoEvidence::AlreadyRecorded(recorded.clone())),
             },
         ]
     );
+    assert_eq!(intake.recorded(), BTreeSet::from([&recorded]));
 }
 
 #[test]

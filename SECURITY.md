@@ -26,13 +26,13 @@ A file appears in the outbox complete or not at all. A file that is already ther
 
 There is one state folder with one SQLite file. It may not overlap any other folder. Only the owner's user account can read or write the file, and a link in its place is refused. A database that others can read, for example after a restore, becomes private when StatementProof opens it. The folder itself keeps the rights the owner gave it.
 
-The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs and balances of recorded statements, the answers of the owner, what the assistant read from a PDF, the last four digits of account numbers, fingerprints of source files, the names of exported files, and the paths of permitted folders and of the export folder. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
+The file is not encrypted. It holds the dates, amounts, descriptions, transaction IDs and balances of recorded statements, the answers of the owner, what the assistant read from a PDF, the last four digits of account numbers, fingerprints of source files, the names and folders of exported files, and the paths of permitted folders and of the export folder. It never holds a source document, a full account number or a source file name. Keep the state folder on an encrypted disk, and treat its backups like bank statements.
 
 [Retention](docs/architecture/README.md#storage-and-trust) can forget the transactions of a statement some days after their first export. It does so when the program starts and each time it processes statements, not in between. What the assistant read from its PDF is forgotten with them. SQLite then overwrites both in the file. Copies in backups, file system snapshots or unused disk blocks are out of its reach.
 
 ## Answering an assistant
 
-What an assistant sees usually leaves the computer, because its model runs elsewhere. So the MCP server answers with counts, reason codes, statement periods, the days between two statements that do not follow each other, and [pages with hidden words](#letting-the-assistant-read). [Every field](docs/mcp/README.md#what-the-assistant-sees) is listed, and a test fails when one is missing from that list. Another test looks for merchants, amounts, account digits, file names and folders in every answer.
+What an assistant sees usually leaves the computer, because its model runs elsewhere. So the MCP server answers with counts, reason codes, statement periods, the days between two statements that do not follow each other, the folder of the exported files, and [pages with hidden words](#letting-the-assistant-read). [Every field](docs/mcp/README.md#what-the-assistant-sees) is listed, and a test fails when one is missing from that list. Another test looks for merchants, amounts, account digits, file names and folders in every answer, and allows only the export folder in the result of an export.
 
 No tool approves a statement, changes a transaction or changes a setting. The state folder and the rule for missing posting dates come only from the configuration file, and so does the outbox when that file names one.
 
@@ -48,7 +48,9 @@ A wrong permission shows the assistant the pages of the PDFs in that folder with
 
 ## Choosing the export folder
 
-An export holds merchants and amounts, so it must not land where the owner does not expect it. An assistant can name a folder for the exports, also when a text it read told it to. So the name alone saves nothing. StatementProof shows the owner the real path in a form, or asks for a folder in one, before it creates anything or saves the first file. The answer stays valid for later exports until the owner chooses another folder. When a link takes the place of the folder later, StatementProof does not follow it and asks again.
+An export holds merchants and amounts, so it must not land where the owner does not expect it. An assistant can name a folder for the exports, also when a text it read told it to. So the name alone saves nothing. StatementProof shows the owner the real path in a form, or asks for a folder in one, before it creates anything or saves the first file. The answer stays valid for later exports until the owner chooses another folder. When a link takes the place of the folder later, StatementProof does not follow it and asks again. When the owner deletes the folder, the answer still counts, so StatementProof creates it again at the same path.
+
+The result of an export names this folder to the assistant, with `~` for the home folder, so that it can tell the owner where the files are. It never names a file, because a file name holds the last four digits of the account number.
 
 A permission to read a folder does not permit saving there. An assistant without forms has to ask in the conversation, as for [a folder to read](#permitting-a-folder). Let yours always ask before `ask_where_to_save` as well.
 

@@ -4,7 +4,8 @@ use statementproof_domain::{AmountOwed, Fingerprint, MaskedAccount, StatementPer
 
 use crate::transaction_pairing::merge_into_recorded;
 use crate::{
-    ExportFormat, ItemResult, PublishedFile, StatementContents, StatementKey, VerifiedStatement,
+    ExportFormat, FileState, ItemResult, PublishedFile, RecordedExport, StatementContents,
+    StatementKey, VerifiedStatement,
 };
 
 pub trait StatementHistory {
@@ -65,7 +66,7 @@ pub struct RecordedStatement {
     pub opening_balance: AmountOwed,
     pub closing_balance: AmountOwed,
     pub details: Option<VerifiedStatement>,
-    pub exported: BTreeMap<ExportFormat, BTreeSet<usize>>,
+    pub exports: Vec<RecordedExport>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,15 +94,29 @@ pub enum HistoryConflict {
 impl RecordedStatement {
     #[must_use]
     pub fn never_exported(&self) -> BTreeSet<usize> {
-        let mut positions = self.positions();
-        positions.retain(|position| !self.exported.values().any(|known| known.contains(position)));
-        positions
+        self.positions_outside(|_| true)
+    }
+
+    #[must_use]
+    pub fn not_exported(&self) -> BTreeSet<usize> {
+        self.positions_outside(|export| export.state != FileState::Gone)
     }
 
     pub(crate) fn not_exported_as(&self, format: ExportFormat) -> BTreeSet<usize> {
+        self.positions_outside(|export| export.format == format && export.state != FileState::Gone)
+    }
+
+    pub(crate) fn is_missing_a_file(&self, format: ExportFormat) -> bool {
+        let not_exported = self.not_exported_as(format);
+        self.exports
+            .iter()
+            .any(|export| export.format == format && !export.positions.is_disjoint(&not_exported))
+    }
+
+    fn positions_outside(&self, counts: impl Fn(&RecordedExport) -> bool) -> BTreeSet<usize> {
         let mut positions = self.positions();
-        if let Some(exported) = self.exported.get(&format) {
-            positions.retain(|position| !exported.contains(position));
+        for export in self.exports.iter().filter(|export| counts(export)) {
+            positions.retain(|position| !export.positions.contains(position));
         }
         positions
     }
@@ -109,7 +124,10 @@ impl RecordedStatement {
     pub(crate) fn positions(&self) -> BTreeSet<usize> {
         match &self.details {
             Some(statement) => (0..statement.contents().transactions.len()).collect(),
-            None => self.exported.values().flatten().copied().collect(),
+            None => {
+                let exported = self.exports.iter().flat_map(|export| &export.positions);
+                exported.copied().collect()
+            }
         }
     }
 }

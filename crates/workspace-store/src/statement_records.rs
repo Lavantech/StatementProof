@@ -13,7 +13,7 @@ use statementproof_domain::{
 };
 
 use crate::WorkspaceStore;
-use crate::export_records::insert_export;
+use crate::export_records::{insert_export, read_exports};
 use crate::statement_changes::{find_statement, insert_correction, insert_statement};
 use crate::stored_values::Stored;
 use crate::workspace_store::store_problem;
@@ -43,7 +43,6 @@ const TRANSACTIONS: &str = "
     FROM current_transactions
     WHERE statement = ?1
     ORDER BY position";
-const EXPORTED: &str = "SELECT format, position FROM current_exports WHERE statement = ?1";
 
 struct StatementRow {
     id: i64,
@@ -180,7 +179,7 @@ fn read_statements(
                 opening_balance: row.opening_balance,
                 closing_balance: row.closing_balance,
                 details,
-                exported: read_exported(connection, row.id)?,
+                exports: read_exports(connection, row.id).map_err(store_problem)?,
             })
         })
         .collect()
@@ -286,23 +285,4 @@ fn read_statement(
         transactions,
     };
     VerifiedStatement::from_record(contents).map_err(|_| StoreProblem::Damaged)
-}
-
-fn read_exported(
-    connection: &Connection,
-    statement: i64,
-) -> Result<BTreeMap<ExportFormat, BTreeSet<usize>>, StoreProblem> {
-    let mut query = connection.prepare_cached(EXPORTED).map_err(store_problem)?;
-    let rows = query
-        .query_map([statement], |row| {
-            let (Stored(format), position) = row.try_into()?;
-            Ok((format, position))
-        })
-        .map_err(store_problem)?;
-    let mut exported: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
-    for row in rows {
-        let (format, position) = row.map_err(store_problem)?;
-        exported.entry(format).or_default().insert(position);
-    }
-    Ok(exported)
 }

@@ -3,7 +3,7 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::Path;
 
-use statementproof_statement_files::{UnusableFolder, find_folder};
+use statementproof_statement_files::{UnusableFolder, find_folder, shorten_home};
 
 #[test]
 fn a_folder_is_found_by_its_real_path() {
@@ -28,6 +28,18 @@ fn a_tilde_stands_for_the_home_folder() {
         find_folder(Path::new("~/no such folder")),
         Err(UnusableFolder::NotFound)
     );
+}
+
+#[test]
+fn a_folder_is_shown_without_the_name_of_the_home_folder() {
+    let home = fs::canonicalize(home_dir().unwrap()).unwrap();
+
+    for (folder, shown) in [
+        (home.join("budget/2026"), "~/budget/2026"),
+        ("/volume/budget".into(), "/volume/budget"),
+    ] {
+        assert_eq!(shorten_home(&folder), Path::new(shown));
+    }
 }
 
 #[test]

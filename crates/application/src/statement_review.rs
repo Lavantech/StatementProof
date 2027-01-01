@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
+
 use crate::{
-    Assessment, AssessmentRules, OwnerDecision, OwnerDecisions, RefusedFile, StatementIntake,
-    StatementPdf, StatementRecords, StoreProblem, assess_pdf,
+    Assessment, AssessmentRules, ItemResult, OwnerDecision, OwnerDecisions, RefusedFile,
+    StatementIntake, StatementKey, StatementPdf, StatementRecords, StoreProblem, assess_pdf,
 };
 
 #[derive(Debug, Clone)]
@@ -29,6 +31,18 @@ pub fn review_statements(
 }
 
 impl StatementReview {
+    #[must_use]
+    pub fn recorded(&self) -> BTreeSet<&StatementKey> {
+        let results = self.items.iter().map(|item| &item.assessment.result);
+        let recorded = results.filter_map(|result| match result {
+            ItemResult::New(statement) => Some(&statement.contents().key),
+            ItemResult::Unchanged(key) => Some(key),
+            ItemResult::Corrected(correction) => Some(&correction.corrects.key),
+            ItemResult::NeedsReview(_) => None,
+        });
+        recorded.collect()
+    }
+
     pub(crate) fn of(
         intake: StatementIntake,
         decisions: &OwnerDecisions,

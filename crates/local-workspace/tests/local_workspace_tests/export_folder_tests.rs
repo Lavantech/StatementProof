@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use statementproof_application::ExportFormat::{Csv, Ofx};
@@ -47,11 +48,49 @@ fn the_chosen_folder_is_created_and_remembered() {
         assert_eq!(workspace.has_outbox(), Ok(true));
         assert_eq!(workspace.saves_exports_in(&first), Ok(true));
         assert_eq!(workspace.saves_exports_in(&second), Ok(false));
-        fs::remove_dir(&chosen).unwrap();
-        assert_eq!(workspace.has_outbox(), Ok(false));
-        assert_eq!(workspace.saves_exports_in(&first), Ok(false));
-        fs::create_dir(&chosen).unwrap();
     }
+    assert!(!files.folder("second").exists());
+}
+
+#[test]
+fn a_chosen_folder_that_was_deleted_is_created_again() {
+    let files = BankFiles::new();
+    let workspace = open(&files);
+    let folder = files.folder("budget/2026");
+    let planned = plan(&workspace, &folder);
+    workspace.save_exports_in(&planned).unwrap();
+
+    fs::remove_dir_all(files.folder("budget")).unwrap();
+    assert_eq!(workspace.has_outbox(), Ok(true));
+    assert!(folder.is_dir());
+
+    fs::remove_dir_all(files.folder("budget")).unwrap();
+    assert_eq!(workspace.saves_exports_in(&planned), Ok(true));
+    assert!(folder.is_dir());
+}
+
+#[test]
+fn a_link_or_a_file_in_place_of_the_chosen_folder_is_not_used() {
+    let files = BankFiles::new();
+    let workspace = open(&files);
+    let folder = files.folder("budget/2026");
+    let planned = plan(&workspace, &folder);
+    workspace.save_exports_in(&planned).unwrap();
+    let elsewhere = files.folder("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+
+    fs::remove_dir(&folder).unwrap();
+    symlink(&elsewhere, &folder).unwrap();
+    assert_eq!(workspace.has_outbox(), Ok(false));
+
+    fs::remove_dir_all(files.folder("budget")).unwrap();
+    symlink(&elsewhere, files.folder("budget")).unwrap();
+    assert_eq!(workspace.saves_exports_in(&planned), Ok(false));
+    assert_eq!(file_names(&elsewhere), [""; 0]);
+
+    fs::remove_file(files.folder("budget")).unwrap();
+    fs::write(files.folder("budget"), "").unwrap();
+    assert_eq!(workspace.has_outbox(), Ok(false));
 }
 
 #[test]
@@ -74,7 +113,7 @@ fn nothing_is_exported_before_a_folder_is_chosen() {
     files.add_month(0);
     let workspace = open(&files);
     let export = |format| {
-        let recorded = workspace.statements().unwrap();
+        let recorded = workspace.statements(&BTreeSet::new()).unwrap();
         workspace.export(NewAndCorrected, &recorded, &BTreeSet::from([format]))
     };
     assert_eq!(export(Ofx), Ok(Vec::new()));
@@ -86,12 +125,40 @@ fn nothing_is_exported_before_a_folder_is_chosen() {
     workspace.save_exports_in(&folder).unwrap();
 
     assert_eq!(export(Ofx).unwrap().len(), 1);
-    let recorded = workspace.statements().unwrap();
+    let recorded = workspace.statements(&BTreeSet::new()).unwrap();
     let is_left = |format| {
         workspace.has_something_to_export(NewAndCorrected, &recorded, &BTreeSet::from([format]))
     };
     assert_eq!([is_left(Ofx), is_left(Csv)], [false, true]);
     assert_eq!(file_names(&files.folder("chosen")).len(), 1);
+}
+
+#[test]
+fn an_earlier_export_is_named_while_its_file_exists() {
+    let files = BankFiles::new();
+    files.add_month(0);
+    let workspace = open(&files);
+    let folder = plan(&workspace, &files.folder("budget"));
+    workspace.save_exports_in(&folder).unwrap();
+    read_everything(Mood::Careful, &workspace);
+    let recorded = || {
+        let review = workspace.process().unwrap();
+        workspace.statements(&review.recorded()).unwrap()
+    };
+    let folders = || {
+        let recorded = recorded();
+        let earlier = workspace.earlier_exports(NewAndCorrected, &recorded, &BTreeSet::new());
+        let folders = earlier.iter().filter_map(|earlier| earlier.folder);
+        folders.map(Path::to_path_buf).collect::<Vec<_>>()
+    };
+    assert_eq!(folders(), [PathBuf::new(); 0]);
+
+    let exports = workspace.export(NewAndCorrected, &recorded(), &BTreeSet::new());
+
+    assert_eq!(exports.unwrap().len(), 1);
+    assert_eq!(folders(), [folder.real_path.clone()]);
+    fs::remove_dir_all(&folder.real_path).unwrap();
+    assert_eq!(folders(), [PathBuf::new(); 0]);
 }
 
 #[test]

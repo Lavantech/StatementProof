@@ -1,3 +1,6 @@
+use std::fs;
+use std::path::Path;
+
 use serde_json::{Value, json};
 use statementproof_made_up_statements::draw_pages;
 
@@ -63,6 +66,11 @@ fn shown(answer: &Value) -> String {
     shown
 }
 
+fn without(answer: &Value, folder: &Path) -> Value {
+    let shown = answer.to_string().replace(folder.to_str().unwrap(), "");
+    serde_json::from_str(&shown).unwrap()
+}
+
 fn assert_hides(answer: &Value, private: &[&str]) {
     let shown = shown(answer);
     for private in private {
@@ -96,8 +104,9 @@ async fn no_page_shows_a_merchant_an_account_number_or_an_amount() {
 }
 
 #[tokio::test]
-async fn no_other_answer_contains_statement_data_file_names_or_folders() {
+async fn no_other_answer_contains_statement_data_or_file_names() {
     let files = with_every_kind_of_statement();
+    let outbox = fs::canonicalize(files.folder("outbox")).unwrap();
     let assistant = Assistant::connect(&files.settings("")).await;
     let unread = assistant.call("export_statements", json!({})).await;
     assistant.read_pages(Mood::Careful).await;
@@ -120,13 +129,14 @@ async fn no_other_answer_contains_statement_data_file_names_or_folders() {
     let listed = answers[5]["structuredContent"].to_string();
     assert!(listed.contains("statement_missing"));
     for answer in answers {
+        let answer = without(&answer, &outbox);
         assert_hides(&answer, &PRINTED);
         assert_hides(&answer, &NAMES_OF_FILES);
     }
 }
 
 #[tokio::test]
-async fn no_answer_names_the_folder_that_the_user_typed() {
+async fn only_an_export_names_the_folder_that_the_user_typed() {
     let files = with_every_kind_of_statement();
     let folder = files.folder("budget");
     let owner = Owner::answering(move |shown, _| match shown {
@@ -146,6 +156,12 @@ async fn no_answer_names_the_folder_that_the_user_typed() {
     ] {
         let answer = assistant.call(tool, json!({})).await;
         assert_eq!(answer["structuredContent"]["error"], error);
-        assert_hides(&answer, &["budget"]);
+        let exports = &answer["structuredContent"]["exports"];
+        if exports.is_null() {
+            assert_hides(&answer, &["budget"]);
+        } else {
+            let saved_in = answer["structuredContent"]["saved_in"].as_str().unwrap();
+            assert!(saved_in.ends_with("/budget"), "{answer}");
+        }
     }
 }

@@ -39,7 +39,7 @@ impl Home {
     }
 
     fn export(&self, scope: ExportScope) -> Vec<StatementExport> {
-        let recorded = self.workspace.statements().unwrap();
+        let recorded = self.workspace.statements(&BTreeSet::new()).unwrap();
         let exports = self.workspace.export(scope, &recorded, &BTreeSet::new());
         exports.unwrap()
     }
@@ -83,7 +83,10 @@ fn proven_statements_are_recorded_and_can_be_exported() {
         results[..],
         [ItemResult::New(_), ItemResult::New(_)]
     ));
-    assert_eq!(home.workspace.statements().unwrap().len(), 2);
+    assert_eq!(
+        home.workspace.statements(&BTreeSet::new()).unwrap().len(),
+        2
+    );
     assert_eq!(home.export(NewAndCorrected).len(), 2);
     assert_eq!(home.export(NewAndCorrected), []);
     assert_eq!(home.export(Everything).len(), 2);
@@ -104,7 +107,11 @@ fn processing_forgets_the_details_of_an_old_export() {
     let home = Home::new(with_months(1), settings);
     home.process();
     home.export(NewAndCorrected);
-    let has_details = || home.workspace.statements().unwrap()[0].details.is_some();
+    let has_details = || {
+        home.workspace.statements(&BTreeSet::new()).unwrap()[0]
+            .details
+            .is_some()
+    };
     assert!(has_details());
 
     home.process();

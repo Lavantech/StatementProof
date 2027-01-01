@@ -2,6 +2,7 @@ mod ai_proposal;
 mod assessment;
 mod confirmation;
 mod confirmed_statement;
+mod earlier_exports;
 mod entry_matching;
 mod evidence_memory;
 mod export_format;
@@ -14,6 +15,7 @@ mod page_reading;
 mod printed_text;
 mod proposed_row;
 mod reconciliation;
+mod recorded_export;
 mod review_cause;
 mod statement_evidence;
 mod statement_export;
@@ -29,6 +31,7 @@ pub use ai_proposal::{ProposalStore, ProposedPages, ProposedTransaction};
 pub use assessment::{Assessment, AssessmentRules, ItemResult, StatementRecords, assess_pdf};
 pub use confirmation::Confirmation;
 pub use confirmed_statement::ConfirmedStatement;
+pub use earlier_exports::{EarlierExports, find_earlier_exports};
 pub use evidence_memory::EvidenceMemory;
 pub use export_format::{ExportFiles, ExportFormat};
 pub use exported_contents::{
@@ -49,6 +52,7 @@ pub use page_reading::{
 pub use printed_text::{BETWEEN_COLUMNS, PrintedPage, PrintedText};
 pub use proposed_row::{ProposalReader, ProposedRow, RowProblem};
 pub use reconciliation::{Reconciliation, reconcile};
+pub use recorded_export::{FileState, RecordedExport, check_exported_files};
 pub use review_cause::{Finding, ReviewCause, StatementFact};
 pub use statement_evidence::{
     Candidate, Evidence, EvidenceProblem, EvidenceReader, PrintedDates, StatementEntry,

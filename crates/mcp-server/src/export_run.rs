@@ -131,7 +131,7 @@ impl ExportRun {
     pub(crate) fn go_on(&mut self, export: Export<'_>) -> Result<Step, ToolProblem> {
         let review = export.workspace.process()?;
         let unread = export.workspace.pages_waiting(&review)?;
-        let recorded = export.workspace.statements()?;
+        let recorded = export.workspace.statements(&review.recorded())?;
         let is_time_to_ask =
             export.asking == Asking::InForms && !self.progress.is_stopped && unread.is_empty();
         let mut forms = if is_time_to_ask {
@@ -198,9 +198,9 @@ impl ExportRun {
         recorded: &[RecordedStatement],
         unread: &UnreadPages,
     ) -> Result<Step, ToolProblem> {
-        let exports = export
-            .workspace
-            .export(export.scope, recorded, &export.formats)?;
+        let (workspace, scope, formats) = (export.workspace, export.scope, &export.formats);
+        let earlier = workspace.earlier_exports(scope, recorded, formats);
+        let exports = workspace.export(scope, recorded, formats)?;
         let mut waiting = Vec::new();
         let mut questions = Vec::new();
         for item in &review.items {
@@ -223,6 +223,7 @@ impl ExportRun {
         export.asked.remember(&questions);
         Ok(Step::Done(ExportList::new(
             &exports,
+            earlier,
             waiting,
             unread.values().sum(),
             review,

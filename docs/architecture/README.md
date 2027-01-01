@@ -8,7 +8,7 @@ StatementProof is a Rust Cargo workspace that turns local credit card statements
 2. **Read the PDF twice.** Code reads the period, the balances, the account and the transactions it recognizes. Then the owner's assistant reads all transactions, page by page, with names and amounts hidden.
 3. **Verify.** Find every text of the assistant on the page, compare its transactions with the ones that code found, and compare the balances with the sum. The arithmetic is exact. A correct total alone is not enough.
 4. **Compare with the history.** A clear correction becomes a new revision. An unclear one waits for the owner, and other statements go on.
-5. **Export.** Write what is new or corrected, read the file back with other code, compare it, publish it in one step and remember what it held.
+5. **Export.** Write what is new or corrected, or whose file is gone, read the file back with other code, compare it, publish it in one step and remember what it held.
 
 The [contract](../domain/README.md) defines each step exactly.
 
@@ -44,7 +44,7 @@ Every crate is in `crates/` and is named `statementproof-` and its folder.
 | [application](../../crates/application/src/lib.rs) | The interfaces for everything outside. File intake, AI proposals, reconciliation, verified statements, their history, owner decisions and exports | domain |
 | [pdf-statements](../../crates/pdf-statements/src/lib.rs) | Reading evidence from the PDF statement of any bank, and the dates and amounts that a model points to | application |
 | [hidden-pages](../../crates/hidden-pages/src/lib.rs) | Replacing words and amounts of a page with codes, and putting them back | application |
-| [statement-files](../../crates/statement-files/src/lib.rs) | Listing and reading files in the permitted folders, and publishing files in the outbox | application |
+| [statement-files](../../crates/statement-files/src/lib.rs) | Listing and reading files in the permitted folders, publishing files in the outbox, and seeing whether they still exist | application |
 | [export-files](../../crates/export-files/src/lib.rs) | Writing a verified statement as OFX, CSV or XLSX, and reading it back with other code | application |
 | [workspace-store](../../crates/workspace-store/src/lib.rs) | Statements, revisions, export history and owner decisions in SQLite | application |
 | [local-workspace](../../crates/local-workspace/src/lib.rs) | The configuration file, and all of the above put together | all above |
@@ -85,7 +85,7 @@ Each crate has its own tests in `tests/`. These cover more than one crate.
 
 ## Storage and trust
 
-A workspace is what one configuration file names: the folders, the outbox, and a state folder with one database file. Without a configured outbox, the database remembers the folder the owner chose in the conversation. An owner who wants to keep accounts apart [writes a second file](../settings/README.md#keep-accounts-apart). The owner chooses how long details are kept.
+A workspace is what one configuration file names: the folders, the outbox, and a state folder with one database file. Without a configured outbox, the database remembers the folder the owner chose in the conversation. It also remembers the folder of each exported file, to see later whether the file still exists. An owner who wants to keep accounts apart [writes a second file](../settings/README.md#keep-accounts-apart). The owner chooses how long details are kept.
 
 | Retention | What is kept | What is lost |
 | --- | --- | --- |

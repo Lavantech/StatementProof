@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use statementproof_application::ExportFormat::{self, Ofx};
 use statementproof_application::{
@@ -8,6 +8,8 @@ use statementproof_domain::Fingerprint;
 use statementproof_workspace_store::WorkspaceStore;
 
 use crate::state::key;
+
+pub(crate) const FOLDER: &str = "/exports";
 
 pub(crate) fn export(
     store: &mut WorkspaceStore,
@@ -28,6 +30,7 @@ pub(crate) fn export_as(
         revision,
     };
     let file = PublishedFile {
+        folder: FOLDER.into(),
         name: format!("card-1234.{}", format.code()),
         fingerprint: Fingerprint::from_sha256([7; 32]),
     };
@@ -37,7 +40,12 @@ pub(crate) fn export_as(
 
 pub(crate) fn exported(store: &WorkspaceStore) -> Vec<(ExportFormat, BTreeSet<usize>)> {
     let statements = store.statements().unwrap();
-    statements[0].exported.clone().into_iter().collect()
+    let mut exported: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
+    for export in &statements[0].exports {
+        let positions = exported.entry(export.format).or_default();
+        positions.extend(&export.positions);
+    }
+    exported.into_iter().collect()
 }
 
 pub(crate) fn not_exported(store: &WorkspaceStore) -> Vec<usize> {

@@ -21,6 +21,17 @@ pub fn find_folder(named: &Path) -> Result<PathBuf, UnusableFolder> {
         .map_err(|error| problem_of(&error))
 }
 
+#[must_use]
+pub fn shorten_home(real_path: &Path) -> PathBuf {
+    let home = home_dir().and_then(|home| fs::canonicalize(home).ok());
+    let home = home.filter(|home| home.parent().is_some());
+    home.and_then(|home| real_path.strip_prefix(home).ok())
+        .map_or_else(
+            || real_path.to_path_buf(),
+            |inside| Path::new(HOME).join(inside),
+        )
+}
+
 pub(crate) fn from_home(named: &Path) -> Option<PathBuf> {
     let path = match named.strip_prefix(HOME) {
         Ok(inside) => home_dir()?.join(inside),
@@ -29,7 +40,7 @@ pub(crate) fn from_home(named: &Path) -> Option<PathBuf> {
     path.is_absolute().then_some(path)
 }
 
-fn problem_of(error: &io::Error) -> UnusableFolder {
+pub(crate) fn problem_of(error: &io::Error) -> UnusableFolder {
     match error.kind() {
         ErrorKind::NotFound | ErrorKind::NotADirectory => UnusableFolder::NotFound,
         _ => UnusableFolder::Unreadable,

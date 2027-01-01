@@ -1,8 +1,10 @@
 use std::collections::BTreeSet;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::Path;
 
 use crate::ai_records_tests::purchase;
+use crate::exports::export;
 use crate::state::{State, cafe, detailed_purchase, key, pdf, record, refund, statement};
 use statementproof_application::Confirmation::{Direction, NoBankIds};
 use statementproof_application::{
@@ -56,14 +58,21 @@ fn opening_again_keeps_the_version_and_the_data() {
 
     assert_eq!(state.open().statements().unwrap().len(), 1);
 
-    assert_eq!(before, 4);
+    assert_eq!(before, 5);
     assert_eq!(version(), before);
 }
 
 fn go_back_to_version(state: &State, version: i64) {
     let raw = state.raw();
     let change = |command: &str| raw.execute_batch(command).unwrap();
-    change("DROP TABLE export_folder");
+    change(
+        "DROP VIEW current_exports;
+        ALTER TABLE exports DROP COLUMN folder;
+        CREATE VIEW current_exports AS SELECT * FROM exports;",
+    );
+    if version < 4 {
+        change("DROP TABLE export_folder");
+    }
     if version < 3 {
         for table in ["ai_proposals", "transaction_revisions"] {
             change(&format!("ALTER TABLE {table} DROP COLUMN kind"));
@@ -112,6 +121,29 @@ fn a_database_of_an_older_version_keeps_its_statements() {
         let statements = state.open().statements().unwrap();
         assert_eq!(statements[1].details.as_ref(), Some(&april));
         assert_eq!(store.export_folder(), Ok(None));
+    }
+}
+
+#[test]
+fn an_older_export_is_looked_for_in_the_folder_chosen_then() {
+    for folder in [Some(Path::new("/budget")), None] {
+        let state = State::new();
+        let mut store = state.open();
+        record(&mut store, &statement(key("1234", 3), vec![cafe()]));
+        export(&mut store, 1, &[0]).unwrap();
+        if let Some(folder) = folder {
+            store.choose_export_folder(folder).unwrap();
+        }
+        drop(store);
+        go_back_to_version(&state, 4);
+
+        let statements = state.open().statements().unwrap();
+
+        let [earlier] = &statements[0].exports[..] else {
+            panic!("{statements:?}");
+        };
+        assert_eq!(earlier.folder.as_deref(), folder);
+        assert_eq!(earlier.positions, BTreeSet::from([0]));
     }
 }
 

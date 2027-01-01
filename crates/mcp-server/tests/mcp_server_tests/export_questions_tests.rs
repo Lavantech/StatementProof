@@ -1,3 +1,5 @@
+use std::fs;
+
 use rmcp::model::ElicitResult;
 use rmcp::service::ClientLifecycleMode;
 use serde_json::{Value, json};
@@ -24,6 +26,8 @@ async fn a_statement_is_read_and_exported_without_a_question() {
             result,
             json!({
                 "exports": exported(2),
+                "saved_in": fs::canonicalize(files.folder("outbox")).unwrap(),
+                "already_exported": [],
                 "waiting": [],
                 "pages_to_read": 0,
                 "files_not_opened": 0,

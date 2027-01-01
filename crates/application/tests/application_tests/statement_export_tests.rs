@@ -1,18 +1,18 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use statementproof_application::ExportFormat::{Csv, Ofx, Xlsx};
 use statementproof_application::ExportScope::{Everything, NewAndCorrected};
 use statementproof_application::{
     ExportFiles, ExportFormat, ExportProblem, ExportScope, ExportedContents, ExportedFile,
-    ExportedRow, ExportedStatement, ExportedTransaction, Outbox, OutboxProblem, PostedTransaction,
-    PublishedFile, StatementExport, StatementKey, StoreProblem, VerifiedExport, export_statements,
-    has_something_to_export,
+    ExportedRow, ExportedStatement, ExportedTransaction, FileState, Outbox, OutboxProblem,
+    PostedTransaction, PublishedFile, RecordedExport, StatementExport, StatementKey, StoreProblem,
+    VerifiedExport, export_statements, has_something_to_export,
 };
 use statementproof_domain::{Fingerprint, ForeignDetails, TransactionKind};
 
 use crate::in_memory_store::InMemoryStore;
-use crate::recorded::{day, key, purchase, recorded, statement};
+use crate::recorded::{day, exported_as, key, purchase, recorded, statement};
 
 struct Files {
     refused: Option<ExportFormat>,
@@ -66,6 +66,7 @@ impl Outbox for RecordingOutbox {
 
 fn published() -> PublishedFile {
     PublishedFile {
+        folder: "/exports".into(),
         name: "card-1234.test".to_owned(),
         fingerprint: Fingerprint::from_sha256([7; 32]),
     }
@@ -175,6 +176,7 @@ fn exported(transactions: usize) -> Result<ExportedFile, ExportProblem> {
     Ok(ExportedFile {
         file: published(),
         transactions,
+        replaces_missing_file: false,
     })
 }
 
@@ -216,7 +218,7 @@ fn a_file_that_reads_back_the_same_is_published_and_remembered() {
 #[test]
 fn an_incremental_export_contains_only_what_was_not_exported() {
     let mut store = store(vec![cafe(), hotel()]);
-    store.recorded[0].exported = BTreeMap::from([(Ofx, BTreeSet::from([0]))]);
+    store.recorded[0].exports = vec![exported_as(Ofx, [0])];
     let copy = || Some(faithful_copy(&[hotel()], -100_450));
     let outbox = outbox(None);
 
@@ -230,9 +232,44 @@ fn an_incremental_export_contains_only_what_was_not_exported() {
 }
 
 #[test]
+fn a_file_that_is_gone_is_written_again_and_says_so() {
+    let gone = |positions| RecordedExport {
+        state: FileState::Gone,
+        ..exported_as(Ofx, positions)
+    };
+    let again = Ok(ExportedFile {
+        replaces_missing_file: true,
+        ..exported(2).unwrap()
+    });
+    for scope in [NewAndCorrected, Everything] {
+        let mut store = store(vec![cafe(), hotel()]);
+        store.recorded[0].exports = vec![gone([0, 1]), exported_as(Csv, [0, 1])];
+        let copy = || Some(faithful_copy(&[cafe(), hotel()], -100_450));
+        assert!(has_something_to_export(
+            scope,
+            &store.recorded,
+            &[Ofx].into()
+        ));
+
+        assert_eq!(
+            export(scope, &mut store, copy(), &outbox(None)),
+            result(again.clone())
+        );
+
+        assert_eq!(store.exports[0].2, BTreeSet::from([0, 1]));
+        let later = export(Everything, &mut store, copy(), &outbox(None));
+        assert_eq!(later, result(exported(2)));
+        assert_eq!(
+            export(NewAndCorrected, &mut store, copy(), &outbox(None)),
+            []
+        );
+    }
+}
+
+#[test]
 fn an_export_knows_before_it_starts_whether_it_writes_anything() {
     let mut store = store(vec![cafe()]);
-    store.recorded[0].exported = BTreeMap::from([(Ofx, BTreeSet::from([0]))]);
+    store.recorded[0].exports = vec![exported_as(Ofx, [0])];
 
     for (scope, format, expected) in [
         (NewAndCorrected, Ofx, false),
@@ -249,7 +286,7 @@ fn an_export_knows_before_it_starts_whether_it_writes_anything() {
 #[test]
 fn a_full_export_repeats_what_was_exported_before() {
     let mut store = store(vec![cafe(), hotel()]);
-    store.recorded[0].exported = BTreeMap::from([(Ofx, BTreeSet::from([0, 1]))]);
+    store.recorded[0].exports = vec![exported_as(Ofx, [0, 1])];
     let copy = Some(faithful_copy(&[cafe(), hotel()], -100_450));
 
     let exports = export(Everything, &mut store, copy, &outbox(None));
@@ -395,7 +432,7 @@ fn one_blocked_statement_does_not_stop_the_others() {
 fn a_statement_without_its_details_is_only_missed_by_a_full_export() {
     let mut store = store(vec![cafe()]);
     store.recorded[0].details = None;
-    store.recorded[0].exported = BTreeMap::from([(Ofx, BTreeSet::from([0]))]);
+    store.recorded[0].exports = vec![exported_as(Ofx, [0])];
     let copy = || Some(faithful_copy(&[], 0));
 
     let incremental = export(NewAndCorrected, &mut store, copy(), &outbox(None));
@@ -409,11 +446,11 @@ fn a_statement_without_its_details_is_only_missed_by_a_full_export() {
 fn a_forgotten_statement_is_missed_by_a_format_that_never_had_all_of_it() {
     let mut store = store(vec![cafe(), hotel()]);
     store.recorded[0].details = None;
-    store.recorded[0].exported = BTreeMap::from([
-        (Ofx, BTreeSet::from([0, 1])),
-        (Csv, BTreeSet::from([0])),
-        (Xlsx, BTreeSet::from([0, 1])),
-    ]);
+    store.recorded[0].exports = vec![
+        exported_as(Ofx, [0, 1]),
+        exported_as(Csv, [0]),
+        exported_as(Xlsx, [0, 1]),
+    ];
     let mut missed = |format| export_rows(format, &mut store, Vec::new(), &outbox(None));
 
     assert_eq!(missed(Csv), [Err(ExportProblem::DetailsForgotten)]);
@@ -426,7 +463,7 @@ fn every_format_has_its_own_history() {
     let mut store = store(vec![cafe(), hotel()]);
     let outbox = outbox(None);
     let rows = || faithful_rows(&[cafe(), hotel()]);
-    store.recorded[0].exported = BTreeMap::from([(Ofx, BTreeSet::from([0]))]);
+    store.recorded[0].exports = vec![exported_as(Ofx, [0])];
     assert_eq!(store.recorded[0].never_exported(), BTreeSet::from([1]));
     export_rows(Csv, &mut store, rows(), &outbox);
 
@@ -469,9 +506,10 @@ fn one_format_that_cannot_hold_a_statement_does_not_stop_the_others() {
             (Xlsx, exported(1))
         ]
     );
+    let recorded = store.recorded[0].exports.iter();
     assert_eq!(
-        store.recorded[0].exported,
-        BTreeMap::from([(Xlsx, BTreeSet::from([0]))])
+        recorded.map(|export| export.format).collect::<Vec<_>>(),
+        [Xlsx]
     );
     assert_eq!(outbox.published.into_inner().unwrap()[0].1, "xlsx");
 }
