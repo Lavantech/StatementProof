@@ -11,7 +11,11 @@ pub(crate) fn read_carefully(page: &PrintedPage) -> Vec<ProposedTransaction> {
 }
 
 fn read_line(line: usize, text: &str) -> Option<ProposedTransaction> {
-    let columns: Vec<&str> = text.split(BETWEEN_COLUMNS).collect();
+    let is_a_row_number = |column: &&str| column.chars().all(|c| c.is_ascii_digit());
+    let columns: Vec<&str> = text
+        .split(BETWEEN_COLUMNS)
+        .skip_while(is_a_row_number)
+        .collect();
     let [made, posted, .., description, amount] = columns[..] else {
         return None;
     };

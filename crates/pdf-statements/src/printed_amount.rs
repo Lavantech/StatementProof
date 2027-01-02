@@ -1,5 +1,7 @@
 use statementproof_domain::parse_cents;
 
+pub(crate) const MOST_WORDS_IN_AN_AMOUNT: usize = 3;
+
 pub(crate) fn read_amount(text: &str) -> Option<i64> {
     let text = join_symbols(&text.replace(['–', '−'], "-").to_uppercase());
     let (text, marked_credit) = strip_mark(&text);

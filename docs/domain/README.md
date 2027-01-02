@@ -52,11 +52,11 @@ The application port `EvidenceReader::read_evidence` takes the bytes of a PDF an
 `PdfStatementReader` knows no bank by name. It places words by their position on the page and works from common labels. It uses no AI. It also returns the text of every page that shows an amount, for [the AI reading](#reading-transactions-with-ai).
 
 - **Balances** follow a label such as `Previous balance` or `New balance`, beside it or below it. A balance in the customer's favour is negative. An amount without cents is not read.
-- **The period** follows a label such as `Statement period`, or stands alone as a range of two dates. A numeric period that reads as two different ranges is conflicting.
+- **The period** follows a label such as `Statement period`, or lies between an `Opening date` and a `Closing date`, or stands alone as a range of two dates. A numeric period that reads as two different ranges is conflicting.
 - **The balance date** is the date printed with the closing balance, and otherwise the last day of the period.
 - **The account** follows an account label. Without one, a card label or a masked number is used. A long number without a label or a mask is ignored.
-- **The currency** comes from a balance or the heading of the amount column. A PDF often leaves it out, and the owner then names it.
-- **Entries** are lines that start with one or two dates and end with an amount. A date without a year takes it from the period.
+- **The currency** comes from a balance or the heading of the amount column. A PDF often leaves it out. It is then the currency of the recorded statements with the same account digits, when they all have one and the same. Otherwise the owner names it, once for a card.
+- **Entries** are lines that start with one or two dates, or with a running number before them, and end with an amount. A date without a year takes it from the period.
 - **Transaction IDs** stand in a table under a heading such as `Reference number`, `Ref. no.` or `Transaction ID`. Only text under that heading counts, and only when it is a code with a digit or a number in groups. An amount, or text that reaches into the next column, does not count. An ID with fewer than six letters and digits is left out, because it is the number of a line or the end of a longer number and would come back in a later statement.
 - **Only credit card statements are read.** The PDF must mention a minimum payment, a credit limit or available credit.
 
