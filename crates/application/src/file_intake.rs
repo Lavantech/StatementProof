@@ -37,6 +37,13 @@ pub struct DuplicateFile {
     pub same_as: StatementFile,
 }
 
+impl StatementPdf {
+    #[must_use]
+    pub fn waits_for_its_scan(&self) -> bool {
+        self.evidence == Err(NoEvidence::Problem(EvidenceProblem::ScanWaiting))
+    }
+}
+
 impl StatementIntake {
     #[must_use]
     pub fn recorded(&self) -> BTreeSet<&StatementKey> {

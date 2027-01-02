@@ -118,7 +118,8 @@ impl McpServer {
         description = "Read the statements for StatementProof, page by page. Call it without \
             readings to get the first pages. Then call it with your reading of every page it \
             returned, until it returns no more pages and pages_left is 0. Go on however large \
-            pages_left is: there can be thousands, and every page you finish is saved. \
+            pages_left is: there can be thousands, and every page you finish is saved. When only \
+            pages_left is not 0, scans are still being turned into text: call it again. \
             To protect the user, names, merchants, numbers and amounts are replaced by codes such \
             as W12 and -A34. Every line starts with its number and \"|\". List each purchase, \
             payment, refund, cash advance, fee and interest charge. Leave out balances, totals, \

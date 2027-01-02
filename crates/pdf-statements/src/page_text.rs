@@ -1,5 +1,5 @@
-use std::panic::catch_unwind;
-use std::time::Duration;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::time::{Duration, Instant};
 
 use pdf_oxide::PdfDocument;
 use pdf_oxide::error::Error;
@@ -7,28 +7,43 @@ use pdf_oxide::extractors::warnings::{Warning, WarningCategory, drain_global_war
 use pdf_oxide::layout::{TextChar, Word as PrintedWord};
 use statementproof_application::EvidenceProblem;
 
+use crate::StatementReaderWithScans;
 use crate::layout::{Page, Word};
+use crate::scanned_page::{is_scanned, picture_of};
 use crate::text_budget::TextBudget;
+use crate::text_recognition::page_of;
 
 const MAX_BYTES: usize = 20 * 1024 * 1024;
 const MAX_PAGES: usize = 100;
 const MAX_WORDS: usize = 100_000;
 const MAX_WORDS_ON_A_PAGE: usize = 10_000;
+const MOST_TIME_FOR_SCANNED_PAGES: Duration = Duration::from_secs(120);
 const INVISIBLE: u8 = 3;
 const CLIP_ONLY: u8 = 7;
 const PAGE_TREE_SECTION: &str = "7.7.3.2";
 
+pub(crate) struct PageTexts {
+    pub(crate) pages: Vec<Page>,
+    pub(crate) is_scanned: bool,
+}
+
 pub(crate) fn read_pages(
     document: &[u8],
     max_time: Duration,
-) -> Result<Vec<Page>, EvidenceProblem> {
+    scans: Option<&StatementReaderWithScans<'_>>,
+) -> Result<PageTexts, EvidenceProblem> {
     if document.len() > MAX_BYTES {
         return Err(EvidenceProblem::TooLarge);
     }
-    catch_unwind(|| extract_pages(document, max_time)).unwrap_or(Err(EvidenceProblem::Damaged))
+    let extract = AssertUnwindSafe(|| extract_pages(document, max_time, scans));
+    catch_unwind(extract).unwrap_or(Err(EvidenceProblem::Damaged))
 }
 
-fn extract_pages(document: &[u8], max_time: Duration) -> Result<Vec<Page>, EvidenceProblem> {
+fn extract_pages(
+    document: &[u8],
+    max_time: Duration,
+    scans: Option<&StatementReaderWithScans<'_>>,
+) -> Result<PageTexts, EvidenceProblem> {
     let mut budget = TextBudget::new(max_time);
     drop(drain_global_warnings());
     let pdf = PdfDocument::from_bytes(document.to_vec()).map_err(problem)?;
@@ -61,7 +76,40 @@ fn extract_pages(document: &[u8], max_time: Duration) -> Result<Vec<Page>, Evide
     if let Some(problem) = pdf.structured_warnings().iter().find_map(lost_content) {
         return Err(problem);
     }
-    if words_left == MAX_WORDS {
+    if words_left < MAX_WORDS {
+        return Ok(PageTexts {
+            pages,
+            is_scanned: false,
+        });
+    }
+    Ok(PageTexts {
+        pages: recognize_pages(&pdf, page_count, scans)?,
+        is_scanned: true,
+    })
+}
+
+fn recognize_pages(
+    pdf: &PdfDocument,
+    page_count: usize,
+    scans: Option<&StatementReaderWithScans<'_>>,
+) -> Result<Vec<Page>, EvidenceProblem> {
+    let started = Instant::now();
+    let mut pages = Vec::new();
+    for (index, number) in (0..page_count).zip(1..) {
+        if !is_scanned(pdf, index)? {
+            continue;
+        }
+        let scans = scans.ok_or(EvidenceProblem::TextRecognitionMissing)?;
+        if pages.is_empty() && scans.until.is_some_and(|until| until <= started) {
+            return Err(EvidenceProblem::ScanWaiting);
+        }
+        if started.elapsed() >= MOST_TIME_FOR_SCANNED_PAGES {
+            return Err(EvidenceProblem::TookTooLong);
+        }
+        let lines = scans.recognition.recognize(picture_of(pdf, index)?)?;
+        pages.push(page_of(number, lines));
+    }
+    if pages.is_empty() {
         return Err(EvidenceProblem::NoReadableText);
     }
     Ok(pages)

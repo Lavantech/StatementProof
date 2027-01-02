@@ -74,7 +74,7 @@ The two ways to install work from the first release on. Until then, [build it fr
 
 | | |
 | --- | --- |
-| Statements | Credit card statements as PDF, in English and in CAD, USD or AUD. No scanned PDFs. |
+| Statements | Credit card statements as PDF, in English and in CAD, USD or AUD. A [scan](docs/questions/README.md#a-scanned-statement) needs the free program [Tesseract](https://tesseract-ocr.github.io/) and your confirmation. |
 | Exports | [OFX, CSV and XLSX](docs/exports/README.md) |
 | Assistants | Claude Code, Claude Desktop, Codex, the ChatGPT desktop app and any other that can start a local server of the [Model Context Protocol](https://modelcontextprotocol.io/), with the model you chose there. It should be able to show [forms](docs/questions/README.md#an-assistant-without-forms). A chatbot in the browser cannot reach a program on your computer. |
 | Systems | macOS and Linux, and Docker for a home server |

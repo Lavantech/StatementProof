@@ -21,7 +21,7 @@ impl EvidenceMemory {
         let earlier = self.readings().get(&fingerprint).cloned();
         earlier.unwrap_or_else(|| {
             let reading = read().map(Arc::new);
-            if reading != Err(EvidenceProblem::TookTooLong) {
+            if !reading.as_ref().is_err_and(can_change) {
                 self.readings().insert(fingerprint, reading.clone());
             }
             reading
@@ -36,4 +36,13 @@ impl EvidenceMemory {
     fn readings(&self) -> MutexGuard<'_, BTreeMap<Fingerprint, EvidenceReading>> {
         self.readings.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn can_change(problem: &EvidenceProblem) -> bool {
+    matches!(
+        problem,
+        EvidenceProblem::TookTooLong
+            | EvidenceProblem::TextRecognitionMissing
+            | EvidenceProblem::ScanWaiting
+    )
 }

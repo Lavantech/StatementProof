@@ -21,6 +21,9 @@ mod printed_rows;
 mod private_data_tests;
 mod read_pages_tests;
 mod refused_calls_tests;
+#[path = "../../../local-workspace/tests/support/scanned_files.rs"]
+mod scanned_files;
+mod scanned_statement_tests;
 mod shown_forms;
 mod statement_gaps_tests;
 mod statement_questions_tests;

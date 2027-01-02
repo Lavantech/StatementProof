@@ -1,6 +1,9 @@
 use base16ct::lower::encode_string;
 use sha2::{Digest, Sha256};
+use statementproof_application::Confirmation;
 use statementproof_domain::Currency;
+
+use super::question_names::confirmation_question;
 
 const ID_LENGTH: usize = 16;
 const CURRENCIES: [Currency; 3] = [Currency::Cad, Currency::Usd, Currency::Aud];
@@ -37,6 +40,13 @@ pub(crate) struct Choice {
     pub(crate) meaning: String,
 }
 
+impl Form {
+    pub(crate) fn asks_to_compare_a_scan(&self) -> bool {
+        let question = confirmation_question(Confirmation::Scan);
+        self.questions.iter().any(|asked| asked.name == question)
+    }
+}
+
 impl Question {
     pub(super) fn new(name: impl Into<String>, label: impl Into<String>, kind: Kind) -> Self {
         Self {
@@ -52,6 +62,14 @@ impl Question {
     pub(super) fn with_hint(self, hint: impl Into<String>) -> Self {
         Self {
             hint: hint.into(),
+            ..self
+        }
+    }
+
+    pub(super) fn with_suggestion(self, suggested: Option<String>) -> Self {
+        Self {
+            is_required: self.is_required && suggested.is_none(),
+            suggested: suggested.unwrap_or_default(),
             ..self
         }
     }

@@ -17,6 +17,9 @@ mod mood;
 mod printed_rows;
 mod private_file_tests;
 mod private_panics_tests;
+#[path = "../support/scanned_files.rs"]
+mod scanned_files;
+mod scanned_statement_tests;
 mod server_settings_tests;
 mod setup_problem_tests;
 mod several_programs_tests;

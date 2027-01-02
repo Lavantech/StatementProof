@@ -40,7 +40,7 @@ pub(crate) fn item_form(
 
 impl OpenItem<'_> {
     fn questions(&self) -> Vec<Question> {
-        let mut questions = if asks_for_facts(&self.causes) {
+        let mut questions = if self.is_a_scan() || asks_for_facts(&self.causes) {
             self.about_the_statement()
         } else {
             Vec::new()

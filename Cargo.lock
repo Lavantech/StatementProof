@@ -2516,6 +2516,7 @@ dependencies = [
  "statementproof-made-up-statements",
  "statementproof-pdf-statements",
  "statementproof-statement-files",
+ "statementproof-tesseract",
  "statementproof-workspace-store",
  "tempfile",
  "toml",
@@ -2603,6 +2604,19 @@ dependencies = [
  "statementproof-application",
  "statementproof-domain",
  "tempfile",
+]
+
+[[package]]
+name = "statementproof-tesseract"
+version = "0.1.0"
+dependencies = [
+ "csv",
+ "serde",
+ "statementproof-application",
+ "statementproof-made-up-statements",
+ "statementproof-pdf-statements",
+ "tempfile",
+ "which",
 ]
 
 [[package]]

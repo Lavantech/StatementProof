@@ -55,6 +55,8 @@ You need Docker 28 or newer with Compose on Linux or macOS, about 4 GB of free d
    docker compose logs
    ```
 
+The container holds no Tesseract, so a [scanned statement](../questions/README.md#a-scanned-statement) waits there. Use the original PDF from your bank.
+
 On the server itself, the assistant tools are now at `http://localhost:8420/mcp`. From another computer you can already use them through SSH. Run `ssh -L 8420:localhost:8420 your-server` and use the same address.
 
 ### Folders

@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/domain", "crates/application", "crates/pdf-statements", "crates/statement-files", "crates/export-files", "crates/workspace-store", "crates/hidden-pages", "crates/made-up-statements", "crates/local-workspace", "crates/mcp-server", "crates/program", "tests"]
+members = ["crates/domain", "crates/application", "crates/pdf-statements", "crates/tesseract", "crates/statement-files", "crates/export-files", "crates/workspace-store", "crates/hidden-pages", "crates/made-up-statements", "crates/local-workspace", "crates/mcp-server", "crates/program", "tests"]
 resolver = "3"
 
 [workspace.package]
@@ -13,6 +13,7 @@ publish = false
 statementproof-domain = { path = "crates/domain" }
 statementproof-application = { path = "crates/application" }
 statementproof-pdf-statements = { path = "crates/pdf-statements" }
+statementproof-tesseract = { path = "crates/tesseract" }
 statementproof-statement-files = { path = "crates/statement-files" }
 statementproof-export-files = { path = "crates/export-files" }
 statementproof-workspace-store = { path = "crates/workspace-store" }

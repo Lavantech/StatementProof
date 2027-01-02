@@ -91,7 +91,14 @@ impl AssistantReading {
         let mut unread = unread_pages(&intake.statements, rules, &self.store)?;
         unread.retain(|page| !tries.gives_up_on(page.pdf));
         progress.pages = next_pages(&unread);
-        progress.pages_left = unread.len().saturating_sub(progress.pages.len());
+        let scans_waiting = intake
+            .statements
+            .iter()
+            .filter(|statement| statement.waits_for_its_scan());
+        progress.pages_left = unread
+            .len()
+            .saturating_sub(progress.pages.len())
+            .saturating_add(scans_waiting.count());
         Ok(progress)
     }
 
@@ -103,6 +110,9 @@ impl AssistantReading {
         let mut waiting = BTreeMap::new();
         for item in &review.items {
             let pdf = item.pdf.fingerprint;
+            if item.pdf.waits_for_its_scan() {
+                waiting.insert(pdf, 1);
+            }
             let unread = unread_pages_of(&item.pdf, &item.assessment.result, &self.store)?;
             if !unread.is_empty() && !tries.gives_up_on(pdf) {
                 waiting.insert(pdf, unread.len());

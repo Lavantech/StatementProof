@@ -18,6 +18,7 @@ mod reconciliation_tests;
 mod recorded;
 mod recorded_export_tests;
 mod review_cause_tests;
+mod scan_confirmation_tests;
 mod statement_evidence_tests;
 mod statement_export_tests;
 mod statement_gaps_tests;

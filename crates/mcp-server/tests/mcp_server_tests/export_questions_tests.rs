@@ -239,7 +239,7 @@ async fn files_that_no_answer_can_fix_are_named_once_with_what_to_do() {
         let files = with_january(&text_of(0));
         files.write("damaged.pdf", "%PDF-1.7 damaged");
         files.write("letter.pdf", draw_pages(&["Dear customer"]));
-        files.write("scan.pdf", draw_pages(&[""]));
+        files.write("without-text.pdf", draw_pages(&[""]));
 
         let (result, forms) = export(&files, &[Mood::Careful], way, |_, _| accept(json!({}))).await;
 
@@ -267,8 +267,8 @@ async fn files_that_no_answer_can_fix_are_named_once_with_what_to_do() {
             again.\n\
             - \"letter.pdf\": This PDF does not look like a credit card statement. StatementProof \
             reads only credit card statements.\n\
-            - \"scan.pdf\": This PDF has only pictures and no text, like a scan. Download the \
-            original PDF from your bank."
+            - \"without-text.pdf\": This PDF shows neither text nor a scanned page. Download it \
+            from your bank again."
         );
     }
 }

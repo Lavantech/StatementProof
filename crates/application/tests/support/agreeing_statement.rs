@@ -56,6 +56,7 @@ pub(crate) fn agreeing_statement(entries: &[Entry]) -> (Vec<ProposedRow>, Statem
         currency: found(Currency::Cad),
         entries: printed.collect(),
         text: PrintedText::default(),
+        is_scanned: false,
     };
     (rows.collect(), evidence)
 }

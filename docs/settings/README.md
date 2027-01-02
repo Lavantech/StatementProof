@@ -20,6 +20,7 @@ Use full paths. An unknown setting is refused, so a spelling mistake cannot pass
 | `state` | Folder for the database. No other folder may contain it or be inside it. |
 | `retention` | `"persistent"`, the default, `"stateless"`, or `{ hybrid = { days_after_export = 30 } }`. See [storage and trust](../architecture/README.md#storage-and-trust). |
 | `export_formats` | Which files an export writes when you name no format: any of `"ofx"`, `"csv"` and `"xlsx"`. `["ofx"]` by default. See [exports](../exports/README.md). |
+| `tesseract` | The full path of the program Tesseract, which reads [scanned statements](../questions/README.md#a-scanned-statement). Leave it out and StatementProof looks for `tesseract` in the usual folders. |
 | `missing_posting_dates` | `"block_export"`, the default, sends a statement without posting dates to review. `"use_transaction_dates"` uses the transaction dates instead. |
 
 These tables come after the settings above.

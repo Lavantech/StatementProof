@@ -40,7 +40,7 @@ impl OpenItem<'_> {
 fn is_about_the_reading(causes: &BTreeSet<ReviewCause>) -> bool {
     use ReviewCause::{
         AiRowNotOnPdf, AiRowUnread, BalanceChangeDiffers, DirectionUnproven, PagesNotRead,
-        PdfEntryNotReadByAi, PostingDateMissing,
+        PdfEntryNotReadByAi, PostingDateMissing, ScanNotConfirmed,
     };
     causes.iter().any(|cause| {
         matches!(
@@ -52,6 +52,7 @@ fn is_about_the_reading(causes: &BTreeSet<ReviewCause>) -> bool {
                 | PagesNotRead
                 | PdfEntryNotReadByAi
                 | PostingDateMissing
+                | ScanNotConfirmed
         )
     })
 }

@@ -108,7 +108,8 @@ fn misreading_behind(
         | Finding::Conflicting(_)
         | Finding::BalanceDateOutsidePeriod
         | Finding::PostingDateMissing { .. }
-        | Finding::DirectionUnproven { .. } => return None,
+        | Finding::DirectionUnproven { .. }
+        | Finding::ScanNotConfirmed => return None,
     };
     Some(Misreading { misread, mistake })
 }

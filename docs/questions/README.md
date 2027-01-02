@@ -20,6 +20,7 @@ The first export asks where to save the files. Most statements need no other ans
 | The PDF shows several values for the same thing | Which one is right. The form lists each one with its page number. |
 | The PDF does not prove which amounts are payments | Whether purchases and payments are the right way round. The form lists the transactions in question. |
 | The bank gave one ID to several transactions | Whether to export the statement without the bank's IDs. A finance app skips a transaction whose ID it already has. |
+| The PDF is a scan | Whether everything is the same [on the paper](#a-scanned-statement) |
 | The transactions that AI read do not agree with the PDF | Whether to let AI [read the PDF again](#a-pdf-that-ai-read-wrong) |
 
 The two balances usually prove which amounts are purchases and which are payments. They cannot when a PDF marks no payment and two amounts are exactly the same, such as a purchase of 50.00 and a payment of 50.00. Only then the form asks.
@@ -32,7 +33,7 @@ Decline a form to leave its statement for later. Cancel it to stop all questions
 
 ## What an answer cannot do
 
-- **A value the PDF states clearly** cannot be replaced. When it shows several account numbers, you can choose only one of those.
+- **A value the PDF states clearly** cannot be replaced, except on a scan. When it shows several account numbers, you can choose only one of those.
 - **A transaction that does not agree with the PDF** is shown, but cannot be approved or edited. Let AI [read the PDF again](#a-pdf-that-ai-read-wrong).
 - **A missing posting date** is decided for every statement by the setting `missing_posting_dates`.
 
@@ -45,6 +46,23 @@ An answer about the values of a statement cannot be taken back, so compare it wi
 ## A PDF that AI read wrong
 
 When the transactions that AI read do not agree with the PDF, the assistant is told and reads it a second time by itself. If they still do not agree, or the assistant could not read every page, the form says what is wrong and offers to let AI read the PDF again. That forgets the earlier reading. It helps most after you chose another model in your assistant, and you can ask for it three times until you restart. A statement that is already recorded is never read again.
+
+## A scanned statement
+
+Download the original PDF from your bank when you can. It is read exactly, in milliseconds and mostly without a question.
+
+A scan holds only pictures. StatementProof turns them into text on your computer with the free program [Tesseract](https://tesseract-ocr.github.io/), and the pictures go nowhere. Install it once.
+
+| System | Command |
+| --- | --- |
+| macOS | `brew install tesseract` |
+| Debian and Ubuntu | `sudo apt install tesseract-ocr` |
+
+Any program can misread a scan, and a wrong digit in a date or an account number still adds up. So a form shows the account, the days, both balances and every transaction that was read. Compare them with the paper, correct the values that are different, and confirm. Nothing of a scan is exported before that. You cannot correct a transaction. When one is wrong, scan the paper again.
+
+- Scan whole pages, upright, one page per picture, with 300 dpi or more. Less than about 200 dpi is refused.
+- A page with many transactions takes a few seconds. With many scans, the assistant calls StatementProof several times until all of them are read.
+- A scan needs a form. An [assistant without forms](#an-assistant-without-forms) cannot pass on this answer, because it would have to see your transactions.
 
 ## An assistant without forms
 

@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use statementproof_application::{
     Evidence, EvidenceProblem, EvidenceReader, PrintedText, StatementEvidence,
@@ -11,9 +11,10 @@ use crate::currency::currencies_of_amounts;
 use crate::entries::find_entries;
 use crate::labels::{Reading, settle};
 use crate::layout::Page;
-use crate::page_text::read_pages;
+use crate::page_text::{PageTexts, read_pages};
 use crate::period::find_period;
 use crate::proposals::pages_with_amounts;
+use crate::text_recognition::TextRecognition;
 use crate::transaction_ids::find_transaction_ids;
 
 const MAX_TIME: Duration = Duration::from_secs(10);
@@ -26,42 +27,18 @@ const ONLY_ON_CREDIT_CARD_STATEMENTS: &[&str] = &[
 
 pub struct PdfStatementReader;
 
+pub struct StatementReaderWithScans<'a> {
+    pub recognition: &'a dyn TextRecognition,
+    pub until: Option<Instant>,
+}
+
 impl PdfStatementReader {
     pub fn read_evidence_within(
         &self,
         document: &[u8],
         max_time: Duration,
     ) -> Result<StatementEvidence, EvidenceProblem> {
-        let pages = read_pages(document, max_time)?;
-        if !is_a_credit_card_statement(&pages) {
-            return Err(EvidenceProblem::NotACreditCardStatement);
-        }
-        let period = find_period(&pages);
-        let order = period
-            .orders
-            .first()
-            .copied()
-            .unwrap_or(DateOrder::MonthFirst);
-        let opening = opening_balances(&pages, order);
-        let closing = closing_balances(&pages, order);
-
-        Ok(StatementEvidence {
-            account: find_account(&pages),
-            opening_balance: owed(&opening),
-            closing_balance: owed(&closing),
-            balance_date: balance_date(&closing, &period.evidence),
-            currency: settle([
-                stated_currencies(opening.iter().chain(&closing)),
-                currencies_of_amounts(&pages),
-            ]),
-            entries: find_entries(&pages, period.evidence.found().copied(), &period.orders),
-            text: PrintedText {
-                pages: pages_with_amounts(&pages),
-                date_orders: period.orders,
-                transaction_ids: find_transaction_ids(&pages),
-            },
-            period: period.evidence,
-        })
+        read_pages(document, max_time, None).and_then(evidence_on)
     }
 }
 
@@ -69,6 +46,50 @@ impl EvidenceReader for PdfStatementReader {
     fn read_evidence(&self, document: &[u8]) -> Result<StatementEvidence, EvidenceProblem> {
         self.read_evidence_within(document, MAX_TIME)
     }
+}
+
+impl EvidenceReader for StatementReaderWithScans<'_> {
+    fn read_evidence(&self, document: &[u8]) -> Result<StatementEvidence, EvidenceProblem> {
+        read_pages(document, MAX_TIME, Some(self)).and_then(evidence_on)
+    }
+}
+
+fn evidence_on(texts: PageTexts) -> Result<StatementEvidence, EvidenceProblem> {
+    let PageTexts { pages, is_scanned } = texts;
+    if !is_a_credit_card_statement(&pages) {
+        return Err(if is_scanned {
+            EvidenceProblem::ScanUnclear
+        } else {
+            EvidenceProblem::NotACreditCardStatement
+        });
+    }
+    let period = find_period(&pages);
+    let order = period
+        .orders
+        .first()
+        .copied()
+        .unwrap_or(DateOrder::MonthFirst);
+    let opening = opening_balances(&pages, order);
+    let closing = closing_balances(&pages, order);
+
+    Ok(StatementEvidence {
+        account: find_account(&pages),
+        opening_balance: owed(&opening),
+        closing_balance: owed(&closing),
+        balance_date: balance_date(&closing, &period.evidence),
+        currency: settle([
+            stated_currencies(opening.iter().chain(&closing)),
+            currencies_of_amounts(&pages),
+        ]),
+        entries: find_entries(&pages, period.evidence.found().copied(), &period.orders),
+        text: PrintedText {
+            pages: pages_with_amounts(&pages),
+            date_orders: period.orders,
+            transaction_ids: find_transaction_ids(&pages),
+        },
+        period: period.evidence,
+        is_scanned,
+    })
 }
 
 fn is_a_credit_card_statement(pages: &[Page]) -> bool {
