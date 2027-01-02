@@ -16,7 +16,7 @@ The first export asks where to save the files. Most statements need no other ans
 
 | Situation | What the form asks |
 | --- | --- |
-| The PDF does not show a value, such as the currency | That value. Copy it from your statement. |
+| The PDF does not show a value, such as the currency | That value. Copy it from your statement. The currency is asked once for a card. |
 | The PDF shows several values for the same thing | Which one is right. The form lists each one with its page number. |
 | The PDF does not prove which amounts are payments | Whether purchases and payments are the right way round. The form lists the transactions in question. |
 | The bank gave one ID to several transactions | Whether to export the statement without the bank's IDs. A finance app skips a transaction whose ID it already has. |

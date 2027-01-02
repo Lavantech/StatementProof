@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use statementproof_domain::Currency;
+
 use crate::page_reading::proposals_of_every_page;
 use crate::reconciliation::{rows_of_unproven_direction, unusable_facts};
 use crate::statement_history::repeats_a_bank_id;
@@ -49,7 +51,13 @@ pub fn assess_pdf(
         Err(NoEvidence::Problem(problem)) => return Ok(blocked((*problem).into())),
     };
     let confirmed = decisions.confirmed(&pdf.fingerprint);
-    let evidence = &confirmed.fill_gaps(evidence);
+    let mut evidence = confirmed.fill_gaps(evidence);
+    if evidence.currency == Evidence::NotFound
+        && let Some(value) = currency_of_the_card(&evidence, records)?
+    {
+        evidence.to_mut().currency = Evidence::Confirmed { value };
+    }
+    let evidence = &*evidence;
     if let Some(recorded) = find_recorded(evidence, records)? {
         if recorded.is_forgotten {
             return Ok(blocked(ReviewCause::DetailsForgotten));
@@ -86,6 +94,20 @@ pub fn assess_pdf(
         proposed,
         ..assessment
     })
+}
+
+fn currency_of_the_card(
+    evidence: &StatementEvidence,
+    history: &impl StatementHistory,
+) -> Result<Option<Currency>, StoreProblem> {
+    let Some(account) = evidence.account.found() else {
+        return Ok(None);
+    };
+    let currencies = history.recorded_currencies(account)?;
+    Ok(currencies
+        .first()
+        .copied()
+        .filter(|_| currencies.len() == 1))
 }
 
 fn find_recorded(

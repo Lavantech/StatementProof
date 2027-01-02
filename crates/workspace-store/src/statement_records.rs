@@ -5,12 +5,13 @@ use statementproof_application::{
     ExportFormat, ItemResult, PublishedFile, RecordedBalances, RecordedStatement, StatementHistory,
     StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
 };
-use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
+use statementproof_domain::{Currency, Fingerprint, MaskedAccount, StatementPeriod};
 
 use crate::WorkspaceStore;
 use crate::export_records::{insert_export, read_exports};
 use crate::statement_changes::{find_statement, insert_correction, insert_statement, key_values};
 use crate::statement_rows::{read_statement, statement_key, statement_row};
+use crate::stored_values::Stored;
 use crate::workspace_store::store_problem;
 
 const ALL_STATEMENTS: &str = "
@@ -28,6 +29,8 @@ const STATEMENTS_SHARING_DAYS: &str = "
 const CURRENT_STATEMENT: &str = "
     SELECT * FROM current_statements
     WHERE account_digits = ?1 AND currency = ?2 AND first_day = ?3 AND last_day = ?4";
+const RECORDED_CURRENCIES: &str = "
+    SELECT DISTINCT currency FROM statements WHERE account_digits = ?1";
 const RECORDED_PDFS: &str = "
     SELECT DISTINCT pdf_sha256, account_digits, currency, first_day, last_day
     FROM ai_page_readings
@@ -113,6 +116,21 @@ impl StatementHistory for WorkspaceStore {
                     })?
                     .collect()
             })
+            .map_err(store_problem)
+    }
+
+    fn recorded_currencies(
+        &self,
+        account: &MaskedAccount,
+    ) -> Result<BTreeSet<Currency>, StoreProblem> {
+        let connection = self.connection();
+        let mut query = connection
+            .prepare_cached(RECORDED_CURRENCIES)
+            .map_err(store_problem)?;
+        let currency = |row: &Row<'_>| row.get("currency").map(|Stored(currency)| currency);
+        query
+            .query_map([account.last_digits()], currency)
+            .and_then(Iterator::collect)
             .map_err(store_problem)
     }
 

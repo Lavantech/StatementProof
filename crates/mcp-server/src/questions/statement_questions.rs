@@ -12,6 +12,8 @@ use super::shown_text::first_of;
 use super::wording::amount;
 
 const MOST_VALUES: usize = 10;
+const COUNTS_FOR_THE_CARD: &str = "The answer counts for every statement of this card that does \
+    not name its currency.";
 
 impl OpenItem<'_> {
     pub(super) fn about_the_statement(&self) -> Vec<Question> {
@@ -43,7 +45,7 @@ impl OpenItem<'_> {
         (is_open || self.typed.has(CURRENCY)).then(|| {
             let shown = shown_on_the_pdf(currency, |currency| currency.code().to_owned());
             Question::new(CURRENCY, "Currency of the statement", currencies())
-                .with_hint(shown.unwrap_or_default())
+                .with_hint(shown.unwrap_or_default() + COUNTS_FOR_THE_CARD)
         })
     }
 }

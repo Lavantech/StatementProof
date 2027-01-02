@@ -141,6 +141,24 @@ async fn a_currency_the_pdf_leaves_open_is_asked() {
 }
 
 #[tokio::test]
+async fn the_currency_of_a_card_is_asked_once_for_all_its_statements() {
+    let files = BankFiles::new();
+    for month in 0..3 {
+        let unnamed = text_of(month).replace(" (CAD)", "");
+        files.write(&format!("{month}.pdf"), draw_pages(&[unnamed]));
+    }
+    let answer = |_, _: &_| accept(json!({ "currency": "CAD" }));
+
+    let (result, forms) = export_with(&files, &[Mood::Careful; 3], answer).await;
+
+    assert_eq!(forms.len(), 1, "{forms:?}");
+    let question = &forms[0]["requestedSchema"]["properties"]["currency"];
+    let hint = question["description"].as_str().unwrap();
+    assert!(hint.contains("every statement of this card"), "{hint}");
+    assert_eq!(result["exports"].as_array().unwrap().len(), 3);
+}
+
+#[tokio::test]
 async fn a_transaction_that_ai_could_not_date_is_named() {
     let files = with_january(&text_of(0).replace("Jan 4|", "soon|"));
 
