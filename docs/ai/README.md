@@ -17,7 +17,7 @@ Only the text of pages that show an amount, never the PDF itself or its name. St
 
 | On the page | What the assistant gets |
 | --- | --- |
-| Dates and anything in the form of a date, a month or a year beside the rest of its date, and a number of one or two digits that has no other number beside it | As printed |
+| Dates and anything in the form of a date, a month or a year beside the rest of its date, and a number of one or two digits beside the name of a month | As printed |
 | Words that every statement uses, such as `Payment`, `Interest` or `Previous balance`, and currency codes | As printed |
 | An amount, such as `$84.75` | A code such as `A12`, with a minus sign when it is negative |
 | Everything else, such as names, addresses, merchants and account numbers | A code such as `W13` |

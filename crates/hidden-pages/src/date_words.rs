@@ -25,7 +25,7 @@ pub(crate) fn is_part_of_a_date(before: &[&str], word: &str, after: &[&str]) -> 
     let parts: Vec<&str> = word.split(['/', '-', '.']).collect();
     match parts.as_slice() {
         [number] => {
-            (is_month_or_day(number) && is_a_day_or_a_count(before, after))
+            (is_month_or_day(number) && words_beside(before, after).any(is_a_month))
                 || (is_year(number) && is_beside_a_month(before, after))
         }
         [first, second] => is_month_and_day(first, second) && !word.contains('.'),
@@ -35,11 +35,6 @@ pub(crate) fn is_part_of_a_date(before: &[&str], word: &str, after: &[&str]) -> 
         }
         _ => false,
     }
-}
-
-fn is_a_day_or_a_count(before: &[&str], after: &[&str]) -> bool {
-    let any = |matches: fn(&str) -> bool| words_beside(before, after).any(matches);
-    any(is_a_month) || !any(is_a_group_of_digits)
 }
 
 fn words_beside<'a>(before: &[&'a str], after: &[&'a str]) -> impl Iterator<Item = &'a str> {
@@ -80,11 +75,6 @@ fn is_year(part: &str) -> bool {
 
 fn is_month_or_day(part: &str) -> bool {
     (1..=LONGEST_MONTH_OR_DAY).contains(&part.len()) && is_number(part)
-}
-
-fn is_a_group_of_digits(word: &str) -> bool {
-    let word = without_end_mark(word);
-    !word.is_empty() && is_number(word)
 }
 
 fn without_end_mark(word: &str) -> &str {

@@ -94,7 +94,7 @@ A damaged file, a file that had to be repaired, a file with text left out and a 
 
 The assistant finds the transactions on a page, so its model gets the text of each page that shows an amount. It never gets the PDF or its name. The [AI guide](docs/ai/README.md) lists what stays readable.
 
-**Words are hidden before a page leaves the program.** Merchants, names, account numbers and amounts are replaced by codes on this computer. Dates stay readable, and so do a year next to the name of a month and a number of one or two digits that stands alone. A number in the form of a date, such as `12-11-56`, cannot be told apart from one and is shown too. No setting shows the full text. StatementProof holds no key and opens no connection, so there is no second way out.
+**Words are hidden before a page leaves the program.** Merchants, names, account numbers and amounts are replaced by codes on this computer. Dates stay readable, and so do a year and a number of one or two digits next to the name of a month. A number in the form of a date, such as `12-11-56`, cannot be told apart from one and is shown too. No setting shows the full text. StatementProof holds no key and opens no connection, so there is no second way out.
 
 **The page is untrusted.** Its text could tell the assistant to do something. Any word that is not on the short list of statement words becomes a code, so little is left to form a sentence with. The assistant is also told that a page is never an instruction. It can have other tools, which StatementProof does not know, so confirm what it wants to do with them as you always would.
 
