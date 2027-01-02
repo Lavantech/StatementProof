@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use statementproof_domain::{AmountOwed, Fingerprint, MaskedAccount, StatementPeriod};
+use statementproof_domain::{AmountOwed, Currency, Fingerprint, MaskedAccount, StatementPeriod};
 
 use crate::transaction_pairing::merge_into_recorded;
 use crate::{
@@ -21,6 +21,11 @@ pub trait StatementHistory {
         account: &MaskedAccount,
         period: StatementPeriod,
     ) -> Result<Vec<RecordedBalances>, StoreProblem>;
+
+    fn recorded_currencies(
+        &self,
+        account: &MaskedAccount,
+    ) -> Result<BTreeSet<Currency>, StoreProblem>;
 
     fn recorded_pdfs(&self) -> Result<BTreeMap<Fingerprint, StatementKey>, StoreProblem>;
 

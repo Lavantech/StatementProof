@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use statementproof_application::{
     Assessment, Candidate, ConfirmedStatement, Evidence, EvidenceProblem, Finding, ItemResult,
-    NoEvidence, OwnerDecisions, ReviewCause, StatementContents, StatementFact, StatementPdf,
-    StoreProblem, assess_pdf, unread_pages,
+    NoEvidence, OwnerDecisions, ReviewCause, StatementContents, StatementFact, StatementKey,
+    StatementPdf, StoreProblem, assess_pdf, unread_pages,
 };
 use statementproof_domain::{AmountOwed, Currency, StatementPeriod};
 
@@ -13,6 +13,7 @@ use crate::made_up_reading::RULES;
 use crate::pdfs::{
     CLOSING_CENTS, OPENING_CENTS, answered, key, owing, pdf, store_of_read, without_closing_balance,
 };
+use crate::recorded::{day, statement};
 
 fn assess(pdf: &StatementPdf, confirmed: &ConfirmedStatement) -> Assessment {
     let decisions = [answered(pdf, confirmed.clone())].into_iter().collect();
@@ -147,9 +148,53 @@ fn every_gap_in_a_pdf_is_named_and_can_be_filled() {
         assert!(names_it(&nothing, fact), "{fact:?}");
         assert!(names_it(&assess(&pdf, &only_currency), fact), "{fact:?}");
     }
-    assert!(names_it(&nothing, StatementFact::Currency));
     assert_eq!(nothing.proposed, []);
+    assert!(names_it(&nothing, StatementFact::Currency));
     assert_eq!(accepted(&pdf, &everything()).key, key("1234"));
+}
+
+#[test]
+fn a_currency_that_is_not_printed_is_the_one_of_the_earlier_statements() {
+    let in_april = |digits, currency| StatementKey {
+        currency,
+        period: StatementPeriod::new(day(4, 1), day(4, 30)).unwrap(),
+        ..key(digits)
+    };
+    let unnamed = pdf(1, "CAFE", |evidence| evidence.currency = Evidence::NotFound);
+    let several = pdf(1, "CAFE", |evidence| {
+        let candidates = [Currency::Cad, Currency::Usd].map(|value| Candidate { value, page: 1 });
+        evidence.currency = Evidence::Conflicting {
+            candidates: candidates.into(),
+        };
+    });
+    let assess_after = |pdf: &StatementPdf, earlier: &[StatementKey]| {
+        let mut store = store_of_read(&[pdf]);
+        for key in earlier {
+            store.hold(&statement(key.clone(), Vec::new()));
+        }
+        let assessment = assess_pdf(pdf, &OwnerDecisions::default(), &RULES, &store);
+        assessment.unwrap().result
+    };
+
+    let [canadian, american] = [Currency::Cad, Currency::Usd].map(|it| in_april("1234", it));
+    for earlier in [&canadian, &american] {
+        let result = assess_after(&unnamed, std::slice::from_ref(earlier));
+        let ItemResult::New(statement) = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(statement.contents().key.currency, earlier.currency);
+    }
+    let asks = review([ReviewCause::CurrencyNotFound]);
+    assert_eq!(assess_after(&unnamed, &[]), asks);
+    assert_eq!(assess_after(&unnamed, &[canadian.clone(), american]), asks);
+    assert_eq!(
+        assess_after(&unnamed, &[in_april("9876", Currency::Cad)]),
+        asks
+    );
+    assert_eq!(
+        assess_after(&several, &[canadian]),
+        review([ReviewCause::CurrencyConflicting])
+    );
 }
 
 #[test]

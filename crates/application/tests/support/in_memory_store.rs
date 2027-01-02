@@ -6,7 +6,7 @@ use statementproof_application::{
     RecordedExport, RecordedStatement, StatementHistory, StatementKey, StatementRevision,
     StoreProblem, VerifiedStatement,
 };
-use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
+use statementproof_domain::{Currency, Fingerprint, MaskedAccount, StatementPeriod};
 
 type OtherProgram = Box<dyn FnOnce(&mut InMemoryStore)>;
 
@@ -111,6 +111,15 @@ impl StatementHistory for InMemoryStore {
             is_forgotten: recorded.transactions.is_none(),
         });
         Ok(balances.collect())
+    }
+
+    fn recorded_currencies(
+        &self,
+        account: &MaskedAccount,
+    ) -> Result<BTreeSet<Currency>, StoreProblem> {
+        let keys = self.recorded.iter().map(|recorded| &recorded.revision.key);
+        let of_the_account = keys.filter(|key| key.account == *account);
+        Ok(of_the_account.map(|key| key.currency).collect())
     }
 
     fn recorded_pdfs(&self) -> Result<BTreeMap<Fingerprint, StatementKey>, StoreProblem> {

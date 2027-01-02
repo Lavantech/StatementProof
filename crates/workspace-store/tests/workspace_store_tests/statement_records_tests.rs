@@ -115,6 +115,29 @@ fn statements_of_an_account_are_found_by_any_day_they_share() {
 }
 
 #[test]
+fn every_currency_of_an_account_is_found() {
+    let state = State::new();
+    let mut store = state.open();
+    let in_dollars = |digits| StatementKey {
+        currency: Currency::Usd,
+        ..key(digits, 4)
+    };
+    record(&mut store, &march());
+    record(&mut store, &statement(key("1234", 4), Vec::new()));
+    record(&mut store, &statement(in_dollars("1234"), Vec::new()));
+    record(&mut store, &statement(in_dollars("9876"), Vec::new()));
+    let currencies = |digits| {
+        let account = MaskedAccount::from_printed(digits).unwrap();
+        store.recorded_currencies(&account).unwrap()
+    };
+
+    let both = BTreeSet::from([Currency::Cad, Currency::Usd]);
+    assert_eq!(currencies("1234"), both);
+    assert_eq!(currencies("9876"), BTreeSet::from([Currency::Usd]));
+    assert_eq!(currencies("5678"), BTreeSet::new());
+}
+
+#[test]
 fn the_balances_of_a_statement_are_found_without_its_details() {
     let state = State::new();
     let mut store = state.open();
