@@ -12,6 +12,8 @@ use statementproof_workspace_store::WorkspaceStore;
 
 use crate::one_file::OneFile;
 
+const IS_THE_LAST_TRY: bool = true;
+
 pub(crate) fn statement(name: &str) -> MadeUpStatement {
     made_up_statements(COMMON_CASES)
         .into_iter()
@@ -41,7 +43,7 @@ pub(crate) fn measure_with(
     for unread in unread_pages(&intake.statements, &rules, &store).unwrap() {
         let mut answer = right_answer(&statement.pages[unread.page.number - 1]);
         mistake(unread.page.number, &mut answer);
-        if record_reading(&unread, &answer, &mut store).is_err() {
+        if record_reading(&unread, &answer, IS_THE_LAST_TRY, &mut store).is_err() {
             break;
         }
     }
@@ -68,7 +70,7 @@ fn right_transaction(number: usize, line: &Line) -> Option<ProposedTransaction> 
     Some(ProposedTransaction {
         category: None,
         first_line: number,
-        last_line: number + usize::from(known.is_foreign()),
+        last_line: number + known.lines_below(),
         transaction_date: date(0),
         posting_date: date(1),
         description: known.description.clone(),

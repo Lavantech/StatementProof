@@ -38,7 +38,7 @@ fn the_report_shows_what_a_weak_model_did_with_each_statement() {
     assert_eq!(row("Two printed dates")[..9], fee_and_interest_as_purchases);
     let without_a_sign = ["5", "0", "0", "0", "0", "2", "0", "0", "waits:"];
     assert_eq!(row("Payments without a sign")[..9], without_a_sign);
-    let without_foreign_details = ["4", "0", "0", "0", "0", "0", "0", "3", "WRONG,"];
+    let without_foreign_details = ["4", "1", "0", "0", "0", "0", "0", "3", "waits:"];
     assert_eq!(row("Foreign amounts")[..9], without_foreign_details);
     let conclusion = report.lines().last();
     let expected = "Not good enough: the model read 2 of 7 statements right.";

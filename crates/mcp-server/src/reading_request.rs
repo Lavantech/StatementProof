@@ -16,8 +16,9 @@ pub(crate) struct ReadRequest {
     pub(crate) readings: Vec<WrittenReading>,
     #[serde(default)]
     #[schemars(
-        description = "The pages you cannot read. The user is asked about their PDFs, and the \
-            other PDFs go on."
+        description = "The pages whose lines you looked at yourself and still cannot read. Each \
+            one stops its statement until the user deals with it by hand. Never name a page \
+            only because a program you wrote does not fit it: read that page yourself."
     )]
     pub(crate) cannot_read: Vec<String>,
 }
@@ -45,11 +46,12 @@ struct WrittenTransaction {
     last_line: usize,
     #[schemars(
         description = "The date it was made, exactly as printed. Also the only date, when the \
-            page does not say which one it is. Null when only a posting date is printed."
+            page does not say which one it is. Leave it out when only a posting date is printed."
     )]
     transaction_date: Option<String>,
     #[schemars(
-        description = "The date it was posted, exactly as printed. Null when it is not printed."
+        description = "The date it was posted, exactly as printed. Leave it out when it is not \
+            printed."
     )]
     posting_date: Option<String>,
     #[schemars(
@@ -63,12 +65,14 @@ struct WrittenTransaction {
             advance, or its description may say it. These raise the debt: purchase, \
             cash_advance, interest, fee, and other_charge when it is none of them. These lower \
             it: payment for money paid to the card, refund for money back from a shop, and \
-            other_credit for anything else, such as cash back or a correction."
+            other_credit for anything else, such as cash back or a correction. A description of \
+            nothing but codes, such as W5 W6, is the name of a shop: a purchase, or a refund \
+            when it lowers the debt."
     )]
     kind: WrittenKind,
     #[schemars(
         description = "The spending category that the page prints for it, exactly as printed, \
-            such as W5. Not its type. Null when the page prints none."
+            such as W5. Not its type. Leave it out when the page prints none."
     )]
     category: Option<String>,
     #[schemars(
@@ -78,17 +82,17 @@ struct WrittenTransaction {
     amount: String,
     #[schemars(
         description = "Of a purchase or refund in another currency, the amount in that currency, \
-            exactly as printed, such as A8. Null when it is not printed."
+            exactly as printed, such as A8. Leave it out when it is not printed."
     )]
     foreign_amount: Option<String>,
     #[schemars(
-        description = "That other currency, exactly as printed, such as USD or W9. Null when it \
-            is not printed."
+        description = "That other currency, exactly as printed, such as USD or W9. Leave it out \
+            when it is not printed."
     )]
     foreign_currency: Option<String>,
     #[schemars(
-        description = "The number of the exchange rate, exactly as printed, such as W10. Null \
-            when it is not printed."
+        description = "The number of the exchange rate, exactly as printed, such as W10. Leave \
+            it out when it is not printed."
     )]
     exchange_rate: Option<String>,
 }

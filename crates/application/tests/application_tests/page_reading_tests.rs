@@ -3,9 +3,9 @@ use std::collections::BTreeSet;
 use statementproof_application::{
     Candidate, Confirmation, ConfirmedStatement, Evidence, ItemResult, Misread, Misreading,
     Mistake, OwnerDecisions, PrintedDates, ProposalStore, ProposedTransaction, ReadingProblem,
-    ReviewCause, StatementEntry, StatementEvidence, StatementPdf, StoreProblem, assess_pdf,
-    discard_wrong_reading, find_misreadings, process_statements, record_reading, unread_pages,
-    unread_pages_of,
+    ReviewCause, RowProblem, StatementEntry, StatementEvidence, StatementPdf, StoreProblem,
+    assess_pdf, discard_wrong_reading, find_misreadings, process_statements, record_reading,
+    unread_pages, unread_pages_of,
 };
 use statementproof_domain::{
     AmountOwed, Currency, Date, ForeignDetails, StatementPeriod, TransactionKind,
@@ -18,6 +18,7 @@ use crate::pdfs::{answered, intake, key, of_account, pdf, without_closing_balanc
 
 const PAGE: &str = "Purchases\n4  5  CAFE NORTH  450";
 const EMPTY_PAGE: &str = "Total  450";
+const IS_THE_LAST_TRY: bool = false;
 
 fn pdf_printing(
     fingerprint: u8,
@@ -48,7 +49,7 @@ fn read_next_page(
     answer: &[ProposedTransaction],
 ) -> Result<(), ReadingProblem> {
     let unread = unread_pages([pdf], &RULES, store).unwrap();
-    record_reading(&unread[0], answer, store)
+    record_reading(&unread[0], answer, IS_THE_LAST_TRY, store)
 }
 
 fn process(store: &mut InMemoryStore, pdfs: &[StatementPdf]) -> Vec<ItemResult> {
@@ -73,6 +74,10 @@ fn mistakes(pdf: &StatementPdf, answer: &[ProposedTransaction]) -> Vec<(usize, M
     let Err(ReadingProblem::Misread(misreadings)) = refused else {
         panic!("{refused:?}");
     };
+    of_page_one(misreadings)
+}
+
+fn of_page_one(misreadings: Vec<Misreading>) -> Vec<(usize, Mistake)> {
     misreadings
         .into_iter()
         .map(|misreading| match misreading.misread {
@@ -80,6 +85,19 @@ fn mistakes(pdf: &StatementPdf, answer: &[ProposedTransaction]) -> Vec<(usize, M
             other => panic!("{other:?}"),
         })
         .collect()
+}
+
+fn told_until_the_last_try(page: &str, answer: &[ProposedTransaction]) -> Vec<(usize, Mistake)> {
+    let pdf = pdf_printing(1, &[page], |_| {});
+    let mut store = InMemoryStore::default();
+    let unread = unread_pages([&pdf], &RULES, &store).unwrap();
+    let mut read = |is_last_try| record_reading(&unread[0], answer, is_last_try, &mut store);
+    let told = match read(false) {
+        Err(ReadingProblem::Misread(misreadings)) => of_page_one(misreadings),
+        _ => Vec::new(),
+    };
+    assert_eq!(read(true), Ok(()));
+    told
 }
 
 fn review(causes: impl IntoIterator<Item = ReviewCause>) -> ItemResult {
@@ -366,12 +384,6 @@ fn foreign_details_count_only_when_the_lines_print_them() {
             [Some("450"), Some("USD"), Some("1.3678")],
             Mistake::ForeignDetailsNotPrinted,
         ),
-        (
-            2,
-            [Some("329"), Some("USD"), None],
-            Mistake::ExchangeRateLeftOut,
-        ),
-        (2, [None; 3], Mistake::ExchangeRateLeftOut),
     ] {
         assert_eq!(
             mistakes(&pdf, &[answer(last_line, details)]),
@@ -379,15 +391,224 @@ fn foreign_details_count_only_when_the_lines_print_them() {
         );
     }
     for (last_line, details) in [
-        (1, [None; 3]),
         (2, right),
+        (2, [Some("329"), Some("USD"), None]),
         (2, [None, None, Some("1.3678")]),
+        (2, [None; 3]),
         (3, [Some("450"), Some("USD"), Some("1.3678")]),
     ] {
         assert!(matches!(
             read_and_process(&pdf, &[answer(last_line, details)]),
             ItemResult::New(_)
         ));
+    }
+}
+
+fn recorded(pdf: &StatementPdf, answer: &[ProposedTransaction]) -> Vec<ProposedTransaction> {
+    let mut store = InMemoryStore::default();
+    let unread = unread_pages([pdf], &RULES, &store).unwrap();
+    assert_eq!(
+        record_reading(&unread[0], answer, false, &mut store),
+        Ok(())
+    );
+    store.proposals(&pdf.fingerprint).unwrap()[&1].clone()
+}
+
+#[test]
+fn foreign_details_that_the_page_prints_clearly_are_recorded_without_the_assistant() {
+    let cafe = || over_lines([1, 1], [Some("4"), Some("5")], ["CAFE", "450"]);
+    let shop = |line| over_lines([line, line], [Some("6"), Some("7")], ["SHOP", "0"]);
+    let whole = [Some("329"), Some("USD"), Some("1.3678")];
+    let rate = "329 USD  1.3678 exchange rate";
+    for (below, answer, details, last_line) in [
+        (rate.to_owned(), vec![cafe()], whole, 2),
+        (format!("NORTH ROAD\n\n{rate}"), vec![cafe()], whole, 4),
+        (
+            format!("{rate}\n6  7  SHOP  0"),
+            vec![cafe(), shop(3)],
+            whole,
+            2,
+        ),
+        (
+            format!("6  7  SHOP  0\n{rate}"),
+            vec![shop(2), cafe()],
+            whole,
+            3,
+        ),
+        (
+            "12.50 EUR at 1.3678".to_owned(),
+            vec![cafe()],
+            [Some("12.50"), Some("EUR"), None],
+            2,
+        ),
+        (
+            "EUR  12.50\n12.50 EUR".to_owned(),
+            vec![cafe()],
+            [Some("12.50"), Some("EUR"), None],
+            2,
+        ),
+        (
+            "12,500.00 DONG  NORTH ROAD".to_owned(),
+            vec![cafe()],
+            [Some("12,500.00"), Some("DONG"), None],
+            2,
+        ),
+        (
+            "12.50 Hong Kong Dollar NORTH".to_owned(),
+            vec![cafe()],
+            [Some("12.50"), Some("Hong Kong Dollar"), None],
+            2,
+        ),
+        (
+            "12.50 SINGAPORE  450\nDOLLAR  NORTH".to_owned(),
+            vec![cafe()],
+            [Some("12.50"), Some("SINGAPORE DOLLAR"), None],
+            3,
+        ),
+        (
+            "TAUX DE CHANGE 1,3678".to_owned(),
+            vec![cafe()],
+            [None, None, Some("1,3678")],
+            2,
+        ),
+        ("A12.50 EUR".to_owned(), vec![cafe()], [None; 3], 1),
+        (
+            "500 JPY".to_owned(),
+            vec![cafe()],
+            [Some("500"), Some("JPY"), None],
+            2,
+        ),
+        (
+            "12.50 UNIT ED STATES DOL LAR".to_owned(),
+            vec![cafe()],
+            [Some("12.50"), Some("UNIT ED STATES DOL LAR"), None],
+            2,
+        ),
+        ("Total 12.50".to_owned(), vec![cafe()], [None; 3], 1),
+        ("12.50  Total".to_owned(), vec![cafe()], [None; 3], 1),
+        (
+            "12.50 NORTH 7 DOLLAR".to_owned(),
+            vec![cafe()],
+            [None; 3],
+            1,
+        ),
+        ("12.50 CR".to_owned(), vec![cafe()], [None; 3], 1),
+        ("12.50 CAD".to_owned(), vec![cafe()], [None; 3], 1),
+        ("CAD 4.50".to_owned(), vec![cafe()], [None; 3], 1),
+        ("450 EUR".to_owned(), vec![cafe()], [None; 3], 1),
+        (
+            "NORTH ROAD 12 EUROPE".to_owned(),
+            vec![cafe()],
+            [None; 3],
+            1,
+        ),
+        (
+            format!("One\nTwo\nThree\n{rate}"),
+            vec![cafe()],
+            [None; 3],
+            1,
+        ),
+        (
+            "Our exchange rate has a fee".to_owned(),
+            vec![cafe()],
+            [None; 3],
+            1,
+        ),
+    ] {
+        let pdf = pdf_printing(1, &[&format!("4  5  CAFE  450\n{below}")], |_| {});
+        let recorded = recorded(&pdf, &answer);
+        let position = recorded.iter().position(|one| one.last_line == last_line);
+        let found = position.map(|position| &recorded[position].foreign);
+
+        assert_eq!(found, Some(&foreign(details)), "{below}");
+    }
+}
+
+#[test]
+fn a_foreign_amount_in_the_row_or_beside_a_name_is_recorded() {
+    let pdf = pdf_printing(1, &["4  5  CAFE 12,500.00 DONG  450"], |_| {});
+    for description in ["CAFE 12,500.00 DONG", "CAFE"] {
+        let answer = over_lines([1, 1], [Some("4"), Some("5")], [description, "450"]);
+
+        let recorded = recorded(&pdf, &[answer]);
+
+        assert_eq!(
+            recorded[0].foreign,
+            foreign([Some("12,500.00"), Some("DONG"), None]),
+            "{description}"
+        );
+    }
+}
+
+#[test]
+fn an_unclear_rate_on_the_lines_of_a_transaction_is_never_left_out() {
+    let pdf = pdf_printing(1, &["4  5  CAFE  450\nExchange rate 1.3678 1.4"], |_| {});
+    let answer = [over_lines([1, 2], [Some("4"), Some("5")], ["CAFE", "450"])];
+    let mut store = InMemoryStore::default();
+    let unread = unread_pages([&pdf], &RULES, &store).unwrap();
+
+    let result = record_reading(&unread[0], &answer, true, &mut store);
+
+    let Err(ReadingProblem::Misread(misreadings)) = result else {
+        panic!("the rate is missing");
+    };
+    assert_eq!(
+        of_page_one(misreadings),
+        [(1, Mistake::ForeignDetailsLeftOut)]
+    );
+}
+
+#[test]
+fn an_amount_is_not_called_foreign_while_the_currency_of_the_card_is_unknown() {
+    let answer = [over_lines([1, 1], [Some("4"), Some("5")], ["CAFE", "450"])];
+    for (below, is_recorded) in [("12.50 USD", false), ("12.50 EUR", true)] {
+        let page = format!("4  5  CAFE  450\n{below}");
+        let pdf = pdf_printing(1, &[&page], |evidence| {
+            evidence.currency = Evidence::NotFound;
+        });
+        let mut store = InMemoryStore::default();
+        let unread = unread_pages([&pdf], &RULES, &store).unwrap();
+
+        let result = record_reading(&unread[0], &answer, false, &mut store);
+
+        assert_eq!(result.is_ok(), is_recorded, "{below}");
+    }
+}
+
+#[test]
+fn unclear_foreign_details_may_only_be_left_out_at_the_last_try() {
+    let answer = [over_lines([1, 1], [Some("4"), Some("5")], ["CAFE", "450"])];
+    for below in [
+        "12.50 EUR\n13.10 EUR",
+        "12.50 EUR\n12.50 USD",
+        "12.50 EUR\n13.10 USD",
+        "NORTH CUP 12 ROAD",
+        "329 USD  1.3678  1.5 exchange rate",
+    ] {
+        let page = format!("4  5  CAFE  450\n{below}");
+
+        assert_eq!(
+            told_until_the_last_try(&page, &answer),
+            [(1, Mistake::ForeignDetailsLeftOut)],
+            "{below}"
+        );
+    }
+}
+
+#[test]
+fn a_description_may_only_be_cut_short_at_the_last_try() {
+    let page = "4 5 CAFE ON LAKE  Food  450\nNORTH ROAD";
+    let told = |description| {
+        let answer = over_lines([1, 2], [Some("4"), Some("5")], [description, "450"]);
+        told_until_the_last_try(page, &[answer])
+    };
+
+    for whole in ["CAFE ON LAKE", "CAFE ON LAKE Food NORTH ROAD", "NORTH ROAD"] {
+        assert_eq!(told(whole), [], "{whole}");
+    }
+    for cut_short in ["CAFE ON", "ON LAKE", "CAFE", "CAFE ON LAKE Food NORTH"] {
+        let mistake = [(1, Mistake::DescriptionCutShort)];
+        assert_eq!(told(cut_short), mistake, "{cut_short}");
     }
 }
 
@@ -468,10 +689,10 @@ fn a_fee_named_after_the_exchange_rate_needs_no_rate() {
 }
 
 #[test]
-fn an_exchange_rate_is_only_missing_when_its_number_is_printed() {
+fn an_exchange_rate_is_only_missing_when_several_numbers_could_be_it() {
     for (line, is_missing) in [
-        ("TAUX DE CHANGE 1,3678", true),
-        ("Exchange Rate: 1.3678", true),
+        ("TAUX DE CHANGE 1,3678 1,4", true),
+        ("Exchange Rate: 1.3678", false),
         ("The exchange rate has a fee", false),
         ("NORTH 1.3678", false),
     ] {
@@ -480,7 +701,7 @@ fn an_exchange_rate_is_only_missing_when_its_number_is_printed() {
         if is_missing {
             assert_eq!(
                 mistakes(&pdf, &answer),
-                [(1, Mistake::ExchangeRateLeftOut)],
+                [(1, Mistake::ForeignDetailsLeftOut)],
                 "{line}"
             );
         } else {
@@ -663,7 +884,7 @@ fn a_transaction_that_is_unclear_or_made_up_is_named_by_its_page() {
     assert_eq!(
         misreadings(&store, &pdf),
         [
-            of_page_two(2, Mistake::ValueUnclear),
+            of_page_two(2, Mistake::AmountUnclear),
             of_page_two(3, Mistake::NotATransaction),
             of_page_two(4, Mistake::NotATransaction),
         ]
@@ -675,6 +896,84 @@ fn a_transaction_that_is_unclear_or_made_up_is_named_by_its_page() {
             ReviewCause::AiRowNotOnPdf
         ])]
     );
+}
+
+#[test]
+fn a_wrong_reading_is_noticed_before_the_owner_names_the_currency() {
+    let without_currency = |evidence: &mut StatementEvidence| {
+        evidence.currency = Evidence::NotFound;
+        evidence.entries = vec![StatementEntry {
+            page: 1,
+            line: 2,
+            dates: PrintedDates::Two(march(4), march(5)),
+            printed_cents: 450,
+        }];
+    };
+    let pdf = pdf_printing(1, &[PAGE], without_currency);
+    let mut store = InMemoryStore::default();
+    read_next_page(&mut store, &pdf, &[]).unwrap();
+
+    let found = misreadings(&store, &pdf).into_iter();
+    assert_eq!(
+        found.map(|found| found.mistake).collect::<Vec<_>>(),
+        [Mistake::TransactionLeftOut, Mistake::DoesNotAddUp]
+    );
+    assert_eq!(
+        read_and_process(&pdf, &right_answer()),
+        review([ReviewCause::CurrencyNotFound])
+    );
+}
+
+#[test]
+fn a_description_goes_on_after_words_that_belong_to_other_fields() {
+    let page = "4  5  CAFE ON  12.50 EUR  450\nNORTH ROAD  Food";
+    let pdf = pdf_printing(1, &[page], |_| {});
+    let with = |description| ProposedTransaction {
+        category: Some("Food".to_owned()),
+        foreign: ForeignDetails {
+            amount: Some("12.50".to_owned()),
+            currency: Some("EUR".to_owned()),
+            exchange_rate: None,
+        },
+        ..over_lines([1, 2], [Some("4"), Some("5")], [description, "450"])
+    };
+
+    for whole in ["CAFE ON NORTH ROAD", "CAFE ON", "NORTH ROAD"] {
+        assert!(matches!(
+            read_and_process(&pdf, &[with(whole)]),
+            ItemResult::New(_)
+        ));
+    }
+    for with_a_gap in ["CAFE NORTH ROAD", "CAFE ON ROAD", "NORTH ROAD CAFE ON"] {
+        assert_eq!(
+            mistakes(&pdf, &[with(with_a_gap)]),
+            [(1, Mistake::DescriptionNotPrinted)],
+            "{with_a_gap}"
+        );
+    }
+}
+
+#[test]
+fn a_mistake_says_which_value_is_unclear() {
+    for (problem, mistake) in [
+        (RowProblem::InvalidTransactionDate, Mistake::DateUnclear),
+        (RowProblem::InvalidPostingDate, Mistake::DateUnclear),
+        (
+            RowProblem::PostedBeforeTransacted,
+            Mistake::PostedBeforeMade,
+        ),
+        (RowProblem::InvalidAmount, Mistake::AmountUnclear),
+        (
+            RowProblem::SignContradictsDirection,
+            Mistake::SignContradictsType,
+        ),
+        (
+            RowProblem::InvalidForeignDetails,
+            Mistake::ForeignDetailsUnclear,
+        ),
+    ] {
+        assert_eq!(Mistake::from(problem), mistake);
+    }
 }
 
 #[test]

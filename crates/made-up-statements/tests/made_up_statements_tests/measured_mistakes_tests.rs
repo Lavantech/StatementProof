@@ -88,7 +88,7 @@ fn a_foreign_amount_is_wrong() {
     });
 
     let expected = Score {
-        found: 4,
+        found: 5,
         wrong_amounts: 1,
         wrong_foreign_details: 1,
         ..Score::default()
@@ -104,7 +104,7 @@ fn foreign_details_left_out_pass_every_check_and_are_reported_as_wrong() {
     });
 
     let expected = Score {
-        found: 4,
+        found: 5,
         wrong_foreign_details: 1,
         ..Score::default()
     };
@@ -131,11 +131,11 @@ fn directions_that_cancel_out_are_wrong_and_asked_about() {
 #[test]
 fn text_of_another_line_passes_every_check_and_is_reported_as_wrong() {
     let (score, verdict) = read_with("Foreign amounts", |_, transactions| {
-        transactions[0].description = "EUR 120.00".to_owned();
+        transactions[0].description = "EUR 111.26".to_owned();
     });
 
     let expected = Score {
-        found: 4,
+        found: 5,
         wrong_descriptions: 1,
         ..Score::default()
     };

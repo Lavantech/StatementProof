@@ -222,6 +222,59 @@ fn a_pdf_is_given_up_after_three_wrong_answers_about_one_page() {
 }
 
 #[test]
+fn an_exchange_rate_that_stays_left_out_never_holds_a_statement_back() {
+    let files = BankFiles::new();
+    let foreign = format!("{}\n20.00 USD|1.36950|1.4 exchange rate", text_of(0));
+    files.write("a.pdf", draw_pages(&[&foreign]));
+    let home = Home::open(files);
+    let pages = home.next_pages();
+    let read = || {
+        let careless = answer(Mood::Careful, &pages);
+        home.workspace.read_pages(careless, Vec::new()).unwrap()
+    };
+
+    for _ in 0..2 {
+        let progress = read();
+        let mistakes = progress.mistakes.iter().map(|mistake| mistake.mistake);
+        assert_eq!(
+            mistakes.collect::<Vec<_>>(),
+            [Mistake::ForeignDetailsLeftOut]
+        );
+        assert_eq!(progress.pages, pages);
+    }
+    assert_eq!(read().accepted, 1);
+
+    assert!(matches!(home.process()[..], [ItemResult::New(_)]));
+}
+
+#[test]
+fn a_reading_that_only_lacks_details_is_kept_when_the_assistant_gives_up() {
+    for gives_up_at_once in [true, false] {
+        let files = BankFiles::new();
+        let foreign = format!("{}\n20.00 USD|1.36950|1.4 exchange rate", text_of(0));
+        files.write("a.pdf", draw_pages(&[&foreign]));
+        let home = Home::open(files);
+        let pages = home.next_pages();
+        let read = |mood| {
+            let answer = answer(mood, &pages);
+            home.workspace.read_pages(answer, Vec::new()).unwrap()
+        };
+
+        assert_eq!(read(Mood::Careful).accepted, 0);
+        let last = if gives_up_at_once {
+            let unreadable = vec![pages[0].page.clone()];
+            home.workspace.read_pages(Vec::new(), unreadable).unwrap()
+        } else {
+            assert_eq!(read(Mood::Invents).accepted, 0);
+            read(Mood::Invents)
+        };
+
+        assert!(last.mistakes.is_empty() && last.pages.is_empty());
+        assert!(matches!(home.process()[..], [ItemResult::New(_)]));
+    }
+}
+
+#[test]
 fn a_page_the_assistant_cannot_read_holds_back_only_its_own_pdf() {
     let files = BankFiles::new();
     files.write("a.pdf", draw_pages(&[&*text_of(0), TOTAL]));

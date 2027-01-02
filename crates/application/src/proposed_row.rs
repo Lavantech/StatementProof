@@ -1,4 +1,4 @@
-use statementproof_domain::{Currency, Transaction};
+use statementproof_domain::Transaction;
 
 use crate::{ProposedPages, StatementEvidence};
 
@@ -6,7 +6,6 @@ pub trait ProposalReader {
     fn read_proposals(
         &self,
         evidence: &StatementEvidence,
-        currency: Currency,
         proposals: &ProposedPages,
     ) -> Vec<ProposedRow>;
 }

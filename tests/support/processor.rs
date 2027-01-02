@@ -82,7 +82,8 @@ impl Processor {
         };
         let intake = self.take_in();
         for unread in unread_pages(&intake.statements, &rules, &store).unwrap() {
-            let _is_accepted = record_reading(&unread, &read(unread.page), &mut store).is_ok();
+            let _is_accepted =
+                record_reading(&unread, &read(unread.page), false, &mut store).is_ok();
         }
         let review = process_statements(intake, &rules, &mut store).unwrap();
         let items = review.items.into_iter();

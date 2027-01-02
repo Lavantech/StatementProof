@@ -6,7 +6,7 @@ use statementproof_application::{ItemResult, ProposedTransaction};
 use statementproof_domain::{ForeignDetails, TransactionKind};
 
 use crate::made_up_statement::{
-    MadeUpStatement, exported_in, printed, same_statements_every_time, statement,
+    MadeUpStatement, Row, exported_in, printed, same_statements_every_time, statement,
 };
 use crate::processor::Processor;
 
@@ -15,6 +15,7 @@ enum Slip {
     AmountsSwapped,
     NamesSwapped,
     NamesSwappedOnAWideRange,
+    NameCutShort,
     PostingDatesSwapped,
     LinesSwapped,
     RowForgotten,
@@ -24,10 +25,11 @@ enum Slip {
     PostingDateLeftOut,
 }
 
-const SLIPS: [Slip; 10] = [
+const SLIPS: [Slip; 11] = [
     Slip::AmountsSwapped,
     Slip::NamesSwapped,
     Slip::NamesSwappedOnAWideRange,
+    Slip::NameCutShort,
     Slip::PostingDatesSwapped,
     Slip::LinesSwapped,
     Slip::RowForgotten,
@@ -84,6 +86,11 @@ fn slip_up(answer: &mut Vec<ProposedTransaction>, slip: Slip, first: Index, seco
                 for row in [top, bottom] {
                     (answer[row].first_line, answer[row].last_line) = (from, to);
                 }
+            }
+        }
+        Slip::NameCutShort => {
+            if let Some((name, _)) = other.description.rsplit_once(' ') {
+                answer[second].description = name.to_owned();
             }
         }
         Slip::PostingDatesSwapped => {
@@ -162,6 +169,28 @@ proptest! {
             "{results:?}\n{shown:?}\n{}",
             made_up.pdf()
         );
+        prop_assert_eq!(processor.outbox(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_purchase_and_its_refund_are_never_forgotten_together(
+        made_up in statement(4),
+        bought in any::<Index>(),
+    ) {
+        let mut made_up = made_up;
+        let without_both = made_up.rows.len() - 1;
+        let bought = made_up.rows.remove(bought.index(made_up.rows.len()));
+        let refund = Row { spent: -bought.spent, ..bought.clone() };
+        made_up.rows.extend([bought, refund]);
+        let mut answer = right_answer(&made_up);
+        answer.truncate(without_both);
+        let root = tempfile::tempdir().unwrap();
+        let processor = Processor::in_folder(root.path());
+        processor.add("may", &[&made_up.pdf()]);
+
+        let results = process(&processor, &answer);
+
+        prop_assert!(matches!(results[..], [ItemResult::NeedsReview(_)]), "{results:?}\n{}", made_up.pdf());
         prop_assert_eq!(processor.outbox(), Vec::<String>::new());
     }
 }

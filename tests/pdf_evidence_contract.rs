@@ -2,7 +2,6 @@ use statementproof_application::{
     EvidenceReader, Finding, ProposalReader, ProposedPages, ProposedTransaction, StatementFact,
     reconcile,
 };
-use statementproof_domain::Currency;
 use statementproof_made_up_statements::draw_pages;
 use statementproof_pdf_statements::PdfStatementReader;
 
@@ -26,7 +25,7 @@ fn findings(pdf: &str, change: impl FnOnce(&mut Vec<ProposedTransaction>)) -> Ve
     let mut answer = read_carefully(&evidence.text.pages[0]);
     change(&mut answer);
     let answer = ProposedPages::from([(1, answer)]);
-    let rows = PdfStatementReader.read_proposals(&evidence, Currency::Cad, &answer);
+    let rows = PdfStatementReader.read_proposals(&evidence, &answer);
     reconcile(&rows, &evidence).findings
 }
 

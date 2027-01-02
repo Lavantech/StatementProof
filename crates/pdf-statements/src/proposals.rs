@@ -13,6 +13,8 @@ use crate::printed_amount::read_amount;
 use crate::printed_date::{PrintedDate, read_date};
 use crate::printed_kind::printed_kind;
 
+const UNTIL_THE_CURRENCY_IS_KNOWN: Currency = Currency::Cad;
+
 type Outcome = Result<Transaction, RowProblem>;
 
 struct PrintedBeside<'a> {
@@ -50,10 +52,10 @@ impl ProposalReader for PdfStatementReader {
     fn read_proposals(
         &self,
         evidence: &StatementEvidence,
-        currency: Currency,
         proposals: &ProposedPages,
     ) -> Vec<ProposedRow> {
         let period = evidence.period.found().copied();
+        let currency = evidence.currency.found().copied();
         let read_all = |order: &DateOrder| -> Vec<Outcome> {
             let mut outcomes = Vec::new();
             for (number, proposals) in proposals {
@@ -106,7 +108,7 @@ fn prefer_readable(first: Vec<Outcome>, second: Vec<Outcome>) -> Vec<Outcome> {
 fn read_proposal(
     proposal: &ProposedTransaction,
     printed: &PrintedBeside<'_>,
-    currency: Currency,
+    currency: Option<Currency>,
     period: Option<StatementPeriod>,
     order: DateOrder,
 ) -> Outcome {
@@ -139,7 +141,9 @@ fn read_proposal(
     let foreign = proposal
         .foreign
         .read()
-        .filter(|foreign| foreign.currency.as_deref() != Some(currency.code()))
+        .filter(|foreign| {
+            currency.is_none_or(|own| foreign.currency.as_deref() != Some(own.code()))
+        })
         .ok_or(RowProblem::InvalidForeignDetails)?;
     Ok(Transaction {
         bank_id: printed.bank_id.map(str::to_owned),
@@ -147,7 +151,7 @@ fn read_proposal(
         kind: printed.kind.unwrap_or(proposal.kind),
         description: proposal.description.clone(),
         category: proposal.category.clone(),
-        amount: Money::from_cents(cents, currency),
+        amount: Money::from_cents(cents, currency.unwrap_or(UNTIL_THE_CURRENCY_IS_KNOWN)),
         foreign,
     })
 }

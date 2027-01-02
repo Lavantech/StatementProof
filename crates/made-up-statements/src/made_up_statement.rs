@@ -52,7 +52,7 @@ pub(crate) fn foreign_purchase(
     dates: &[&str],
     description: &str,
     amount: &str,
-    [foreign_amount, currency, exchange_rate]: [&str; 3],
+    (foreign_amount, currency, exchange_rate): (&str, &str, Option<&str>),
 ) -> Line {
     Line::Entry(KnownTransaction {
         dates: dates.iter().copied().map(str::to_owned).collect(),
@@ -62,7 +62,7 @@ pub(crate) fn foreign_purchase(
         foreign: ForeignDetails {
             amount: Some(foreign_amount.to_owned()),
             currency: Some(currency.to_owned()),
-            exchange_rate: Some(exchange_rate.to_owned()),
+            exchange_rate: exchange_rate.map(str::to_owned),
         },
     })
 }
@@ -80,6 +80,23 @@ impl KnownTransaction {
     pub fn is_foreign(&self) -> bool {
         self.foreign != ForeignDetails::default()
     }
+
+    #[must_use]
+    pub fn lines_below(&self) -> usize {
+        usize::from(self.foreign.exchange_rate.is_some())
+    }
+
+    fn foreign_amount_in_the_row(&self) -> Option<String> {
+        let ForeignDetails {
+            amount: Some(amount),
+            currency: Some(currency),
+            exchange_rate: None,
+        } = &self.foreign
+        else {
+            return None;
+        };
+        Some(format!("{amount} {currency}"))
+    }
 }
 
 fn printed(lines: &[Line]) -> String {
@@ -93,7 +110,9 @@ impl Line {
             Self::Text(text) => text.clone(),
             Self::Entry(entry) => {
                 let mut columns = entry.dates.clone();
-                columns.extend([entry.description.clone(), entry.amount.clone()]);
+                columns.push(entry.description.clone());
+                columns.extend(entry.foreign_amount_in_the_row());
+                columns.push(entry.amount.clone());
                 columns.join(BETWEEN_COLUMNS)
             }
         }

@@ -15,3 +15,15 @@ fn every_mistake_has_its_own_documented_code() {
     }
     assert_eq!(Mistake::DateNotPrinted.code(), "date_not_printed");
 }
+
+#[test]
+fn only_a_detail_that_is_missing_may_remain() {
+    for (mistake, may_remain) in [
+        (Mistake::ForeignDetailsLeftOut, true),
+        (Mistake::DescriptionCutShort, true),
+        (Mistake::ForeignDetailsNotPrinted, false),
+        (Mistake::AmountNotPrinted, false),
+    ] {
+        assert_eq!(mistake.may_remain(), may_remain, "{}", mistake.code());
+    }
+}

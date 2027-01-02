@@ -57,17 +57,29 @@ impl AssistantReading {
                 progress.unknown_pages.push(reading.page);
                 continue;
             };
-            let misreadings = self.take(page, reading.transactions)?;
-            if misreadings.is_empty() {
+            let place = (page.pdf, page.page.number);
+            let is_last_try = tries.is_the_last_of(place);
+            let transactions = with_real_words(page, reading.transactions);
+            let misreadings = self.record(page, &transactions, is_last_try)?;
+            let is_recorded = misreadings.is_empty()
+                || is_last_try && self.record_nearly_right(page, &mut tries)?;
+            if is_recorded {
+                tries.take_nearly_right(place);
                 progress.accepted = progress.accepted.saturating_add(1);
                 read.insert(page.pdf);
             } else {
-                tries.count_wrong_answer((page.pdf, page.page.number));
+                if misreadings.iter().all(|one| one.mistake.may_remain()) {
+                    tries.keep_nearly_right(place, transactions);
+                }
+                tries.count_wrong_answer(place);
                 progress.add_mistakes(page.pdf, misreadings);
             }
         }
         for id in unreadable {
             match find(&id) {
+                Some(page) if self.record_nearly_right(page, &mut tries)? => {
+                    read.insert(page.pdf);
+                }
                 Some(page) => tries.give_up((page.pdf, page.page.number)),
                 None => progress.unknown_pages.push(id),
             }
@@ -116,17 +128,24 @@ impl AssistantReading {
         Ok(true)
     }
 
-    fn take(
+    fn record_nearly_right(
         &self,
         page: &UnreadPage<'_>,
-        read: Vec<ProposedTransaction>,
+        tries: &mut ReadingTries,
+    ) -> Result<bool, StoreProblem> {
+        match tries.take_nearly_right((page.pdf, page.page.number)) {
+            Some(transactions) => Ok(self.record(page, &transactions, true)?.is_empty()),
+            None => Ok(false),
+        }
+    }
+
+    fn record(
+        &self,
+        page: &UnreadPage<'_>,
+        transactions: &[ProposedTransaction],
+        is_last_try: bool,
     ) -> Result<Vec<Misreading>, StoreProblem> {
-        let hidden = HiddenPage::of(page.page);
-        let proposals: Vec<ProposedTransaction> = read
-            .into_iter()
-            .map(|transaction| hidden.reveal(transaction))
-            .collect();
-        match record_reading(page, &proposals, &mut self.store.clone()) {
+        match record_reading(page, transactions, is_last_try, &mut self.store.clone()) {
             Ok(()) => Ok(Vec::new()),
             Err(ReadingProblem::Misread(misreadings)) => Ok(misreadings),
             Err(ReadingProblem::Store(problem)) => Err(problem),
@@ -151,6 +170,16 @@ impl AssistantReading {
     fn tries(&self) -> MutexGuard<'_, ReadingTries> {
         self.tries.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn with_real_words(
+    page: &UnreadPage<'_>,
+    read: Vec<ProposedTransaction>,
+) -> Vec<ProposedTransaction> {
+    let hidden = HiddenPage::of(page.page);
+    read.into_iter()
+        .map(|transaction| hidden.reveal(transaction))
+        .collect()
 }
 
 fn id_of(page: &UnreadPage<'_>) -> String {
