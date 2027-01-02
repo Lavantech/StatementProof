@@ -23,6 +23,7 @@ pub(crate) struct MadeUpStatement {
     pub(crate) month: usize,
     pub(crate) opening: i64,
     pub(crate) rows: Vec<Row>,
+    pub(crate) are_rows_numbered: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -43,18 +44,25 @@ pub(crate) fn same_statements_every_time() -> ProptestConfig {
 }
 
 pub(crate) fn statement(month: usize) -> impl Strategy<Value = MadeUpStatement> {
-    let has_ids = any::<bool>();
-    (0..500_000_i64, vec(row(), 1..12), has_ids).prop_map(move |(opening, mut rows, has_ids)| {
-        rows.sort_by_key(|row| row.posted);
-        for row in &mut rows {
-            row.id = row.id.filter(|_| has_ids);
-        }
-        MadeUpStatement {
-            month,
-            opening,
-            rows,
-        }
-    })
+    let (has_ids, are_rows_numbered) = (any::<bool>(), any::<bool>());
+    (
+        0..500_000_i64,
+        vec(row(), 1..12),
+        has_ids,
+        are_rows_numbered,
+    )
+        .prop_map(move |(opening, mut rows, has_ids, are_rows_numbered)| {
+            rows.sort_by_key(|row| row.posted);
+            for row in &mut rows {
+                row.id = row.id.filter(|_| has_ids);
+            }
+            MadeUpStatement {
+                month,
+                opening,
+                rows,
+                are_rows_numbered,
+            }
+        })
 }
 
 fn row() -> impl Strategy<Value = Row> {
@@ -101,12 +109,16 @@ impl MadeUpStatement {
             Account number: **** **** **** 1234\n\
             Previous balance|New balance|Minimum payment\n\
             {}|{}|$10.00\n\
-            Trans date|Post date|{}Description|Amount (CAD)\n",
+            {}Trans date|Post date|{}Description|Amount (CAD)\n",
             printed(self.opening),
             printed(self.closing()),
+            if self.are_rows_numbered { "No.|" } else { "" },
             in_id_column("Reference no."),
         );
-        for row in &self.rows {
+        for (number, row) in (1..).zip(&self.rows) {
+            if self.are_rows_numbered {
+                write!(pdf, "{number:03}|").unwrap();
+            }
             let (made, posted, name) = (row.made, row.posted, row.name);
             let amount = printed(row.spent);
             let id = in_id_column(&row.printed_id());

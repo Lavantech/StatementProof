@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use statementproof_domain::{Date, DateOrder, parse_date};
 
 const MONTHS: [&str; 12] = [
@@ -14,6 +16,8 @@ const MONTHS: [&str; 12] = [
     "november",
     "december",
 ];
+
+const YEARS: RangeInclusive<i16> = 1900..=2099;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PrintedDate {
@@ -43,6 +47,9 @@ pub(crate) fn read_date<'a, 'b>(
         return Some((date, rest));
     }
     let (second, rest) = rest.split_first()?;
+    if let Some(date) = read_month(first).and_then(|month| read_day_and_year(month, second)) {
+        return Some((PrintedDate::Full(date), rest));
+    }
     let (month, day) = match (read_month(first), read_month(second)) {
         (Some(month), None) => (month, read_day(second)?),
         (None, Some(month)) => (month, read_day(first)?),
@@ -93,6 +100,12 @@ fn read_numeric_date(word: &str, order: DateOrder) -> Option<PrintedDate> {
     })
 }
 
+fn read_day_and_year(month: i8, word: &str) -> Option<Date> {
+    let (day, year) = word.split_once('/')?;
+    let year = read_year(year).or_else(|| read_year(&format!("20{year}")))?;
+    Date::new(year, month, read_day(day)?).ok()
+}
+
 fn read_month(word: &str) -> Option<i8> {
     let word = word.trim_end_matches(['.', ',']).to_lowercase();
     if word.len() < 3 {
@@ -113,6 +126,7 @@ fn read_year(word: &str) -> Option<i16> {
     (word.len() == 4 && is_number(word))
         .then(|| word.parse().ok())
         .flatten()
+        .filter(|year| YEARS.contains(year))
 }
 
 fn read_small_number(word: &str) -> Option<i8> {

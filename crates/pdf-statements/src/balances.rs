@@ -3,7 +3,7 @@ use statementproof_domain::{AmountOwed, Currency, DateOrder};
 use crate::currency::take_currency;
 use crate::labels::{Reading, read_labelled, starts_with_label};
 use crate::layout::Page;
-use crate::printed_amount::read_amount;
+use crate::printed_amount::{MOST_WORDS_IN_AN_AMOUNT, read_amount};
 use crate::printed_date::{PrintedDate, read_date};
 
 const OPENING: &[&str] = &[
@@ -59,8 +59,20 @@ fn read_balance(text: &str, order: DateOrder) -> Option<PrintedBalance> {
     };
     let (currency, amount) = take_currency(amount);
     Some(PrintedBalance {
-        owed: AmountOwed::from_cents(read_amount(&amount.join(" "))?),
+        owed: AmountOwed::from_cents(read_amount_before_a_label(&amount)?),
         date,
         currency,
     })
+}
+
+fn read_amount_before_a_label(words: &[&str]) -> Option<i64> {
+    (1..=MOST_WORDS_IN_AN_AMOUNT)
+        .rev()
+        .filter_map(|length| words.split_at_checked(length))
+        .find(|(amount, _)| read_amount(&amount.join(" ")).is_some())
+        .filter(|(amount, rest)| match rest.first() {
+            None => true,
+            Some(label) => label.starts_with(char::is_alphabetic) && !amount.ends_with(&["-"]),
+        })
+        .and_then(|(amount, _)| read_amount(&amount.join(" ")))
 }

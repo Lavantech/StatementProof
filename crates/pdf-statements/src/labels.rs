@@ -13,7 +13,8 @@ pub(crate) fn read_labelled<T>(
     for page in pages {
         for line in &page.lines {
             for (index, segment) in line.segments.iter().enumerate() {
-                let right = line.segments.iter().skip(index).nth(1);
+                let mut beside = line.segments.iter().skip(index).skip(1);
+                let right = beside.find(|segment| !segment.text.chars().all(is_filler));
                 let reading = labels
                     .iter()
                     .filter_map(|label| after_label(&segment.text, label))
@@ -37,9 +38,11 @@ pub(crate) fn starts_with_label(text: &str, labels: &[&str]) -> bool {
 }
 
 fn after_label(text: &str, label: &str) -> Option<String> {
-    let mut words = text.split_whitespace();
+    let mut words = text
+        .split_whitespace()
+        .skip_while(|word| word.eq_ignore_ascii_case("equals"));
     for expected in label.split(' ') {
-        let word = words.next()?.trim_end_matches([':', '.', ',', '*', '†']);
+        let word = words.next()?.trim_end_matches(is_a_footnote_or_punctuation);
         if !word
             .chars()
             .flat_map(char::to_lowercase)
@@ -48,13 +51,20 @@ fn after_label(text: &str, label: &str) -> Option<String> {
             return None;
         }
     }
-    let is_filler = |word: &&str| word.chars().all(|c| matches!(c, '.' | '…' | '_' | ':'));
     Some(
         words
-            .filter(|word| !is_filler(word))
+            .filter(|word| !word.chars().all(is_filler))
             .collect::<Vec<_>>()
             .join(" "),
     )
+}
+
+fn is_a_footnote_or_punctuation(letter: char) -> bool {
+    !letter.is_alphabetic() && !letter.is_ascii_digit() && letter != '#'
+}
+
+fn is_filler(letter: char) -> bool {
+    letter.is_whitespace() || matches!(letter, '.' | '…' | '_' | ':' | '=')
 }
 
 pub(crate) fn settle<T: PartialEq>(

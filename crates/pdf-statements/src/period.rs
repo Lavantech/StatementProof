@@ -1,5 +1,5 @@
 use statementproof_application::Evidence;
-use statementproof_domain::{DateOrder, StatementPeriod, establish_date_order};
+use statementproof_domain::{Date, DateOrder, StatementPeriod, establish_date_order};
 
 use crate::labels::{Reading, read_labelled, settle};
 use crate::layout::Page;
@@ -17,6 +17,9 @@ const LABELS: &[&str] = &[
     "this statement covers",
     "period",
 ];
+
+const FIRST_DAY: &[&str] = &["opening date"];
+const LAST_DAY: &[&str] = &["closing date"];
 
 pub(crate) struct PrintedPeriod {
     pub(crate) evidence: Evidence<StatementPeriod>,
@@ -66,11 +69,32 @@ fn periods_in(pages: &[Page], order: DateOrder) -> Vec<Reading<StatementPeriod>>
     if !labelled.is_empty() {
         return labelled;
     }
+    let between_dates = periods_between_dates(pages, order);
+    if !between_dates.is_empty() {
+        return between_dates;
+    }
     pages
         .iter()
         .flat_map(|page| page.segments().map(move |segment| (page.number, segment)))
         .filter_map(|(page, segment)| Some((page, read_range(&segment.text, order, true)?)))
         .collect()
+}
+
+fn periods_between_dates(pages: &[Page], order: DateOrder) -> Vec<Reading<StatementPeriod>> {
+    let days = |labels| read_labelled(pages, labels, |text| read_day(text, order));
+    days(FIRST_DAY)
+        .into_iter()
+        .zip(days(LAST_DAY))
+        .filter_map(|((page, first), (_, last))| Some((page, StatementPeriod::new(first, last)?)))
+        .collect()
+}
+
+fn read_day(text: &str, order: DateOrder) -> Option<Date> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    match read_date(&words, order)? {
+        (PrintedDate::Full(date), []) => Some(date),
+        _ => None,
+    }
 }
 
 fn read_range(text: &str, order: DateOrder, nothing_else: bool) -> Option<StatementPeriod> {

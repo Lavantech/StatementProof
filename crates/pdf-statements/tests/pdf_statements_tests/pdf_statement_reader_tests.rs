@@ -120,6 +120,10 @@ fn a_balance_is_read_beside_or_below_its_label() {
         "Balance brought forward|100.00\nStatement balance|184.75",
         "Opening balance|Closing balance\n$100.00|$184.75",
         "Previous balance|CAD 100.00\nNew balance|CAD $184.75",
+        "Previous balance, Nov 14/26|$100.00\nNew balance|=|$184.75",
+        "Previous balance†|$100.00\nNew Balance‡|=|$184.75",
+        "Previous balance¹|$100.00\nNew balance²|$184.75",
+        "Previous Balance $100.00 Credit Limit $9,000.00\nEquals New Balance $184.75",
     ] {
         assert_eq!(
             owed(&read_with(text)),
@@ -135,6 +139,19 @@ fn a_balance_in_the_customers_favour_is_negative() {
         let evidence = read_with(&format!("New balance|{text}"));
 
         assert_eq!(owed(&evidence)[1], Some(-25_00), "{text}");
+    }
+}
+
+#[test]
+fn a_mark_between_a_balance_and_the_next_label_is_read_or_refused() {
+    for (text, closing) in [
+        ("New balance|=|$25.00 CR", Some(-25_00)),
+        ("New Balance $25.00 CR Credit Limit $9,000.00", Some(-25_00)),
+        ("New balance $25.00 - Credit limit $9,000.00", None),
+        ("New balance $25.00 - $5.00", None),
+        ("New balance $25.00 5.00", None),
+    ] {
+        assert_eq!(owed(&read_with(text))[1], closing, "{text}");
     }
 }
 
@@ -201,6 +218,8 @@ fn the_period_is_read_in_many_date_formats() {
         "Billing period|15/11/2026-14/12/2026",
         "Opening/Closing Date 11/15/26 – 12/14/26",
         "November 15, 2026 to December 14, 2026",
+        "Account|Opening date|Closing date\nSample|Nov 15, 2026|Dec 14, 2026",
+        "Opening date: Nov 15, 2026\nClosing date: Dec 14, 2026",
     ] {
         assert_eq!(
             read_with(text).period.found(),
@@ -328,6 +347,51 @@ fn dated_lines_that_are_not_transactions_are_not_entries() {
     );
 
     assert_eq!(amounts(&evidence), [84_75]);
+}
+
+#[test]
+fn a_reference_before_two_dates_does_not_hide_an_entry() {
+    let evidence = read_with(
+        "Statement period: Nov 15, 2026 – Dec 14, 2026\n\
+         001|Nov 16|Nov 17|SYNTHETIC GROCER|$84.75\n\
+         A12345|Nov 18|Nov 19|7 SYNTHETIC SHOP|$5.00\n\
+         1234|Nov 15, 2026|Dec 14, 2026|$184.75\n\
+         $10.00|Nov 20|Nov 21|SYNTHETIC SHOP|$6.00\n\
+         Nov 22|Nov 23|24 SYNTHETIC SHOP|$7.00",
+    );
+
+    let both = |first, second| PrintedDates::Two(date(2026, 11, first), date(2026, 11, second));
+    assert_eq!(
+        entries(&evidence),
+        [
+            (both(16, 17), 84_75),
+            (both(18, 19), 5_00),
+            (both(22, 23), 7_00)
+        ]
+    );
+}
+
+#[test]
+fn a_number_at_the_start_of_a_description_is_not_taken_for_a_year() {
+    let evidence = read_with(
+        "Statement period: Nov 15, 2026 – Dec 14, 2026\n\
+         Nov 16|Nov 17|1234 SYNTHETIC SHOP|$1.00\n\
+         Nov 18|Nov 19|2015 SYNTHETIC SHOP|$2.00\n\
+         Nov 20|1234 SYNTHETIC SHOP|$3.00\n\
+         Nov 21, 2026|Nov 22, 2026|1234 SYNTHETIC SHOP|$4.00\n\
+         Mar 1, 1998|Customer since|$0.00",
+    );
+
+    let both = |first, second| PrintedDates::Two(date(2026, 11, first), date(2026, 11, second));
+    assert_eq!(
+        entries(&evidence),
+        [
+            (both(16, 17), 1_00),
+            (both(18, 19), 2_00),
+            (PrintedDates::One(date(2026, 11, 20)), 3_00),
+            (both(21, 22), 4_00)
+        ]
+    );
 }
 
 #[test]
