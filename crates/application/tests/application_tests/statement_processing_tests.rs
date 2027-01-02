@@ -138,7 +138,7 @@ fn a_statement_waits_until_its_pages_are_read() {
 fn a_conflict_with_the_history_goes_to_review() {
     let mut store = InMemoryStore::default();
     process(&mut store, vec![pdf(1, "CAFE", |_| {})]);
-    store.recorded[0].details = None;
+    store.forget_details();
 
     assert_eq!(
         process(&mut store, vec![pdf(1, "CAFE", |_| {})]),
@@ -177,7 +177,7 @@ fn a_statement_that_another_program_recorded_meanwhile_is_looked_at_again() {
     let mut theirs = InMemoryStore::default();
     process(&mut theirs, cafe());
     let mut store = InMemoryStore {
-        other_program: Some(Box::new(|store| store.recorded = theirs.recorded)),
+        other_program: Some(Box::new(|store| *store = theirs)),
         ..InMemoryStore::default()
     };
 

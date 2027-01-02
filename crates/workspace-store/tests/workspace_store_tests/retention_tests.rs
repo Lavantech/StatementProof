@@ -3,7 +3,7 @@ use std::fs;
 
 use crate::correction::correction;
 use crate::exports::{export, export_as, exported, not_exported};
-use crate::state::{State, cafe, key, pdf, record, refund, statement};
+use crate::state::{State, cafe, has_details, key, pdf, record, refund, statement};
 use statementproof_application::ExportFormat::{Csv, Ofx};
 use statementproof_application::StatementHistory;
 use statementproof_domain::AmountOwed;
@@ -27,16 +27,14 @@ fn exported_statement() -> State {
     state
 }
 
-fn has_details(state: &State, retention: Retention) -> bool {
-    let statements = state.open_with(retention).statements().unwrap();
-    assert_eq!(statements.len(), 1);
-    statements[0].details.is_some()
+fn keeps_details(state: &State, retention: Retention) -> bool {
+    has_details(&state.open_with(retention))
 }
 
 #[test]
 fn everything_is_kept_by_default() {
     assert_eq!(Retention::default(), Persistent);
-    assert!(has_details(&exported_statement(), Persistent));
+    assert!(keeps_details(&exported_statement(), Persistent));
 }
 
 #[test]
@@ -49,10 +47,10 @@ fn details_are_forgotten_some_days_after_their_export() {
     };
 
     export_was(6);
-    assert!(has_details(&state, A_WEEK_AFTER_EXPORT));
+    assert!(keeps_details(&state, A_WEEK_AFTER_EXPORT));
     export_was(7);
-    assert!(has_details(&state, Persistent));
-    assert!(!has_details(&state, A_WEEK_AFTER_EXPORT));
+    assert!(keeps_details(&state, Persistent));
+    assert!(!keeps_details(&state, A_WEEK_AFTER_EXPORT));
 }
 
 #[test]
@@ -63,7 +61,7 @@ fn exporting_again_does_not_postpone_forgetting() {
 
     export(&mut state.open(), 1, &[0, 1]).unwrap();
 
-    assert!(!has_details(&state, A_WEEK_AFTER_EXPORT));
+    assert!(!keeps_details(&state, A_WEEK_AFTER_EXPORT));
 }
 
 #[test]
@@ -80,7 +78,7 @@ fn a_transaction_exported_later_keeps_the_details_longer() {
 
     export(&mut store, 1, &[1]).unwrap();
 
-    assert!(has_details(&state, A_WEEK_AFTER_EXPORT));
+    assert!(keeps_details(&state, A_WEEK_AFTER_EXPORT));
 }
 
 #[test]
@@ -92,11 +90,11 @@ fn a_database_that_stays_open_can_forget_too() {
         &statement(key("1234", 3), vec![cafe(), refund()]),
     );
     export(&mut store, 1, &[0, 1]).unwrap();
-    assert!(store.statements().unwrap()[0].details.is_some());
+    assert!(has_details(&store));
 
     store.forget_old_details().unwrap();
 
-    assert_eq!(store.statements().unwrap()[0].details, None);
+    assert!(!has_details(&store));
 }
 
 #[test]
@@ -109,7 +107,7 @@ fn forgetting_keeps_what_recognizes_the_statement() {
     assert_eq!(forgotten.revision.key, key("1234", 3));
     assert_eq!(forgotten.opening_balance, AmountOwed::from_cents(10_000));
     assert_eq!(forgotten.closing_balance, AmountOwed::from_cents(10_443));
-    assert_eq!(forgotten.details, None);
+    assert!(!has_details(&store));
     assert_eq!(state.count("exports"), 1);
     assert_eq!(state.count("transaction_revisions"), 0);
 }
@@ -135,7 +133,7 @@ fn forgetting_keeps_which_format_still_misses_a_correction() {
 
     let store = state.open_with(RIGHT_AFTER_EXPORT);
 
-    assert_eq!(store.statements().unwrap()[0].details, None);
+    assert!(!has_details(&store));
     assert_eq!(
         exported(&store),
         [(Ofx, BTreeSet::from([0, 1])), (Csv, BTreeSet::from([0]))]
@@ -163,10 +161,10 @@ fn a_transaction_that_was_not_exported_is_never_forgotten() {
         &mut store,
         &statement(key("1234", 3), vec![cafe(), refund()]),
     );
-    assert!(has_details(&state, RIGHT_AFTER_EXPORT));
+    assert!(keeps_details(&state, RIGHT_AFTER_EXPORT));
 
     export(&mut store, 1, &[0]).unwrap();
-    assert!(has_details(&state, RIGHT_AFTER_EXPORT));
+    assert!(keeps_details(&state, RIGHT_AFTER_EXPORT));
 
     export(&mut store, 1, &[1]).unwrap();
     let mut corrected = refund();
@@ -175,7 +173,7 @@ fn a_transaction_that_was_not_exported_is_never_forgotten() {
     store
         .record_result(&pdf(1), &correction(corrected, &[1]))
         .unwrap();
-    assert!(has_details(&state, RIGHT_AFTER_EXPORT));
+    assert!(keeps_details(&state, RIGHT_AFTER_EXPORT));
     assert_eq!(not_exported(&store), [1]);
 }
 

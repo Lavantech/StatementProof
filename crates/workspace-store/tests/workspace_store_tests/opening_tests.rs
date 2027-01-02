@@ -5,7 +5,9 @@ use std::path::Path;
 
 use crate::ai_records_tests::purchase;
 use crate::exports::export;
-use crate::state::{State, cafe, detailed_purchase, key, pdf, record, refund, statement};
+use crate::state::{
+    State, cafe, detailed_purchase, everything_in, key, pdf, record, refund, statement,
+};
 use statementproof_application::Confirmation::{Direction, NoBankIds};
 use statementproof_application::{
     ConfirmedStatement, DecisionStore, ItemResult, OwnerDecision, PostedTransaction, ProposalStore,
@@ -58,13 +60,14 @@ fn opening_again_keeps_the_version_and_the_data() {
 
     assert_eq!(state.open().statements().unwrap().len(), 1);
 
-    assert_eq!(before, 5);
+    assert_eq!(before, 6);
     assert_eq!(version(), before);
 }
 
 fn go_back_to_version(state: &State, version: i64) {
     let raw = state.raw();
     let change = |command: &str| raw.execute_batch(command).unwrap();
+    change("DROP INDEX exports_of_a_statement");
     change(
         "DROP VIEW current_exports;
         ALTER TABLE exports DROP COLUMN folder;
@@ -110,16 +113,16 @@ fn a_database_of_an_older_version_keeps_its_statements() {
             &mut state.open(),
             &statement(key("1234", 3), march.to_vec()),
         );
-        let recorded = state.open().statements().unwrap();
+        let recorded = everything_in(&state.open());
         go_back_to_version(&state, version);
 
         let mut store = state.open();
 
-        assert_eq!(store.statements().unwrap(), recorded);
+        assert_eq!(everything_in(&store), recorded);
         let april = statement(key("1234", 4), vec![detailed_purchase()]);
         record(&mut store, &april);
-        let statements = state.open().statements().unwrap();
-        assert_eq!(statements[1].details.as_ref(), Some(&april));
+        let statements = everything_in(&state.open());
+        assert_eq!(statements[1].1.as_ref(), Some(&april));
         assert_eq!(store.export_folder(), Ok(None));
     }
 }

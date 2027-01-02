@@ -104,7 +104,7 @@ fn a_corrected_balance_changes_the_answer() {
 #[test]
 fn a_statement_whose_transactions_were_forgotten_still_counts() {
     let forgotten = |statement| RecordedStatement {
-        details: None,
+        transactions: None,
         exports: Vec::new(),
         ..statement
     };

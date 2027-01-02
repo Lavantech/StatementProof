@@ -1,31 +1,33 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use rusqlite::types::FromSqlError;
-use rusqlite::{Connection, Row, params};
+use rusqlite::{OptionalExtension, Row, params};
 use statementproof_application::{
-    ExportFormat, ItemResult, PostedTransaction, PublishedFile, RecordedBalances,
-    RecordedStatement, StatementContents, StatementHistory, StatementKey, StatementRevision,
-    StoreProblem, VerifiedStatement,
+    ExportFormat, ItemResult, PublishedFile, RecordedBalances, RecordedStatement, StatementHistory,
+    StatementKey, StatementRevision, StoreProblem, VerifiedStatement,
 };
-use statementproof_domain::{
-    AmountOwed, Date, Fingerprint, ForeignDetails, MaskedAccount, Money, StatementPeriod,
-    TransactionKind,
-};
+use statementproof_domain::{Fingerprint, MaskedAccount, StatementPeriod};
 
 use crate::WorkspaceStore;
 use crate::export_records::{insert_export, read_exports};
-use crate::statement_changes::{find_statement, insert_correction, insert_statement};
-use crate::stored_values::Stored;
+use crate::statement_changes::{find_statement, insert_correction, insert_statement, key_values};
+use crate::statement_rows::{read_statement, statement_key, statement_row};
 use crate::workspace_store::store_problem;
 
-const STATEMENTS: &str = "
-    SELECT id, account_digits, currency, first_day, last_day, details_forgotten,
-        revision, opening_cents, closing_cents, balance_date
+const ALL_STATEMENTS: &str = "
+    SELECT *, (
+        SELECT coalesce(max(position) + 1, 0)
+        FROM transaction_revisions
+        WHERE statement = current_statements.id
+    ) AS transactions
     FROM current_statements
-    WHERE (?1 IS NULL OR account_digits = ?1)
-        AND (?2 IS NULL OR last_day >= ?2)
-        AND (?3 IS NULL OR first_day <= ?3)
     ORDER BY account_digits, currency, first_day, last_day";
+const STATEMENTS_SHARING_DAYS: &str = "
+    SELECT * FROM current_statements
+    WHERE account_digits = ?1 AND first_day <= ?3 AND last_day >= ?2
+    ORDER BY account_digits, currency, first_day, last_day";
+const CURRENT_STATEMENT: &str = "
+    SELECT * FROM current_statements
+    WHERE account_digits = ?1 AND currency = ?2 AND first_day = ?3 AND last_day = ?4";
 const RECORDED_PDFS: &str = "
     SELECT DISTINCT pdf_sha256, account_digits, currency, first_day, last_day
     FROM ai_page_readings
@@ -37,38 +39,43 @@ const BANK_IDS_OUTSIDE: &str = "
     JOIN statements ON statements.id = current_transactions.statement
     WHERE bank_id IS NOT NULL AND account_digits = ?1 AND currency = ?2
         AND NOT (first_day = ?3 AND last_day = ?4)";
-const TRANSACTIONS: &str = "
-    SELECT posted, transacted, cents, description, bank_id, foreign_amount, foreign_currency,
-        exchange_rate, kind, category
-    FROM current_transactions
-    WHERE statement = ?1
-    ORDER BY position";
-
-struct StatementRow {
-    id: i64,
-    revision: StatementRevision,
-    opening_balance: AmountOwed,
-    closing_balance: AmountOwed,
-    balance_date: Date,
-    is_forgotten: bool,
-}
 
 impl StatementHistory for WorkspaceStore {
     fn statements(&self) -> Result<Vec<RecordedStatement>, StoreProblem> {
-        read_statements(&self.connection(), None, None, None)
+        let connection = self.connection();
+        let with_its_exports = |row: &Row<'_>| {
+            let statement = statement_row(row)?;
+            let transactions = row.get("transactions")?;
+            Ok(RecordedStatement {
+                exports: read_exports(&connection, statement.id)?,
+                revision: statement.revision,
+                opening_balance: statement.opening_balance,
+                closing_balance: statement.closing_balance,
+                transactions: (!statement.is_forgotten).then_some(transactions),
+            })
+        };
+        connection
+            .prepare_cached(ALL_STATEMENTS)
+            .and_then(|mut query| query.query_map([], with_its_exports)?.collect())
+            .map_err(store_problem)
     }
 
-    fn statements_sharing_days(
+    fn details(
         &self,
-        account: &MaskedAccount,
-        period: StatementPeriod,
-    ) -> Result<Vec<RecordedStatement>, StoreProblem> {
-        read_statements(
-            &self.connection(),
-            Some(account.last_digits()),
-            Some(period.first()),
-            Some(period.last()),
-        )
+        statement: &StatementRevision,
+    ) -> Result<Option<VerifiedStatement>, StoreProblem> {
+        let connection = self.connection();
+        let key = key_values(&statement.key);
+        let current = connection
+            .prepare_cached(CURRENT_STATEMENT)
+            .and_then(|mut query| query.query_row(key, statement_row).optional())
+            .map_err(store_problem)?
+            .filter(|current| current.revision == *statement)
+            .ok_or(StoreProblem::ChangedMeanwhile)?;
+        if current.is_forgotten {
+            return Ok(None);
+        }
+        read_statement(&connection, &current).map(Some)
     }
 
     fn balances_sharing_days(
@@ -76,19 +83,23 @@ impl StatementHistory for WorkspaceStore {
         account: &MaskedAccount,
         period: StatementPeriod,
     ) -> Result<Vec<RecordedBalances>, StoreProblem> {
-        let rows = read_rows(
-            &self.connection(),
-            Some(account.last_digits()),
-            Some(period.first()),
-            Some(period.last()),
-        )?;
-        let balances = rows.into_iter().map(|row| RecordedBalances {
-            key: row.revision.key,
-            opening_balance: row.opening_balance,
-            closing_balance: row.closing_balance,
-            is_forgotten: row.is_forgotten,
-        });
-        Ok(balances.collect())
+        let (first, last) = (period.first().to_string(), period.last().to_string());
+        let balances = |row: &Row<'_>| {
+            let statement = statement_row(row)?;
+            Ok(RecordedBalances {
+                revision: statement.revision,
+                opening_balance: statement.opening_balance,
+                closing_balance: statement.closing_balance,
+                is_forgotten: statement.is_forgotten,
+            })
+        };
+        self.connection()
+            .prepare_cached(STATEMENTS_SHARING_DAYS)
+            .and_then(|mut query| {
+                let values = params![account.last_digits(), first, last];
+                query.query_map(values, balances)?.collect()
+            })
+            .map_err(store_problem)
     }
 
     fn recorded_pdfs(&self) -> Result<BTreeMap<Fingerprint, StatementKey>, StoreProblem> {
@@ -111,15 +122,7 @@ impl StatementHistory for WorkspaceStore {
             .prepare_cached(BANK_IDS_OUTSIDE)
             .map_err(store_problem)?;
         query
-            .query_map(
-                params![
-                    statement.account.last_digits(),
-                    statement.currency.code(),
-                    statement.period.first().to_string(),
-                    statement.period.last().to_string(),
-                ],
-                |row| row.get("bank_id"),
-            )
+            .query_map(key_values(statement), |row| row.get("bank_id"))
             .and_then(Iterator::collect)
             .map_err(store_problem)
     }
@@ -138,10 +141,8 @@ impl StatementHistory for WorkspaceStore {
             ItemResult::NeedsReview(_) => return Ok(()),
         };
         transaction
-            .execute(
-                "UPDATE ai_page_readings SET statement = ?1 WHERE pdf_sha256 = ?2",
-                params![statement, pdf.sha256().as_slice()],
-            )
+            .prepare_cached("UPDATE ai_page_readings SET statement = ?1 WHERE pdf_sha256 = ?2")
+            .and_then(|mut update| update.execute(params![statement, pdf.sha256().as_slice()]))
             .map_err(store_problem)?;
         transaction.commit().map_err(store_problem)
     }
@@ -158,131 +159,4 @@ impl StatementHistory for WorkspaceStore {
         insert_export(&transaction, exported, format, positions, file)?;
         transaction.commit().map_err(store_problem)
     }
-}
-
-fn read_statements(
-    connection: &Connection,
-    account_digits: Option<&str>,
-    from: Option<Date>,
-    until: Option<Date>,
-) -> Result<Vec<RecordedStatement>, StoreProblem> {
-    read_rows(connection, account_digits, from, until)?
-        .into_iter()
-        .map(|row| {
-            let details = if row.is_forgotten {
-                None
-            } else {
-                Some(read_statement(connection, &row)?)
-            };
-            Ok(RecordedStatement {
-                revision: row.revision,
-                opening_balance: row.opening_balance,
-                closing_balance: row.closing_balance,
-                details,
-                exports: read_exports(connection, row.id).map_err(store_problem)?,
-            })
-        })
-        .collect()
-}
-
-fn read_rows(
-    connection: &Connection,
-    account_digits: Option<&str>,
-    from: Option<Date>,
-    until: Option<Date>,
-) -> Result<Vec<StatementRow>, StoreProblem> {
-    connection
-        .prepare_cached(STATEMENTS)
-        .and_then(|mut query| {
-            query
-                .query_map(
-                    params![
-                        account_digits,
-                        from.map(|day| day.to_string()),
-                        until.map(|day| day.to_string()),
-                    ],
-                    statement_row,
-                )?
-                .collect()
-        })
-        .map_err(store_problem)
-}
-
-fn statement_key(row: &Row<'_>) -> rusqlite::Result<StatementKey> {
-    let Stored(first): Stored<Date> = row.get("first_day")?;
-    let Stored(last): Stored<Date> = row.get("last_day")?;
-    let Stored(account) = row.get("account_digits")?;
-    let Stored(currency) = row.get("currency")?;
-    let period = StatementPeriod::new(first, last).ok_or(FromSqlError::InvalidType)?;
-    Ok(StatementKey {
-        account,
-        currency,
-        period,
-    })
-}
-
-fn statement_row(row: &Row<'_>) -> rusqlite::Result<StatementRow> {
-    let Stored(balance_date) = row.get("balance_date")?;
-    Ok(StatementRow {
-        id: row.get("id")?,
-        revision: StatementRevision {
-            key: statement_key(row)?,
-            revision: row.get("revision")?,
-        },
-        opening_balance: AmountOwed::from_cents(row.get("opening_cents")?),
-        closing_balance: AmountOwed::from_cents(row.get("closing_cents")?),
-        balance_date,
-        is_forgotten: row.get("details_forgotten")?,
-    })
-}
-
-fn read_statement(
-    connection: &Connection,
-    statement: &StatementRow,
-) -> Result<VerifiedStatement, StoreProblem> {
-    let currency = statement.revision.key.currency;
-    let mut query = connection
-        .prepare_cached(TRANSACTIONS)
-        .map_err(store_problem)?;
-    let transactions = query
-        .query_map([statement.id], |row| {
-            let (
-                Stored(posted),
-                transacted,
-                cents,
-                description,
-                bank_id,
-                foreign_amount,
-                foreign_currency,
-                exchange_rate,
-                kind,
-                category,
-            ) = row.try_into()?;
-            let transacted: Option<Stored<Date>> = transacted;
-            let kind: Option<Stored<TransactionKind>> = kind;
-            Ok(PostedTransaction {
-                posted,
-                transacted: transacted.map(|Stored(date)| date),
-                kind: kind.map(|Stored(kind)| kind),
-                amount: Money::from_cents(cents, currency),
-                description,
-                category,
-                foreign: ForeignDetails {
-                    amount: foreign_amount,
-                    currency: foreign_currency,
-                    exchange_rate,
-                },
-                bank_id,
-            })
-        })
-        .and_then(Iterator::collect)
-        .map_err(store_problem)?;
-    let contents = StatementContents {
-        key: statement.revision.key.clone(),
-        opening_balance: statement.opening_balance,
-        closing_balance: statement.closing_balance,
-        balance_date: statement.balance_date,
-        transactions,
-    };
-    VerifiedStatement::from_record(contents).map_err(|_| StoreProblem::Damaged)
 }

@@ -16,6 +16,15 @@ const CURRENT_EXPORTS: &str = "
     SELECT export, format, folder, file_name, position
     FROM current_exports
     WHERE statement = ?1";
+const INSERT_EXPORT: &str = "
+    INSERT INTO exports (statement, revision, format, folder, file_name, file_sha256)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+const INSERT_EXPORTED_TRANSACTIONS: &str = "
+    INSERT INTO exported_transactions (export, statement, position, revision)
+    SELECT ?1, statement, position, max(revision)
+    FROM transaction_revisions
+    WHERE statement = ?2 AND revision <= ?3 AND position IN (SELECT value FROM json_each(?4))
+    GROUP BY position";
 
 impl WorkspaceStore {
     pub fn exported_files(&self) -> Result<BTreeSet<String>, StoreProblem> {
@@ -67,36 +76,30 @@ pub(crate) fn insert_export(
     file: &PublishedFile,
 ) -> Result<(), StoreProblem> {
     let statement = find_statement(transaction, &exported.key)?;
-    transaction
-        .execute(
-            "INSERT INTO exports (statement, revision, format, folder, file_name, file_sha256)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
+    let export = transaction
+        .prepare_cached(INSERT_EXPORT)
+        .and_then(|mut insert| {
+            insert.insert(params![
                 statement,
                 exported.revision,
                 format.code(),
                 file.folder.as_os_str().as_bytes(),
                 file.name,
                 file.fingerprint.sha256().as_slice(),
-            ],
-        )
+            ])
+        })
         .map_err(store_problem)?;
-    let export = transaction.last_insert_rowid();
-    let mut insert = transaction
-        .prepare_cached(
-            "INSERT INTO exported_transactions (export, statement, position, revision)
-            SELECT ?1, statement, position, max(revision) FROM transaction_revisions
-            WHERE statement = ?2 AND position = ?3 AND revision <= ?4
-            GROUP BY statement, position",
-        )
+    let positions: Vec<String> = positions.iter().map(usize::to_string).collect();
+    let inserted = transaction
+        .prepare_cached(INSERT_EXPORTED_TRANSACTIONS)
+        .and_then(|mut insert| {
+            let positions = format!("[{}]", positions.join(","));
+            insert.execute(params![export, statement, exported.revision, positions])
+        })
         .map_err(store_problem)?;
-    for position in positions {
-        let inserted = insert
-            .execute(params![export, statement, position, exported.revision])
-            .map_err(store_problem)?;
-        if inserted != 1 {
-            return Err(StoreProblem::ChangedMeanwhile);
-        }
+    if inserted == positions.len() {
+        Ok(())
+    } else {
+        Err(StoreProblem::ChangedMeanwhile)
     }
-    Ok(())
 }

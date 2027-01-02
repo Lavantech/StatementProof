@@ -48,15 +48,16 @@ impl StatementReview {
         decisions: &OwnerDecisions,
         mut assess: impl FnMut(&StatementPdf) -> Result<Assessment, StoreProblem>,
     ) -> Result<Self, StoreProblem> {
-        let items = intake.statements.into_iter().map(|pdf| {
-            Ok(ReviewItem {
+        let mut items = Vec::with_capacity(intake.statements.len());
+        for pdf in intake.statements {
+            items.push(ReviewItem {
                 assessment: assess(&pdf)?,
                 next_decision: decisions.next(&pdf.fingerprint),
                 pdf,
-            })
-        });
+            });
+        }
         Ok(Self {
-            items: items.collect::<Result<_, StoreProblem>>()?,
+            items,
             refused: intake.refused,
             other_files: intake.other_files,
         })

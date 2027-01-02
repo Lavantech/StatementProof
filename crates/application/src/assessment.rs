@@ -55,7 +55,7 @@ pub fn assess_pdf(
             return Ok(blocked(ReviewCause::DetailsForgotten));
         }
         if has_the_same_balances(&recorded, evidence) {
-            return Ok(decided(ItemResult::Unchanged(recorded.key)));
+            return Ok(decided(ItemResult::Unchanged(recorded.revision.key)));
         }
     }
     let pages = &evidence.text.pages;
@@ -97,7 +97,7 @@ fn find_recorded(
     };
     let recorded = history.balances_sharing_days(account, *period)?;
     Ok(recorded.into_iter().find(|recorded| {
-        let key = &recorded.key;
+        let key = &recorded.revision.key;
         key.period == *period && does_not_differ(&evidence.currency, key.currency)
     }))
 }
@@ -116,8 +116,7 @@ fn record(
     history: &impl StatementHistory,
 ) -> Result<Assessment, StoreProblem> {
     let key = &statement.contents().key;
-    let recorded = history.statements_sharing_days(&key.account, key.period)?;
-    Ok(match compare_with_history(&statement, &recorded) {
+    Ok(match compare_with_history(&statement, history)? {
         HistoryComparison::Unchanged => decided(ItemResult::Unchanged(key.clone())),
         HistoryComparison::Conflict(conflict) => blocked(conflict.into()),
         HistoryComparison::New | HistoryComparison::Corrected(_)

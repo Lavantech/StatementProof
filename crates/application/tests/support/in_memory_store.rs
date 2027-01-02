@@ -13,6 +13,7 @@ type OtherProgram = Box<dyn FnOnce(&mut InMemoryStore)>;
 #[derive(Default)]
 pub(crate) struct InMemoryStore {
     pub(crate) recorded: Vec<RecordedStatement>,
+    pub(crate) details: BTreeMap<StatementKey, VerifiedStatement>,
     pub(crate) recorded_pdfs: BTreeMap<Fingerprint, StatementKey>,
     pub(crate) exports: Vec<(StatementRevision, ExportFormat, BTreeSet<usize>)>,
     pub(crate) fails_at: Option<Fingerprint>,
@@ -20,6 +21,7 @@ pub(crate) struct InMemoryStore {
     pub(crate) decisions: Vec<OwnerDecision>,
     pub(crate) decision_problem: Option<StoreProblem>,
     pub(crate) history_problem: Option<StoreProblem>,
+    pub(crate) details_problem: Option<StoreProblem>,
     pub(crate) next_export_problem: Option<StoreProblem>,
     pub(crate) proposed: BTreeMap<Fingerprint, ProposedPages>,
     pub(crate) proposal_problem: Option<StoreProblem>,
@@ -48,9 +50,29 @@ impl InMemoryStore {
             },
             opening_balance: contents.opening_balance,
             closing_balance: contents.closing_balance,
-            details: Some(statement.clone()),
+            transactions: Some(contents.transactions.len()),
             exports,
         });
+        self.details.insert(contents.key.clone(), statement.clone());
+    }
+
+    pub(crate) fn holding(statements: &[VerifiedStatement]) -> Self {
+        let mut store = Self::default();
+        for statement in statements {
+            store.hold(statement);
+        }
+        store
+    }
+
+    pub(crate) fn hold(&mut self, statement: &VerifiedStatement) {
+        self.insert(statement, 1, &BTreeSet::new());
+    }
+
+    pub(crate) fn forget_details(&mut self) {
+        self.details.clear();
+        for recorded in &mut self.recorded {
+            recorded.transactions = None;
+        }
     }
 }
 
@@ -59,20 +81,14 @@ impl StatementHistory for InMemoryStore {
         Ok(self.recorded.clone())
     }
 
-    fn statements_sharing_days(
+    fn details(
         &self,
-        account: &MaskedAccount,
-        period: StatementPeriod,
-    ) -> Result<Vec<RecordedStatement>, StoreProblem> {
-        if let Some(problem) = self.history_problem {
+        statement: &StatementRevision,
+    ) -> Result<Option<VerifiedStatement>, StoreProblem> {
+        if let Some(problem) = self.details_problem {
             return Err(problem);
         }
-        let mut statements = self.recorded.clone();
-        statements.retain(|recorded| {
-            let key = &recorded.revision.key;
-            key.account == *account && key.period.overlaps(period)
-        });
-        Ok(statements)
+        Ok(self.details.get(&statement.key).cloned())
     }
 
     fn balances_sharing_days(
@@ -80,12 +96,19 @@ impl StatementHistory for InMemoryStore {
         account: &MaskedAccount,
         period: StatementPeriod,
     ) -> Result<Vec<RecordedBalances>, StoreProblem> {
-        let statements = self.statements_sharing_days(account, period)?;
-        let balances = statements.into_iter().map(|recorded| RecordedBalances {
-            key: recorded.revision.key,
+        if let Some(problem) = self.history_problem {
+            return Err(problem);
+        }
+        let shares_days = |recorded: &&RecordedStatement| {
+            let key = &recorded.revision.key;
+            key.account == *account && key.period.overlaps(period)
+        };
+        let balances = self.recorded.iter().filter(shares_days);
+        let balances = balances.map(|recorded| RecordedBalances {
+            revision: recorded.revision.clone(),
             opening_balance: recorded.opening_balance,
             closing_balance: recorded.closing_balance,
-            is_forgotten: recorded.details.is_none(),
+            is_forgotten: recorded.transactions.is_none(),
         });
         Ok(balances.collect())
     }
@@ -96,11 +119,10 @@ impl StatementHistory for InMemoryStore {
 
     fn bank_ids_outside(&self, statement: &StatementKey) -> Result<BTreeSet<String>, StoreProblem> {
         let ids = self
-            .recorded
+            .details
             .iter()
-            .filter(|recorded| recorded.revision.key != *statement)
-            .filter_map(|recorded| recorded.details.as_ref())
-            .flat_map(|statement| &statement.contents().transactions)
+            .filter(|(key, _)| *key != statement)
+            .flat_map(|(_, statement)| &statement.contents().transactions)
             .filter_map(|transaction| transaction.bank_id.clone());
         Ok(ids.collect())
     }
