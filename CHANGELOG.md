@@ -14,7 +14,7 @@ Every change that you notice when you use StatementProof is listed here. The for
 - Recognize a purchase in another currency. The foreign amount, its currency and the exchange rate are exported exactly as your bank prints them.
 - Warn when a statement seems to be missing between two others.
 - Ask you in a form inside the conversation when something is missing. The model never sees your answers.
-- Measure how well a model in Claude Code reads made-up statements, with `statementproof measure-model opus`.
+- Measure how well a model in Claude Code or Codex reads made-up statements, with `statementproof measure-model opus`. You choose how hard it thinks and how many statements it gets at once.
 - Name any folder in the conversation. StatementProof asks you once whether it may read it. `statementproof folders` lists your permissions and takes them back.
 - Choose where the exported files go. The first export asks you, or you name a folder in the conversation, and StatementProof creates it when it does not exist yet.
 - Get deleted files back. When you export the same statements again, StatementProof looks whether their files still exist. It writes missing ones again without asking, and the assistant tells you the folder of the others.

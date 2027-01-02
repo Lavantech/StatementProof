@@ -20,7 +20,7 @@ pub enum Verdict {
 impl Measurement {
     #[must_use]
     pub fn of(statement: &MadeUpStatement, reading: &ProposedPages, result: &ItemResult) -> Self {
-        let score = Score::of_pages(statement.pages, reading);
+        let score = Score::of_pages(&statement.pages, reading);
         let causes = match result {
             ItemResult::NeedsReview(causes) => causes.clone(),
             _ => BTreeSet::new(),

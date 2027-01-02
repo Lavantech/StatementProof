@@ -23,10 +23,14 @@ impl Home {
     }
 
     pub(crate) fn with_claude_code(script: &str) -> Self {
+        Self::with_program("claude", script)
+    }
+
+    pub(crate) fn with_program(name: &str, script: &str) -> Self {
         let home = Self::new();
-        let claude = home.path("bin/claude");
-        fs::write(&claude, format!("#!/bin/sh\n{script}\n")).unwrap();
-        fs::set_permissions(claude, Permissions::from_mode(0o755)).unwrap();
+        let program = home.path("bin").join(name);
+        fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
+        fs::set_permissions(program, Permissions::from_mode(0o755)).unwrap();
         home
     }
 

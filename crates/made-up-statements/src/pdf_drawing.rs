@@ -2,6 +2,8 @@ use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref, Str};
 
 const FONT: Name<'static> = Name(b"F1");
 const FONT_SIZE: f32 = 10.0;
+const WIDTH_OF_A_PAGE: f32 = 900.0;
+const HEIGHT_OF_A_PAGE: f32 = 792.0;
 const TOP: i16 = 750;
 const LEFT: u16 = 40;
 const LINE_HEIGHT: usize = 14;
@@ -24,7 +26,7 @@ pub fn draw_pages(pages: &[impl AsRef<str>]) -> Vec<u8> {
         .encoding_predefined(Name(b"WinAnsiEncoding"));
     for (text, (page_id, content_id)) in pages.iter().zip(&ids) {
         let mut page = pdf.page(*page_id);
-        page.media_box(Rect::new(0.0, 0.0, 612.0, 792.0));
+        page.media_box(Rect::new(0.0, 0.0, WIDTH_OF_A_PAGE, HEIGHT_OF_A_PAGE));
         page.parent(tree);
         page.contents(*content_id);
         page.resources().fonts().pair(FONT, font);

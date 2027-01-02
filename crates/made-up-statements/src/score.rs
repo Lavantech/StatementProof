@@ -34,7 +34,23 @@ impl Score {
         *self == only_found
     }
 
-    pub(crate) fn of_pages(pages: &[&[Line]], proposed: &ProposedPages) -> Self {
+    pub fn add(&mut self, other: &Self) {
+        let counters = [
+            (&mut self.found, other.found),
+            (&mut self.missed, other.missed),
+            (&mut self.added, other.added),
+            (&mut self.wrong_dates, other.wrong_dates),
+            (&mut self.wrong_amounts, other.wrong_amounts),
+            (&mut self.wrong_types, other.wrong_types),
+            (&mut self.wrong_descriptions, other.wrong_descriptions),
+            (&mut self.wrong_foreign_details, other.wrong_foreign_details),
+        ];
+        for (counter, more) in counters {
+            *counter = counter.saturating_add(more);
+        }
+    }
+
+    pub(crate) fn of_pages(pages: &[Vec<Line>], proposed: &ProposedPages) -> Self {
         let mut score = Self::default();
         for (number, lines) in (1..).zip(pages) {
             let known = lines.iter().filter_map(|line| match line {
@@ -87,8 +103,8 @@ impl Comparison {
             same_dates: known.dates.iter().eq(dates_of(proposed)),
             same_amount: known.amount == proposed.amount,
             same_type: known.kind == proposed.kind,
-            same_description: proposed.description.contains(known.description),
-            same_foreign_details: known.foreign_details() == proposed.foreign,
+            same_description: proposed.description.contains(&known.description),
+            same_foreign_details: known.foreign == proposed.foreign,
         }
     }
 

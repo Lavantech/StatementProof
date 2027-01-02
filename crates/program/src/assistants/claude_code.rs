@@ -1,15 +1,13 @@
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Stdio};
 
 use which::which;
 
-use super::Connection;
+use super::{Connection, ModelToMeasure, TASK, finish, last_words};
 use crate::server_command::{SERVER_NAME, ServerCommand};
 use crate::settings::describe;
 
 const PROGRAM: &str = "claude";
-const TASK: &str = "Export all my statements with StatementProof. I cannot answer questions now, \
-    so stop when nothing but questions for me is left.";
 
 pub(super) fn connect(server: &ServerCommand) -> Result<Connection, String> {
     let Ok(claude) = which(PROGRAM) else {
@@ -27,33 +25,21 @@ pub(super) fn connect(server: &ServerCommand) -> Result<Connection, String> {
     Err(last_words(&output))
 }
 
-pub(crate) fn let_it_read(
-    model: &str,
+pub(super) fn let_it_read(
+    model: &ModelToMeasure<'_>,
     server: &ServerCommand,
     folder: &Path,
 ) -> Result<(), String> {
     let claude =
         which(PROGRAM).map_err(|_| "Claude Code is not installed. Install it first".to_owned())?;
-    let output = Command::new(claude)
-        .args(["--print", TASK, "--model", model])
+    let mut command = Command::new(claude);
+    command
+        .args(["--print", TASK, "--model", model.name])
+        .args(model.effort.iter().flat_map(|effort| ["--effort", effort]))
         .args(["--mcp-config", &server.settings(), "--strict-mcp-config"])
         .args(["--allowedTools", &format!("mcp__{SERVER_NAME}")])
         .args(["--tools", "", "--restricted", "--no-session-persistence"])
         .current_dir(folder)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(describe)?;
-    if output.status.success() {
-        return Ok(());
-    }
-    Err(format!("Claude Code stopped: {}", last_words(&output)))
-}
-
-fn last_words(output: &Output) -> String {
-    let written = if output.stderr.is_empty() {
-        &output.stdout
-    } else {
-        &output.stderr
-    };
-    String::from_utf8_lossy(written).trim().to_owned()
+        .stdin(Stdio::null());
+    finish(&mut command, "Claude Code")
 }

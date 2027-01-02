@@ -4,69 +4,66 @@ use crate::draw_pages;
 
 const BETWEEN_COLUMNS: &str = "|";
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct MadeUpStatement {
-    pub name: &'static str,
-    pub pages: &'static [&'static [Line]],
+    pub name: String,
+    pub pages: Vec<Vec<Line>>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub enum Line {
-    Text(&'static str),
+    Text(String),
     Entry(KnownTransaction),
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct KnownTransaction {
-    pub dates: &'static [&'static str],
-    pub description: &'static str,
-    pub amount: &'static str,
+    pub dates: Vec<String>,
+    pub description: String,
+    pub amount: String,
     pub kind: TransactionKind,
-    pub foreign: Option<KnownForeignDetails>,
+    pub foreign: ForeignDetails,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub struct KnownForeignDetails {
-    pub amount: &'static str,
-    pub currency: &'static str,
-    pub exchange_rate: &'static str,
+pub(crate) fn text(text: impl Into<String>) -> Line {
+    Line::Text(text.into())
 }
 
-pub(crate) const fn entry(
+pub(crate) fn entry(
     kind: TransactionKind,
-    dates: &'static [&'static str],
-    description: &'static str,
-    amount: &'static str,
+    dates: &[&str],
+    description: &str,
+    amount: &str,
 ) -> Line {
     Line::Entry(KnownTransaction {
-        dates,
-        description,
-        amount,
+        dates: dates.iter().copied().map(str::to_owned).collect(),
+        description: description.to_owned(),
+        amount: amount.to_owned(),
         kind,
-        foreign: None,
+        foreign: ForeignDetails::default(),
     })
 }
 
-pub(crate) const fn purchase(
-    dates: &'static [&'static str],
-    description: &'static str,
-    amount: &'static str,
-) -> Line {
+pub(crate) fn purchase(dates: &[&str], description: &str, amount: &str) -> Line {
     entry(TransactionKind::Purchase, dates, description, amount)
 }
 
-pub(crate) const fn foreign_purchase(
-    dates: &'static [&'static str],
-    description: &'static str,
-    amount: &'static str,
-    foreign: KnownForeignDetails,
+pub(crate) fn foreign_purchase(
+    dates: &[&str],
+    description: &str,
+    amount: &str,
+    [foreign_amount, currency, exchange_rate]: [&str; 3],
 ) -> Line {
     Line::Entry(KnownTransaction {
-        dates,
-        description,
-        amount,
+        dates: dates.iter().copied().map(str::to_owned).collect(),
+        description: description.to_owned(),
+        amount: amount.to_owned(),
         kind: TransactionKind::Purchase,
-        foreign: Some(foreign),
+        foreign: ForeignDetails {
+            amount: Some(foreign_amount.to_owned()),
+            currency: Some(currency.to_owned()),
+            exchange_rate: Some(exchange_rate.to_owned()),
+        },
     })
 }
 
@@ -80,13 +77,8 @@ impl MadeUpStatement {
 
 impl KnownTransaction {
     #[must_use]
-    pub fn foreign_details(&self) -> ForeignDetails {
-        self.foreign
-            .map_or_else(ForeignDetails::default, |known| ForeignDetails {
-                amount: Some(known.amount.to_owned()),
-                currency: Some(known.currency.to_owned()),
-                exchange_rate: Some(known.exchange_rate.to_owned()),
-            })
+    pub fn is_foreign(&self) -> bool {
+        self.foreign != ForeignDetails::default()
     }
 }
 
@@ -98,10 +90,12 @@ fn printed(lines: &[Line]) -> String {
 impl Line {
     fn printed(&self) -> String {
         match self {
-            Self::Text(text) => (*text).to_owned(),
-            Self::Entry(entry) => [entry.dates, &[entry.description, entry.amount]]
-                .concat()
-                .join(BETWEEN_COLUMNS),
+            Self::Text(text) => text.clone(),
+            Self::Entry(entry) => {
+                let mut columns = entry.dates.clone();
+                columns.extend([entry.description.clone(), entry.amount.clone()]);
+                columns.join(BETWEEN_COLUMNS)
+            }
         }
     }
 }

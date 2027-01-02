@@ -1,11 +1,22 @@
+mod common_cases;
 mod made_up_statement;
-mod made_up_statements;
 mod measurement;
 mod pdf_drawing;
 mod score;
+mod varied_statements;
 
-pub use made_up_statement::{KnownForeignDetails, KnownTransaction, Line, MadeUpStatement};
-pub use made_up_statements::MADE_UP_STATEMENTS;
+pub use made_up_statement::{KnownTransaction, Line, MadeUpStatement};
 pub use measurement::{Measurement, Verdict};
 pub use pdf_drawing::draw_pages;
 pub use score::Score;
+
+use common_cases::common_cases;
+use varied_statements::varied_statements;
+
+pub const COMMON_CASES: usize = 7;
+
+#[must_use]
+pub fn made_up_statements(count: usize) -> Vec<MadeUpStatement> {
+    let statements = common_cases().into_iter().chain(varied_statements());
+    statements.take(count).collect()
+}

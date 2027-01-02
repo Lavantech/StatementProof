@@ -6,7 +6,7 @@ mod backup_guide_tests;
 #[path = "../../../local-workspace/tests/support/bank_files.rs"]
 mod bank_files;
 mod command_line_tests;
-mod fake_claude_code;
+mod fake_assistants;
 #[path = "../../../local-workspace/tests/support/file_names.rs"]
 mod file_names;
 mod git;

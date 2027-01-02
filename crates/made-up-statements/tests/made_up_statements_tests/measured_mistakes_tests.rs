@@ -18,7 +18,7 @@ fn read_with(
     name: &str,
     mistake: impl Fn(usize, &mut Vec<ProposedTransaction>),
 ) -> (Score, Verdict) {
-    let measured = measure_with(statement(name), mistake);
+    let measured = measure_with(&statement(name), mistake);
     (measured.score, measured.verdict)
 }
 
@@ -172,4 +172,33 @@ fn a_page_without_a_usable_answer_is_missed_with_every_later_page() {
     };
     assert_eq!(score, expected);
     assert_eq!(verdict, waits([PagesNotRead]));
+}
+
+#[test]
+fn the_scores_of_many_statements_are_added_up() {
+    let one = Score {
+        found: 1,
+        missed: 2,
+        added: 3,
+        wrong_dates: 4,
+        wrong_amounts: 5,
+        wrong_types: 6,
+        wrong_descriptions: 7,
+        wrong_foreign_details: 8,
+    };
+    let mut sum = one;
+
+    sum.add(&one);
+
+    let twice = Score {
+        found: 2,
+        missed: 4,
+        added: 6,
+        wrong_dates: 8,
+        wrong_amounts: 10,
+        wrong_types: 12,
+        wrong_descriptions: 14,
+        wrong_foreign_details: 16,
+    };
+    assert_eq!(sum, twice);
 }
