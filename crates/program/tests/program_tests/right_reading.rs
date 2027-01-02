@@ -1,17 +1,22 @@
 use statementproof_application::ProposedTransaction;
 use statementproof_domain::ForeignDetails;
-use statementproof_made_up_statements::{KnownTransaction, Line, MADE_UP_STATEMENTS};
+use statementproof_made_up_statements::{KnownTransaction, Line, made_up_statements};
 
 const BETWEEN_COLUMNS: &str = "  ";
+pub(crate) const MOST_STATEMENTS: usize = 40;
 
 pub(crate) fn read_right(lines: &[String]) -> Vec<ProposedTransaction> {
-    let mut pages = MADE_UP_STATEMENTS
+    let pages: Vec<Vec<Line>> = made_up_statements(MOST_STATEMENTS)
+        .into_iter()
+        .flat_map(|statement| statement.pages)
+        .collect();
+    let page = pages
         .iter()
-        .flat_map(|statement| statement.pages);
-    let page = pages.find(|page| is_printed_as(page, lines)).unwrap();
+        .find(|page| is_printed_as(page, lines))
+        .unwrap();
     entries(page, lines)
         .map(|(number, known, columns)| {
-            let foreign = known.foreign.map(|_| foreign_details(&lines[number]));
+            let foreign = known.is_foreign().then(|| foreign_details(&lines[number]));
             transaction(number, known, &columns, foreign)
         })
         .collect()
@@ -19,7 +24,12 @@ pub(crate) fn read_right(lines: &[String]) -> Vec<ProposedTransaction> {
 
 fn is_printed_as(page: &[Line], lines: &[String]) -> bool {
     page.len() == lines.len()
-        && entries(page, lines).all(|(_, known, columns)| columns.starts_with(known.dates))
+        && entries(page, lines).all(|(_, known, columns)| {
+            columns
+                .iter()
+                .zip(&known.dates)
+                .all(|(column, date)| column == date)
+        })
 }
 
 fn entries<'a>(
@@ -57,7 +67,7 @@ fn transaction(
     let [.., description, amount] = columns else {
         panic!("a transaction has a description and an amount");
     };
-    let date = |position: usize| known.dates.get(position).map(ToString::to_string);
+    let date = |position: usize| known.dates.get(position).cloned();
     ProposedTransaction {
         category: None,
         first_line: line,

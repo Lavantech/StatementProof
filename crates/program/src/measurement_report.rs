@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use statementproof_application::ReviewCause;
 use statementproof_made_up_statements::{Measurement, Score, Verdict};
 
@@ -10,6 +12,26 @@ pub(crate) fn heading(time: u8, times: u8) -> String {
 }
 
 pub(crate) fn row(name: &str, measurement: &Measurement) -> String {
+    columns(name, &measurement.score, &describe(&measurement.verdict))
+}
+
+pub(crate) fn row_of_many(measurements: &[Measurement]) -> String {
+    let mut score = Score::default();
+    let mut results: BTreeMap<String, usize> = BTreeMap::new();
+    for measurement in measurements {
+        score.add(&measurement.score);
+        let count = results.entry(describe(&measurement.verdict)).or_default();
+        *count = count.saturating_add(1);
+    }
+    let results: Vec<String> = results
+        .into_iter()
+        .map(|(result, count)| format!("{count} {result}"))
+        .collect();
+    let name = format!("{} varied statements", measurements.len());
+    columns(&name, &score, &results.join("; "))
+}
+
+fn columns(name: &str, score: &Score, result: &str) -> String {
     let Score {
         found,
         missed,
@@ -19,8 +41,7 @@ pub(crate) fn row(name: &str, measurement: &Measurement) -> String {
         wrong_types,
         wrong_descriptions,
         wrong_foreign_details,
-    } = measurement.score;
-    let result = describe(&measurement.verdict);
+    } = score;
     format!(
         "{name:<26}{found:>6}{missed:>7}{added:>6}{wrong_dates:>12}{wrong_amounts:>9}\
         {wrong_types:>7}{wrong_descriptions:>7}{wrong_foreign_details:>9}  {result}"

@@ -15,12 +15,12 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Args, Parser, Subcommand, value_parser};
+use clap::{Args, Parser, Subcommand};
 use statementproof_local_workspace::hide_panic_messages;
 use statementproof_mcp_server::make_assistant_key;
 use tokio::runtime::Runtime;
 
-use crate::measuring::measure_model;
+use crate::measuring::{WantedMeasurement, measure_model};
 use crate::permitted_folders::{WantedFolders, show_folders};
 use crate::serving::{serve_home, serve_mcp};
 use crate::settings::{describe, read_configuration, server_settings};
@@ -49,8 +49,8 @@ enum Command {
     Serve(ConfigurationFile),
     #[command(about = "Make the key an AI assistant needs to connect from another device")]
     AssistantKey(ConfigurationFile),
-    #[command(about = "Let a model in Claude Code read made-up statements and count its mistakes")]
-    MeasureModel(ModelToMeasure),
+    #[command(about = "Let a model read made-up statements and count its mistakes")]
+    MeasureModel(WantedMeasurement),
 }
 
 #[derive(Args)]
@@ -61,19 +61,6 @@ struct ConfigurationFile {
         help = "Your configuration file, if it is not at the usual place"
     )]
     config: Option<PathBuf>,
-}
-
-#[derive(Args)]
-struct ModelToMeasure {
-    #[arg(help = "The model as Claude Code calls it, such as opus or sonnet")]
-    model: String,
-    #[arg(
-        long,
-        default_value_t = 3,
-        value_parser = value_parser!(u8).range(1..),
-        help = "How many times the model reads every statement"
-    )]
-    times: u8,
 }
 
 fn main() -> ExitCode {
@@ -94,7 +81,7 @@ fn run(command: Command) -> Result<(), String> {
         Command::Folders(wanted) => show_folders(&wanted),
         Command::Serve(file) => wait_for(serve_home(file.config.as_deref())),
         Command::AssistantKey(file) => show_new_key(file.config.as_deref()),
-        Command::MeasureModel(wanted) => measure_model(&wanted.model, wanted.times),
+        Command::MeasureModel(wanted) => measure_model(&wanted),
     }
 }
 

@@ -61,13 +61,20 @@ Look at the first statements that a new model reads before you rely on them.
 
 ## Measure a model
 
-This command lets a model read seven made-up statements and compares its answers with the right ones. It uses [Claude Code](https://code.claude.com/docs/en/overview) with your own sign-in, so your plan or your account there pays for it.
+This command lets a model read made-up statements and compares its answers with the right ones. It uses [Claude Code](https://code.claude.com/docs/en/overview) or [Codex](https://developers.openai.com/codex/) with your own sign-in, so your plan or your account there pays for it.
 
 ```sh
 statementproof measure-model opus
 ```
 
-`opus` is the name of the model, as in `claude --model opus`. Claude Code sees only the made-up statements, in a temporary folder, and no other tool or setting of yours. It never gets a real statement. Every statement is read three times. `--times 1` gives a first impression.
+`opus` is the name of the model, as in `claude --model opus`. The assistant sees only the made-up statements, in a temporary folder, and no other tool or setting of yours. It never gets a real statement.
+
+| Option | Meaning |
+| --- | --- |
+| `--assistant codex` | Measures a model of Codex instead of Claude Code |
+| `--effort high` | How hard the model thinks, in the words of your assistant |
+| `--times 1` | How often every statement is read. Three times by default. |
+| `--statements 50` | How many statements the model gets in one conversation. Seven by default. The others are made up by a fixed pattern and share one line of the report. |
 
 The report has one line for each statement. These are example values.
 
@@ -86,4 +93,26 @@ Foreign amounts                4      0     0           0        0      0      0
 
 A model is good enough when it reads every statement right three times in a row. The made-up statements cover one and two printed dates, payments with and without a sign, foreign amounts, several pages, and a page without transactions. Your bank can print something they do not cover.
 
-No results of real models are listed here yet. [Issue 29](https://github.com/Lavantech/StatementProof/issues/29) collects them.
+### Results
+
+Measured on January 1, 2027, with the seven statements, once at each effort that the assistant offers. The models of Codex read them three more times at the lowest effort.
+
+| Model | Right, of seven | Seconds for all seven |
+| --- | --- | --- |
+| Claude Opus 5.6 | 7 at every effort | 28 to 54 |
+| Claude Sonnet 5.6 | 7 at every effort | 23 to 76 |
+| Claude Haiku 5.5 | 7 at every effort | 32 to 113 |
+| gpt-6.3-astra | 7 at every effort | 26 to 57 |
+| gpt-6.2-astra | 7 at every effort | 22 to 63 |
+| gpt-6.1-terra | 7 at every effort | 25 to 49 |
+| gpt-6.2-sol | 7 at every effort | 36 to 65 |
+| gpt-6.1-sol | 7 at every effort | 30 to 62 |
+| gpt-6-astra | 7 at every effort | 38 to 75 |
+| gpt-6-sol | 6 or 7 | 48 to 84 |
+| gpt-6-luna | 5 to 7 | 64 to 168 |
+| gpt-5.6-luna | 1 to 6 | 75 to 254 |
+
+- **More effort mostly costs time.** The models that read everything right did so at the lowest effort too.
+- **Six models of Codex are good enough**: gpt-6.3-astra, gpt-6.2-astra, gpt-6.1-terra, gpt-6.2-sol, gpt-6.1-sol and gpt-6-astra. They read everything right three times in a row.
+- **Avoid gpt-6-luna and gpt-5.6-luna.** Only these two made mistakes that pass every check in the first reading.
+- **Many statements at once.** gpt-6.2-astra read 2,000 statements in one conversation without a mistake, in 72 seconds, and gpt-6.3-astra read 1,000 in 73 seconds. gpt-6.1-terra is right with 50 statements and gives up at 200.

@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 statementproof-application.workspace = true
 statementproof-domain.workspace = true
+fastrand.workspace = true
 pdf-writer.workspace = true
 
 [dev-dependencies]

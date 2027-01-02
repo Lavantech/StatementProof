@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use statementproof_made_up_statements::{MADE_UP_STATEMENTS, MadeUpStatement, Measurement};
+use statementproof_application::ReviewItem;
+use statementproof_made_up_statements::{MadeUpStatement, Measurement};
 use tempfile::TempDir;
 use toml_edit::{Array, DocumentMut, value};
 
@@ -16,7 +18,7 @@ pub(crate) struct PracticeWorkspace {
 }
 
 impl PracticeWorkspace {
-    pub(crate) fn create() -> Result<Self, String> {
+    pub(crate) fn create(made_up: &[MadeUpStatement]) -> Result<Self, String> {
         let workspace = Self {
             root: tempfile::tempdir().map_err(describe)?,
         };
@@ -32,7 +34,7 @@ impl PracticeWorkspace {
             configuration.insert(name, value(create(name)?));
         }
         fs::write(workspace.config(), configuration.to_string()).map_err(describe)?;
-        for statement in MADE_UP_STATEMENTS {
+        for statement in made_up {
             let file = workspace
                 .folder()
                 .join(STATEMENTS)
@@ -50,16 +52,17 @@ impl PracticeWorkspace {
         self.folder().join("statementproof.toml")
     }
 
-    pub(crate) fn measure(&self) -> Result<Vec<Measurement>, String> {
+    pub(crate) fn measure(&self, made_up: &[MadeUpStatement]) -> Result<Vec<Measurement>, String> {
         let workspace = open_workspace(Some(&self.config()))?;
         let review = workspace.review().map_err(|_| NOT_MEASURED)?;
-        let measurements = MADE_UP_STATEMENTS.iter().map(|statement| {
+        let items: BTreeMap<&Path, &ReviewItem> = review
+            .items
+            .iter()
+            .map(|item| (item.pdf.file.path(), item))
+            .collect();
+        let measurements = made_up.iter().map(|statement| {
             let name = file_name(statement);
-            let item = review
-                .items
-                .iter()
-                .find(|item| item.pdf.file.path() == Path::new(&name));
-            let item = item.ok_or(NOT_MEASURED)?;
+            let item = items.get(Path::new(&name)).ok_or(NOT_MEASURED)?;
             let reading = workspace
                 .reading_of(&item.pdf.fingerprint)
                 .map_err(|_| NOT_MEASURED)?;
