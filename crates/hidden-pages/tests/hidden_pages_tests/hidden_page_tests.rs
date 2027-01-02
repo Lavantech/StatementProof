@@ -131,7 +131,7 @@ fn only_words_of_every_statement_and_dates_stay_readable() {
         "Opening/closing dates",
         "Dec 2026 15 Dec, 2026 Dec 15 2026",
         "Statement for December 2026",
-        "Page 1 of 3  Total  15 Dec 16 Dec",
+        "Page of  Total  15 Dec 16 Dec",
         "Dec 2026  4  Mar",
         "31/12/26 12/31/2026 2026.12.31 26-12-31 31-12  2026 Dec",
         "Mar. 4, 2026 2026-03-04 03/04/26 3/4 03-04 4.3.2026",
@@ -141,6 +141,8 @@ fn only_words_of_every_statement_and_dates_stay_readable() {
     }
     for (private, sent) in [
         ("JANE SAMPLE", "W1 W2"),
+        ("12 SAMPLE STREET 7", "W1 W2 W3 W4"),
+        ("Page 1 of 3", "Page W1 of W2"),
         ("JO 20AB 3-4-JANE JANE-2026-X", "W1 W2 W3 W4"),
         (
             "Account number: **** **** **** 1234",
@@ -160,7 +162,7 @@ fn only_words_of_every_statement_and_dates_stay_readable() {
         ("APRIL MAY  JUNE SAMPLE", "W1 W2  W3 W4"),
         ("4  5   0  0", "W1  W2   W3  W4"),
         ("number  12  34", "number  W1  W2"),
-        ("1 of 3  15 Dec", "1 of W1  15 Dec"),
+        ("1 of 3  15 Dec", "W1 of W2  15 Dec"),
         ("XXXX 2034 Nov 15", "W1 W2 Nov 15"),
         ("12-34-56 13/13 32-12 0/4", "W1 W2 W3 W4"),
         ("2026-13-13 04-03-1234 04-2026-03", "W1 W2 W3"),
