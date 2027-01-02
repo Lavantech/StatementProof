@@ -46,12 +46,11 @@ impl StatementList {
 impl RecordedSummary {
     fn new(recorded: &RecordedStatement) -> Self {
         let (first_day, last_day) = days(&recorded.revision.key);
-        let details = recorded.details.as_ref();
         Self {
             first_day,
             last_day,
-            transactions: details.map(|statement| statement.contents().transactions.len()),
-            not_exported: details.map(|_| recorded.not_exported().len()),
+            transactions: recorded.transactions,
+            not_exported: recorded.transactions.map(|_| recorded.not_exported().len()),
         }
     }
 }

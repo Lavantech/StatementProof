@@ -1,11 +1,16 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use rayon::iter::{IntoParallelIterator, ParallelIterator};
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 
 use crate::{
     ExportFiles, ExportFormat, Outbox, OutboxProblem, PostedTransaction, PublishedFile,
-    RecordedStatement, StatementContents, StatementHistory, StatementKey, VerifiedStatement,
+    RecordedStatement, StatementContents, StatementHistory, StatementKey, StoreProblem,
+    VerifiedStatement,
 };
+
+const MOST_FILES_IN_MEMORY: usize = 256;
+
+type Details = Result<Option<VerifiedStatement>, StoreProblem>;
 
 #[derive(Debug, Clone)]
 pub struct VerifiedExport<'a> {
@@ -22,6 +27,7 @@ pub enum ExportScope {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExportProblem {
     DetailsForgotten,
+    DetailsUnreadable,
     DoesNotFitTheFormat,
     FileUnreadable,
     FileDiffers,
@@ -121,9 +127,10 @@ pub fn export_statements(
     files: &dyn ExportFiles,
     outbox: &dyn Outbox,
 ) -> Vec<StatementExport> {
-    let written: Vec<_> = wanted_exports(scope, recorded, formats)
-        .into_par_iter()
-        .map(|wanted| (export_recorded(&wanted, files, outbox), wanted))
+    let wanted = wanted_exports(scope, recorded, formats);
+    let written: Vec<_> = wanted
+        .chunks(MOST_FILES_IN_MEMORY)
+        .flat_map(|wanted| write_files(wanted, history, files, outbox))
         .collect();
     let kept = outbox
         .keep_published_files()
@@ -131,6 +138,7 @@ pub fn export_statements(
 
     written
         .into_iter()
+        .zip(wanted)
         .map(|(written, wanted)| {
             let revision = &wanted.recorded.revision;
             let result = written.and_then(|exported| {
@@ -149,8 +157,36 @@ pub fn export_statements(
         .collect()
 }
 
-fn export_recorded(
+fn write_files(
+    wanted: &[WantedExport<'_>],
+    history: &impl StatementHistory,
+    files: &dyn ExportFiles,
+    outbox: &dyn Outbox,
+) -> Vec<Result<ExportedFile, ExportProblem>> {
+    let mut details: BTreeMap<&StatementKey, Details> = BTreeMap::new();
+    for WantedExport { recorded, .. } in wanted {
+        let revision = &recorded.revision;
+        details
+            .entry(&revision.key)
+            .or_insert_with(|| history.details(revision));
+    }
+    wanted
+        .par_iter()
+        .map(|wanted| {
+            let statement = details
+                .get(&wanted.recorded.revision.key)
+                .and_then(|details| details.as_ref().ok())
+                .ok_or(ExportProblem::DetailsUnreadable)?
+                .as_ref()
+                .ok_or(ExportProblem::DetailsForgotten)?;
+            write_file(wanted, statement, files, outbox)
+        })
+        .collect()
+}
+
+fn write_file(
     wanted: &WantedExport<'_>,
+    statement: &VerifiedStatement,
     files: &dyn ExportFiles,
     outbox: &dyn Outbox,
 ) -> Result<ExportedFile, ExportProblem> {
@@ -159,10 +195,6 @@ fn export_recorded(
         format,
         positions,
     } = wanted;
-    let statement = recorded
-        .details
-        .as_ref()
-        .ok_or(ExportProblem::DetailsForgotten)?;
     let export = statement.export_only(positions);
     let file = write_checked(&export, *format, files)?;
     let key = &recorded.revision.key;

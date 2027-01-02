@@ -10,15 +10,20 @@ use statementproof_application::{
 };
 use statementproof_domain::{AmountOwed, Currency, ForeignDetails, MaskedAccount, TransactionKind};
 
-use crate::recorded::{day, key, purchase, recorded, statement};
+use crate::in_memory_store::InMemoryStore;
+use crate::recorded::{day, key, purchase, statement};
 
 fn march() -> StatementKey {
     key(day(3, 1), day(3, 31))
 }
 
 fn compare(before: Vec<PostedTransaction>, after: Vec<PostedTransaction>) -> HistoryComparison {
-    let before = recorded(&statement(march(), before));
-    compare_with_history(&statement(march(), after), &[before])
+    let before = statement(march(), before);
+    compare_with(&statement(march(), after), &[before])
+}
+
+fn compare_with(incoming: &VerifiedStatement, recorded: &[VerifiedStatement]) -> HistoryComparison {
+    compare_with_history(incoming, &InMemoryStore::holding(recorded)).unwrap()
 }
 
 fn corrected(comparison: HistoryComparison) -> Correction {
@@ -38,25 +43,27 @@ fn hotel(id: Option<&str>) -> PostedTransaction {
 
 #[test]
 fn a_statement_for_other_days_is_new() {
-    let february = recorded(&statement(key(day(2, 1), day(2, 28)), vec![cafe(None)]));
+    let february = statement(key(day(2, 1), day(2, 28)), vec![cafe(None)]);
     let march = statement(march(), vec![cafe(None)]);
 
-    assert_eq!(compare_with_history(&march, &[]), New);
-    assert_eq!(compare_with_history(&march, &[february]), New);
+    assert_eq!(compare_with(&march, &[]), New);
+    assert_eq!(compare_with(&march, &[february]), New);
 }
 
 #[test]
 fn another_account_or_currency_never_matters() {
     let incoming = statement(march(), vec![cafe(None)]);
-    let mut other_account = recorded(&incoming);
-    other_account.revision.key.account = MaskedAccount::from_printed("9876").unwrap();
-    let mut other_currency = recorded(&incoming);
-    other_currency.revision.key.currency = Currency::Usd;
+    let other_account = StatementKey {
+        account: MaskedAccount::from_printed("9876").unwrap(),
+        ..march()
+    };
+    let other_currency = StatementKey {
+        currency: Currency::Usd,
+        ..march()
+    };
+    let others = [other_account, other_currency].map(|key| statement(key, Vec::new()));
 
-    assert_eq!(
-        compare_with_history(&incoming, &[other_account, other_currency]),
-        New
-    );
+    assert_eq!(compare_with(&incoming, &others), New);
 }
 
 #[test]
@@ -330,7 +337,7 @@ fn a_changed_balance_is_a_correction_without_changed_transactions() {
     contents.closing_balance = AmountOwed::from_cents(450);
     let after = VerifiedStatement::from_record(contents).unwrap();
 
-    let correction = corrected(compare_with_history(&after, &[recorded(&before)]));
+    let correction = corrected(compare_with(&after, std::slice::from_ref(&before)));
 
     assert_eq!(correction.changed, BTreeSet::new());
     assert_eq!(correction.statement, after);
@@ -338,17 +345,17 @@ fn a_changed_balance_is_a_correction_without_changed_transactions() {
 
 #[test]
 fn statements_that_share_days_go_to_review() {
-    let earlier = recorded(&statement(key(day(2, 15), day(3, 2)), Vec::new()));
-    let inside = recorded(&statement(key(day(3, 10), day(3, 20)), Vec::new()));
+    let earlier = statement(key(day(2, 15), day(3, 2)), Vec::new());
+    let inside = statement(key(day(3, 10), day(3, 20)), Vec::new());
     let march = statement(march(), Vec::new());
 
     for overlapping in [earlier, inside] {
         assert_eq!(
-            compare_with_history(&march, &[overlapping.clone()]),
+            compare_with(&march, std::slice::from_ref(&overlapping)),
             Conflict(OverlapsAnotherStatement)
         );
         assert_eq!(
-            compare_with_history(&march, &[overlapping, recorded(&march)]),
+            compare_with(&march, &[overlapping, march.clone()]),
             Conflict(OverlapsAnotherStatement)
         );
     }
@@ -368,14 +375,14 @@ fn statements_may_meet_on_one_day_when_the_balance_carries_over() {
     let continues = april(closing.cents());
     let starts_elsewhere = april(1);
 
-    assert_eq!(compare_with_history(&continues, &[recorded(&march)]), New);
-    assert_eq!(compare_with_history(&march, &[recorded(&continues)]), New);
+    assert_eq!(compare_with(&continues, std::slice::from_ref(&march)), New);
+    assert_eq!(compare_with(&march, std::slice::from_ref(&continues)), New);
     assert_eq!(
-        compare_with_history(&starts_elsewhere, &[recorded(&march)]),
+        compare_with(&starts_elsewhere, std::slice::from_ref(&march)),
         Conflict(OverlapsAnotherStatement)
     );
     assert_eq!(
-        compare_with_history(&march, &[recorded(&starts_elsewhere)]),
+        compare_with(&march, std::slice::from_ref(&starts_elsewhere)),
         Conflict(OverlapsAnotherStatement)
     );
 }
@@ -383,11 +390,11 @@ fn statements_may_meet_on_one_day_when_the_balance_carries_over() {
 #[test]
 fn a_statement_whose_details_were_forgotten_cannot_be_compared() {
     let march = statement(march(), vec![cafe(None)]);
-    let mut forgotten = recorded(&march);
-    forgotten.details = None;
+    let mut store = InMemoryStore::holding(std::slice::from_ref(&march));
+    store.forget_details();
 
     assert_eq!(
-        compare_with_history(&march, &[forgotten]),
-        Conflict(DetailsForgotten)
+        compare_with_history(&march, &store),
+        Ok(Conflict(DetailsForgotten))
     );
 }

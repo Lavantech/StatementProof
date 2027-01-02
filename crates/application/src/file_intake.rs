@@ -85,7 +85,7 @@ pub fn take_in_statements(
     let mut refused = listing.refused;
     let mut duplicates = Vec::new();
     let mut originals: BTreeMap<Fingerprint, StatementFile> = BTreeMap::new();
-    let mut statements = Vec::new();
+    let mut statements = Vec::with_capacity(read.len());
     for (file, read) in read {
         let (fingerprint, evidence) = match read {
             Ok(read) => read,

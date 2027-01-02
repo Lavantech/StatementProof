@@ -6,10 +6,8 @@ use statementproof_application::{
 };
 use statementproof_domain::{Date, StatementPeriod};
 
-use crate::in_memory_store::InMemoryStore;
 use crate::made_up_reading::RULES;
 use crate::pdfs::{answered, pdf_listing, store_of_read};
-use crate::recorded::recorded;
 
 fn assess(
     pdf: &StatementPdf,
@@ -21,14 +19,10 @@ fn assess(
         ..ConfirmedStatement::default()
     };
     let decisions = [answered(pdf, confirmed)].into_iter().collect();
-    let earlier = earlier.map(|contents| {
-        let statement = VerifiedStatement::from_record(contents.clone());
-        recorded(&statement.unwrap())
-    });
-    let store = InMemoryStore {
-        recorded: earlier.into_iter().collect(),
-        ..store_of_read(&[pdf])
-    };
+    let mut store = store_of_read(&[pdf]);
+    if let Some(earlier) = earlier {
+        store.hold(&VerifiedStatement::from_record(earlier.clone()).unwrap());
+    }
     assess_pdf(pdf, &decisions, &RULES, &store).unwrap().result
 }
 

@@ -118,7 +118,7 @@ fn a_pdf_is_read_once_and_recorded() {
         [ItemResult::Unchanged(key("1234"))]
     );
     assert_eq!(unread(&store, &pdfs), []);
-    let recorded = store.recorded[0].details.as_ref().unwrap();
+    let recorded = &store.details[&key("1234")];
     let transactions = &recorded.contents().transactions;
     assert_eq!(transactions.len(), 1);
     assert_eq!(transactions[0].description, "CAFE NORTH");
@@ -734,7 +734,7 @@ fn a_statement_whose_details_were_forgotten_is_not_read_again() {
     let mut store = InMemoryStore::default();
     read_next_page(&mut store, &pdfs[0], &right_answer()).unwrap();
     process(&mut store, &pdfs);
-    store.recorded[0].details = None;
+    store.forget_details();
     store.proposed.clear();
 
     assert_eq!(unread(&store, &pdfs), []);

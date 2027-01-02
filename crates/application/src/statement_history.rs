@@ -11,11 +11,10 @@ use crate::{
 pub trait StatementHistory {
     fn statements(&self) -> Result<Vec<RecordedStatement>, StoreProblem>;
 
-    fn statements_sharing_days(
+    fn details(
         &self,
-        account: &MaskedAccount,
-        period: StatementPeriod,
-    ) -> Result<Vec<RecordedStatement>, StoreProblem>;
+        statement: &StatementRevision,
+    ) -> Result<Option<VerifiedStatement>, StoreProblem>;
 
     fn balances_sharing_days(
         &self,
@@ -54,7 +53,7 @@ pub struct StatementRevision {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordedBalances {
-    pub key: StatementKey,
+    pub revision: StatementRevision,
     pub opening_balance: AmountOwed,
     pub closing_balance: AmountOwed,
     pub is_forgotten: bool,
@@ -65,7 +64,7 @@ pub struct RecordedStatement {
     pub revision: StatementRevision,
     pub opening_balance: AmountOwed,
     pub closing_balance: AmountOwed,
-    pub details: Option<VerifiedStatement>,
+    pub transactions: Option<usize>,
     pub exports: Vec<RecordedExport>,
 }
 
@@ -122,8 +121,8 @@ impl RecordedStatement {
     }
 
     pub(crate) fn positions(&self) -> BTreeSet<usize> {
-        match &self.details {
-            Some(statement) => (0..statement.contents().transactions.len()).collect(),
+        match self.transactions {
+            Some(transactions) => (0..transactions).collect(),
             None => {
                 let exported = self.exports.iter().flat_map(|export| &export.positions);
                 exported.copied().collect()
@@ -132,26 +131,30 @@ impl RecordedStatement {
     }
 }
 
-#[must_use]
 pub fn compare_with_history(
     incoming: &VerifiedStatement,
-    recorded: &[RecordedStatement],
-) -> HistoryComparison {
+    history: &impl StatementHistory,
+) -> Result<HistoryComparison, StoreProblem> {
     let contents = incoming.contents();
-    let same_account = recorded.iter().filter(|statement| {
-        let key = &statement.revision.key;
-        key.account == contents.key.account && key.currency == contents.key.currency
-    });
+    let key = &contents.key;
+    let mut recorded = history.balances_sharing_days(&key.account, key.period)?;
+    recorded.retain(|statement| statement.revision.key.currency == key.currency);
     let mut same_statement = None;
-    for statement in same_account {
-        if statement.revision.key.period == contents.key.period {
-            same_statement = Some(statement);
+    for statement in &recorded {
+        if statement.revision.key == *key {
+            same_statement = Some(&statement.revision);
         } else if shares_unexplained_days(statement, contents) {
-            return HistoryComparison::Conflict(HistoryConflict::OverlapsAnotherStatement);
+            return Ok(HistoryComparison::Conflict(
+                HistoryConflict::OverlapsAnotherStatement,
+            ));
         }
     }
-    same_statement.map_or(HistoryComparison::New, |statement| {
-        compare_same_statement(statement, contents)
+    let Some(same_statement) = same_statement else {
+        return Ok(HistoryComparison::New);
+    };
+    Ok(match history.details(same_statement)? {
+        Some(known) => compare_same_statement(same_statement, known.contents(), contents),
+        None => HistoryComparison::Conflict(HistoryConflict::DetailsForgotten),
     })
 }
 
@@ -170,7 +173,7 @@ pub(crate) fn repeats_a_bank_id(
     Ok(ids.any(|id| !seen.insert(id.clone())))
 }
 
-fn shares_unexplained_days(recorded: &RecordedStatement, incoming: &StatementContents) -> bool {
+fn shares_unexplained_days(recorded: &RecordedBalances, incoming: &StatementContents) -> bool {
     let earlier_period = recorded.revision.key.period;
     let period = incoming.key.period;
     let is_followed_by = |last, closing, first, opening| last == first && closing == opening;
@@ -189,13 +192,10 @@ fn shares_unexplained_days(recorded: &RecordedStatement, incoming: &StatementCon
 }
 
 fn compare_same_statement(
-    recorded: &RecordedStatement,
+    recorded: &StatementRevision,
+    known: &StatementContents,
     incoming: &StatementContents,
 ) -> HistoryComparison {
-    let Some(statement) = &recorded.details else {
-        return HistoryComparison::Conflict(HistoryConflict::DetailsForgotten);
-    };
-    let known = statement.contents();
     let Some(transactions) = merge_into_recorded(&known.transactions, &incoming.transactions)
     else {
         return HistoryComparison::Conflict(HistoryConflict::DiffersFromRecorded);
@@ -219,7 +219,7 @@ fn compare_same_statement(
         HistoryComparison::Conflict(HistoryConflict::DiffersFromRecorded),
         |statement| {
             HistoryComparison::Corrected(Correction {
-                corrects: recorded.revision.clone(),
+                corrects: recorded.clone(),
                 statement,
                 changed,
             })

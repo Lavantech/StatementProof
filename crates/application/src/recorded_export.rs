@@ -33,7 +33,7 @@ pub fn check_exported_files(
     mut is_gone: impl FnMut(&Path, &str) -> bool,
 ) {
     for statement in recorded {
-        if statement.details.is_none() || !wanted.contains(&statement.revision.key) {
+        if statement.transactions.is_none() || !wanted.contains(&statement.revision.key) {
             continue;
         }
         for export in &mut statement.exports {

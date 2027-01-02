@@ -87,9 +87,10 @@ fn a_statement_that_the_assistant_reads_is_recorded_with_its_real_words() {
     assert_eq!((progress.pages.len(), progress.pages_left), (0, 0));
     assert_eq!(progress.mistakes, []);
     assert_eq!(home.waiting(), [0; 0]);
-    assert!(matches!(home.process()[..], [ItemResult::New(_)]));
-    let statements = home.workspace.statements(&BTreeSet::new()).unwrap();
-    let statement = statements[0].details.as_ref().unwrap();
+    let results = home.process();
+    let [ItemResult::New(statement)] = &results[..] else {
+        panic!("{results:?}");
+    };
     let transactions = &statement.contents().transactions;
     let read: Vec<(&str, i64)> = transactions
         .iter()

@@ -68,7 +68,7 @@ pub(crate) fn recorded(statement: &VerifiedStatement) -> RecordedStatement {
         },
         opening_balance: contents.opening_balance,
         closing_balance: contents.closing_balance,
-        details: Some(statement.clone()),
+        transactions: Some(contents.transactions.len()),
         exports: Vec::new(),
     }
 }

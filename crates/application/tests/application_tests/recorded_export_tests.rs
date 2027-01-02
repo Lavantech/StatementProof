@@ -52,7 +52,7 @@ fn a_file_is_looked_for_by_its_folder_and_name() {
 fn only_statements_that_can_be_written_again_are_checked() {
     let exports = || vec![exported_as(Ofx, [0, 1])];
     let forgotten = RecordedStatement {
-        details: None,
+        transactions: None,
         ..month(4, exports())
     };
     let mut statements = [month(3, exports()), forgotten, month(5, exports())];

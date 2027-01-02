@@ -12,7 +12,7 @@ use statementproof_application::{
 use statementproof_domain::{Fingerprint, ForeignDetails, TransactionKind};
 
 use crate::in_memory_store::InMemoryStore;
-use crate::recorded::{day, exported_as, key, purchase, recorded, statement};
+use crate::recorded::{day, exported_as, key, purchase, statement};
 
 struct Files {
     refused: Option<ExportFormat>,
@@ -96,10 +96,7 @@ fn hotel() -> PostedTransaction {
 }
 
 fn store(transactions: Vec<PostedTransaction>) -> InMemoryStore {
-    InMemoryStore {
-        recorded: vec![recorded(&statement(march(), transactions))],
-        ..InMemoryStore::default()
-    }
+    InMemoryStore::holding(&[statement(march(), transactions)])
 }
 
 fn copy_of(transaction: &PostedTransaction) -> ExportedTransaction {
@@ -382,11 +379,11 @@ fn a_file_that_a_power_cut_could_remove_does_not_count_as_exported() {
 
 #[test]
 fn a_published_file_that_cannot_be_recorded_is_named_and_exported_again() {
-    let mut store = store(vec![cafe()]);
     let april = key(day(4, 1), day(4, 30));
-    store
-        .recorded
-        .push(recorded(&statement(april, vec![cafe()])));
+    let mut store = InMemoryStore::holding(&[
+        statement(march(), vec![cafe()]),
+        statement(april, vec![cafe()]),
+    ]);
     store.next_export_problem = Some(StoreProblem::Unavailable);
     let outbox = outbox(None);
     let mut export = || export_rows(Csv, &mut store, faithful_rows(&[cafe()]), &outbox);
@@ -398,15 +395,12 @@ fn a_published_file_that_cannot_be_recorded_is_named_and_exported_again() {
 
 #[test]
 fn one_blocked_statement_does_not_stop_the_others() {
-    let mut store = store(vec![cafe()]);
     let april = key(day(4, 1), day(4, 30));
-    store.recorded.insert(
-        0,
-        recorded(&statement(
-            april.clone(),
-            vec![purchase(None, day(4, 2), "LATER", 1)],
-        )),
-    );
+    let later = vec![purchase(None, day(4, 2), "LATER", 1)];
+    let mut store = InMemoryStore::holding(&[
+        statement(april.clone(), later),
+        statement(march(), vec![cafe()]),
+    ]);
 
     let exports = export(
         NewAndCorrected,
@@ -431,7 +425,7 @@ fn one_blocked_statement_does_not_stop_the_others() {
 #[test]
 fn a_statement_without_its_details_is_only_missed_by_a_full_export() {
     let mut store = store(vec![cafe()]);
-    store.recorded[0].details = None;
+    store.forget_details();
     store.recorded[0].exports = vec![exported_as(Ofx, [0])];
     let copy = || Some(faithful_copy(&[], 0));
 
@@ -443,9 +437,20 @@ fn a_statement_without_its_details_is_only_missed_by_a_full_export() {
 }
 
 #[test]
+fn a_statement_the_database_cannot_give_is_named_and_writes_nothing() {
+    let mut store = store(vec![cafe()]);
+    store.details_problem = Some(StoreProblem::Unavailable);
+    let outbox = outbox(None);
+    let mut export = || export_rows(Csv, &mut store, faithful_rows(&[cafe()]), &outbox);
+
+    assert_eq!(export(), [Err(ExportProblem::DetailsUnreadable)]);
+    assert_eq!(outbox.published.into_inner().unwrap().len(), 0);
+}
+
+#[test]
 fn a_forgotten_statement_is_missed_by_a_format_that_never_had_all_of_it() {
     let mut store = store(vec![cafe(), hotel()]);
-    store.recorded[0].details = None;
+    store.forget_details();
     store.recorded[0].exports = vec![
         exported_as(Ofx, [0, 1]),
         exported_as(Csv, [0]),

@@ -5,7 +5,7 @@ use std::os::unix::fs::PermissionsExt;
 use crate::correction::correction;
 use crate::exports::{export, export_as, exported, not_exported};
 use crate::state::{
-    State, abroad, cafe, day, detailed_purchase, key, pdf, record, refund, statement,
+    State, abroad, cafe, day, detailed_purchase, everything_in, key, pdf, record, refund, statement,
 };
 use statementproof_application::ExportFormat::{Csv, Ofx, Xlsx};
 use statementproof_application::{
@@ -35,18 +35,16 @@ fn recorded(statement: &VerifiedStatement, revision: u32) -> RecordedStatement {
         },
         opening_balance: contents.opening_balance,
         closing_balance: contents.closing_balance,
-        details: Some(statement.clone()),
+        transactions: Some(contents.transactions.len()),
         exports: Vec::new(),
     }
 }
 
-fn balances_of(statement: &RecordedStatement) -> RecordedBalances {
-    RecordedBalances {
-        key: statement.revision.key.clone(),
-        opening_balance: statement.opening_balance,
-        closing_balance: statement.closing_balance,
-        is_forgotten: statement.details.is_none(),
-    }
+fn kept(
+    statement: &VerifiedStatement,
+    revision: u32,
+) -> [(RecordedStatement, Option<VerifiedStatement>); 1] {
+    [(recorded(statement, revision), Some(statement.clone()))]
 }
 
 #[test]
@@ -54,7 +52,7 @@ fn a_statement_reads_back_the_same_after_a_restart() {
     let state = State::new();
     record(&mut state.open(), &march());
 
-    assert_eq!(state.open().statements().unwrap(), [recorded(&march(), 1)]);
+    assert_eq!(everything_in(&state.open()), kept(&march(), 1));
 }
 
 #[test]
@@ -68,10 +66,7 @@ fn types_and_categories_read_back_the_same_after_a_restart() {
     let statement = statement(key("1234", 3), transactions);
     record(&mut state.open(), &statement);
 
-    assert_eq!(
-        state.open().statements().unwrap(),
-        [recorded(&statement, 1)]
-    );
+    assert_eq!(everything_in(&state.open()), kept(&statement, 1));
 }
 
 #[test]
@@ -86,10 +81,7 @@ fn foreign_details_read_back_the_same_after_a_restart() {
     let statement = statement(key("1234", 3), transactions);
     record(&mut state.open(), &statement);
 
-    assert_eq!(
-        state.open().statements().unwrap(),
-        [recorded(&statement, 1)]
-    );
+    assert_eq!(everything_in(&state.open()), kept(&statement, 1));
 }
 
 #[test]
@@ -108,9 +100,7 @@ fn statements_of_an_account_are_found_by_any_day_they_share() {
     let find = |digits, first, last| {
         let account = MaskedAccount::from_printed(digits).unwrap();
         let period = StatementPeriod::new(first, last).unwrap();
-        let found = store.statements_sharing_days(&account, period).unwrap();
-        let balances = store.balances_sharing_days(&account, period).unwrap();
-        assert_eq!(balances, found.iter().map(balances_of).collect::<Vec<_>>());
+        let found = store.balances_sharing_days(&account, period).unwrap();
         let keys = found.into_iter().map(|found| found.revision.key);
         keys.collect::<Vec<_>>()
     };
@@ -122,6 +112,25 @@ fn statements_of_an_account_are_found_by_any_day_they_share() {
     assert_eq!(find("1234", day(1, 1), day(2, 28)), []);
     assert_eq!(find("9876", day(1, 1), day(12, 31)), [key("9876", 3)]);
     assert_eq!(store.statements().unwrap().len(), 4);
+}
+
+#[test]
+fn the_balances_of_a_statement_are_found_without_its_details() {
+    let state = State::new();
+    let mut store = state.open();
+    record(&mut store, &march());
+    let march = march();
+    let contents = march.contents();
+
+    let found = store.balances_sharing_days(&contents.key.account, contents.key.period);
+
+    let balances = RecordedBalances {
+        revision: recorded(&march, 1).revision,
+        opening_balance: contents.opening_balance,
+        closing_balance: contents.closing_balance,
+        is_forgotten: false,
+    };
+    assert_eq!(found, Ok(vec![balances]));
 }
 
 #[test]
@@ -165,9 +174,11 @@ fn a_correction_is_a_new_revision_and_keeps_the_first_one() {
         .record_result(&pdf(1), &correction(renamed_refund(), &[1]))
         .unwrap();
 
+    assert_eq!(everything_in(&store), kept(&renamed_refund(), 2));
+    let first_revision = recorded(&march(), 1).revision;
     assert_eq!(
-        store.statements().unwrap(),
-        [recorded(&renamed_refund(), 2)]
+        store.details(&first_revision),
+        Err(StoreProblem::ChangedMeanwhile)
     );
     assert_eq!(state.count("statement_revisions"), 2);
     assert_eq!(state.count("transaction_revisions"), 3);
@@ -389,11 +400,12 @@ fn a_changed_database_is_reported_as_damaged() {
             .unwrap();
         raw.execute(change, []).unwrap();
 
-        assert_eq!(
-            state.open().statements().unwrap_err(),
-            StoreProblem::Damaged,
-            "{change}"
-        );
+        let store = state.open();
+        let details = store.statements().and_then(|statements| {
+            let statement = &statements[0].revision;
+            store.details(statement)
+        });
+        assert_eq!(details, Err(StoreProblem::Damaged), "{change}");
     }
 }
 
@@ -407,5 +419,5 @@ fn an_amount_at_the_limit_is_kept_exactly() {
     let largest = statement(key("1234", 3), vec![huge]);
     record(&mut state.open(), &largest);
 
-    assert_eq!(state.open().statements().unwrap(), [recorded(&largest, 1)]);
+    assert_eq!(everything_in(&state.open()), kept(&largest, 1));
 }

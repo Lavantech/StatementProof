@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use rusqlite::config::DbConfig;
 use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
 use rusqlite_migration::{M, MigrationDefinitionError, Migrations};
 use statementproof_application::StoreProblem;
@@ -14,12 +15,13 @@ use crate::retention::forget_old_details;
 
 const OWNER_ONLY: u32 = 0o600;
 const FILE_NAME: &str = "statementproof.sqlite";
-const MIGRATIONS: [&str; 5] = [
+const MIGRATIONS: [&str; 6] = [
     include_str!("migrations/0001_initial.sql"),
     include_str!("migrations/0002_foreign_details.sql"),
     include_str!("migrations/0003_transaction_kinds.sql"),
     include_str!("migrations/0004_export_folder.sql"),
     include_str!("migrations/0005_folder_of_each_export.sql"),
+    include_str!("migrations/0006_exports_of_a_statement.sql"),
 ];
 const LONGEST_WAIT_FOR_ANOTHER_PROCESS: Duration = Duration::from_secs(5);
 
@@ -107,6 +109,9 @@ fn prepare(connection: &mut Connection) -> Result<(), OpenProblem> {
     connection.set_transaction_behavior(TransactionBehavior::Immediate);
     connection
         .pragma_update(None, "secure_delete", true)
+        .map_err(unavailable)?;
+    connection
+        .set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_QPSG, true)
         .map_err(unavailable)?;
     let migrations = Migrations::new(MIGRATIONS.map(M::up).to_vec());
     migrations

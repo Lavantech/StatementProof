@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use rusqlite::Connection;
 use statementproof_application::{
-    ItemResult, PostedTransaction, StatementContents, StatementHistory, StatementKey,
-    VerifiedStatement,
+    ItemResult, PostedTransaction, RecordedStatement, StatementContents, StatementHistory,
+    StatementKey, VerifiedStatement,
 };
 use statementproof_domain::{
     AmountOwed, Currency, Date, Fingerprint, ForeignDetails, MaskedAccount, Money, StatementPeriod,
@@ -46,6 +46,23 @@ impl State {
             })
             .unwrap()
     }
+}
+
+pub(crate) fn everything_in(
+    store: &WorkspaceStore,
+) -> Vec<(RecordedStatement, Option<VerifiedStatement>)> {
+    let with_details = |statement: RecordedStatement| {
+        let details = store.details(&statement.revision).unwrap();
+        (statement, details)
+    };
+    let statements = store.statements().unwrap().into_iter();
+    statements.map(with_details).collect()
+}
+
+pub(crate) fn has_details(store: &WorkspaceStore) -> bool {
+    let [(statement, details)] = everything_in(store).try_into().unwrap();
+    assert_eq!(statement.transactions.is_some(), details.is_some());
+    details.is_some()
 }
 
 pub(crate) fn day(month: i8, day: i8) -> Date {

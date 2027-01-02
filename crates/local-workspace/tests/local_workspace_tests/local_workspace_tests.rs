@@ -109,7 +109,7 @@ fn processing_forgets_the_details_of_an_old_export() {
     home.export(NewAndCorrected);
     let has_details = || {
         home.workspace.statements(&BTreeSet::new()).unwrap()[0]
-            .details
+            .transactions
             .is_some()
     };
     assert!(has_details());

@@ -69,6 +69,7 @@ struct AlreadyExported {
 #[serde(rename_all = "snake_case")]
 enum Problem {
     DetailsForgotten,
+    DetailsUnreadable,
     DoesNotFitTheFormat,
     FileFailedItsCheck,
     FileNameTaken,
@@ -147,6 +148,7 @@ impl From<ExportProblem> for Problem {
     fn from(problem: ExportProblem) -> Self {
         match problem {
             ExportProblem::DetailsForgotten => Self::DetailsForgotten,
+            ExportProblem::DetailsUnreadable => Self::DetailsUnreadable,
             ExportProblem::DoesNotFitTheFormat => Self::DoesNotFitTheFormat,
             ExportProblem::FileUnreadable | ExportProblem::FileDiffers => Self::FileFailedItsCheck,
             ExportProblem::NotPublished(OutboxProblem::NameTaken) => Self::FileNameTaken,
