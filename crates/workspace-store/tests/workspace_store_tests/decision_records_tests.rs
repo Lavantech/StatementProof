@@ -87,7 +87,10 @@ fn two_decisions_on_the_same_revision_never_both_count() {
     );
 
     assert_eq!(state.open().decisions().unwrap(), collected(&[first]));
-    assert_eq!(state.count("owner_confirmations"), 2);
+    assert_eq!(
+        state.count("owner_confirmations"),
+        i64::try_from(Confirmation::ALL.len()).unwrap()
+    );
 }
 
 #[test]

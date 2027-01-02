@@ -121,6 +121,23 @@ fn every_folder_needs_its_full_path() {
 }
 
 #[test]
+fn tesseract_is_looked_for_unless_the_owner_names_it() {
+    assert_eq!(parse("").unwrap().tesseract, None);
+
+    let named = parse("tesseract = \"/programs/tesseract\"").unwrap();
+    assert_eq!(
+        named.tesseract.as_deref(),
+        Some(Path::new("/programs/tesseract"))
+    );
+
+    let problem = problem(&format!("{FOLDERS}tesseract = \"tesseract\""));
+    assert!(
+        problem.contains("write the full path of tesseract"),
+        "{problem}"
+    );
+}
+
+#[test]
 fn an_assistant_passes_answers_only_when_the_owner_allows_it() {
     for (written, expected) in [("false", false), ("true", true)] {
         let configuration = parse(&format!("[assistant]\nmay_pass_answers = {written}"));

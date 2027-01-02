@@ -23,13 +23,24 @@ impl ConfirmedStatement {
         if *self == Self::default() {
             return Cow::Borrowed(evidence);
         }
+        let replace = evidence.is_scanned;
+        let account = self.account_printed_in(evidence);
         Cow::Owned(StatementEvidence {
-            account: fill_gap(&evidence.account, self.account_printed_in(evidence)),
-            period: fill_gap(&evidence.period, self.period.as_ref()),
-            opening_balance: fill_gap(&evidence.opening_balance, self.opening_balance.as_ref()),
-            closing_balance: fill_gap(&evidence.closing_balance, self.closing_balance.as_ref()),
-            balance_date: fill_gap(&evidence.balance_date, self.balance_date.as_ref()),
-            currency: fill_gap(&evidence.currency, self.currency.as_ref()),
+            account: confirm(&evidence.account, account, replace),
+            period: confirm(&evidence.period, self.period.as_ref(), replace),
+            opening_balance: confirm(
+                &evidence.opening_balance,
+                self.opening_balance.as_ref(),
+                replace,
+            ),
+            closing_balance: confirm(
+                &evidence.closing_balance,
+                self.closing_balance.as_ref(),
+                replace,
+            ),
+            balance_date: confirm(&evidence.balance_date, self.balance_date.as_ref(), replace),
+            currency: confirm(&evidence.currency, self.currency.as_ref(), replace),
+            is_scanned: evidence.is_scanned,
             entries: evidence.entries.clone(),
             text: evidence.text.clone(),
         })
@@ -40,16 +51,22 @@ impl ConfirmedStatement {
             let Evidence::Conflicting { candidates } = &evidence.account else {
                 return true;
             };
-            candidates
-                .iter()
-                .any(|candidate| candidate.value == **account)
+            evidence.is_scanned
+                || candidates
+                    .iter()
+                    .any(|candidate| candidate.value == **account)
         })
     }
 }
 
-fn fill_gap<T: Clone>(evidence: &Evidence<T>, confirmed: Option<&T>) -> Evidence<T> {
-    match (evidence, confirmed) {
-        (Evidence::NotFound | Evidence::Conflicting { .. }, Some(value)) => Evidence::Confirmed {
+fn confirm<T: Clone>(
+    evidence: &Evidence<T>,
+    confirmed: Option<&T>,
+    replaces_what_was_found: bool,
+) -> Evidence<T> {
+    let is_open = evidence.found().is_none() || replaces_what_was_found;
+    match confirmed {
+        Some(value) if is_open => Evidence::Confirmed {
             value: value.clone(),
         },
         _ => evidence.clone(),

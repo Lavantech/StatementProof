@@ -62,6 +62,18 @@ The application port `EvidenceReader::read_evidence` takes the bytes of a PDF an
 
 [Security](../../SECURITY.md#reading-a-pdf) lists the limits on size and work.
 
+### Scanned statements
+
+A PDF is a scan when none of its pages has visible text and a picture covers at least half of a page. An invisible text that a scanner added does not count, because nobody can see whether it is right. A PDF with readable pages is never a scan. A picture among them is not read, and the totals show when a transaction was on it.
+
+`StatementReaderWithScans` reads a PDF like `PdfStatementReader` does, and gives the pictures of a scan to a `TextRecognition`. The crate `tesseract` implements that trait with the program Tesseract on the owner's computer. What comes back takes the same way as printed text: the words are hidden, the assistant reads the pages, and every check applies.
+
+- **A scan is never proven by its totals alone.** A misread account digit, date or merchant still adds up. `assess_pdf` blocks a scan with `ScanNotConfirmed` after every other check passed, until the owner has compared the account, the period, both balances and every transaction with the paper.
+- **The recognition may be wrong, the owner decides.** The owner's facts replace the recognized ones, and the transactions still have to add up with them.
+- **Two kinds of misreading are put right**, because they have only one meaning: a month without a space before its day, such as `Nov16`, and another mark in place of a decimal point, such as `84:75`.
+- **A page needs one picture** with at least 1,600 pixels on its short side, which is about 200 dpi. It is turned upright first when the PDF says that it lies on its side.
+- **Scans take seconds and not milliseconds.** One call of a tool starts new ones for 20 seconds at most. The others are `ScanWaiting`, and the next call goes on with them.
+
 ### Reading transactions with AI
 
 Banks print transactions in too many ways for fixed rules, so the owner's assistant reads them. What it returns is a proposal until it passes every check. `unread_pages` names the pages that have no reading yet, `HiddenPage` replaces their words, and `record_reading` checks and keeps what comes back. Two application ports divide the rest.
@@ -121,14 +133,15 @@ The owner sees these transactions with the direction AI read and confirms them. 
 
 ### Decisions of the owner
 
-An `OwnerDecision` belongs to one PDF, by its fingerprint, and has a revision. It holds a `ConfirmedStatement`, the facts that the owner copied from the PDF, such as a balance. `ConfirmedStatement::fill_gaps` puts a fact where the PDF has `NotFound` or `Conflicting`. It never replaces a `Found` value. When the PDF shows several account numbers, only one of them is accepted.
+An `OwnerDecision` belongs to one PDF, by its fingerprint, and has a revision. It holds a `ConfirmedStatement`, the facts that the owner copied from the PDF, such as a balance. `ConfirmedStatement::fill_gaps` puts a fact where the PDF has `NotFound` or `Conflicting`. It never replaces a `Found` value. When the PDF shows several account numbers, only one of them is accepted. On a scan, where a character can be misread, the owner's facts replace what was recognized.
 
-Two questions cannot be settled by a check, so the owner answers them with a `Confirmation`.
+Three questions cannot be settled by a check, so the owner answers them with a `Confirmation`.
 
 | Confirmation | Needed when |
 | --- | --- |
 | `Direction` | The PDF [does not prove](#purchase-or-payment) which transactions are purchases and which are payments. |
 | `NoBankIds` | The bank gave one transaction ID to several transactions. The statement is then exported without IDs. |
+| `Scan` | The PDF is a [scan](#scanned-statements). Needed for every one, also when everything adds up. |
 
 `decide` accepts a decision only when all of these hold.
 
@@ -137,7 +150,7 @@ Two questions cannot be settled by a check, so the owner answers them with a `Co
 - The PDF is still the same.
 - With the answer, the statement passes every check.
 
-`process_statements` applies the latest decision and verifies the statement again, so a saved decision is never proof by itself. Only the owner can decide. The assistant cannot. The application port `DecisionStore` describes the storage, and the database refuses to change a saved decision. Reading a PDF again takes back a confirmed direction.
+`process_statements` applies the latest decision and verifies the statement again, so a saved decision is never proof by itself. Only the owner can decide. The assistant cannot. The application port `DecisionStore` describes the storage, and the database refuses to change a saved decision. Reading a PDF again takes back a confirmed direction and a confirmed scan.
 
 ### Remembering statements
 
@@ -178,7 +191,11 @@ A gap never blocks an export. It is computed from what is recorded each time, so
 | --- | --- |
 | `pdf_unreadable` | The PDF is damaged, or some of its text cannot be read. |
 | `pdf_needs_password` | The PDF is protected with a password. |
-| `pdf_without_text` | The PDF holds only pictures, such as a scan. |
+| `pdf_without_text` | The PDF has no visible text, and no page is a scan. |
+| `scan_needs_tesseract` | The PDF is a scan, and Tesseract is not installed. |
+| `scan_waiting` | The scan is not turned into text yet. The next call of a tool goes on. |
+| `scan_unclear` | The scan has too few pixels, several pictures on a page or a page that cannot be recognized, or its text does not look like a credit card statement. |
+| `scan_not_confirmed` | The scan adds up, and the owner has not compared it with the paper. |
 | `pdf_too_large` | The PDF is over a [limit](../../SECURITY.md#reading-a-pdf) on size, pages, text or reading time. |
 | `pdf_not_a_statement` | StatementProof does not recognize the PDF as a credit card statement. |
 | `pages_not_read` | The assistant has not read every page of the PDF, or could not read one. |

@@ -1,9 +1,13 @@
+use statementproof_application::ReviewCause::BalanceChangeDiffers;
 use statementproof_application::{Assessment, StatementPdf};
 
 use super::open_item::{OpenItem, Problem, causes_of};
 use super::shown_text::quoted;
 use super::transactions::to_look_at;
 use super::wording::explain;
+
+const SCAN_THAT_DOES_NOT_ADD_UP: &str = "This PDF is a scan, and one misread character is enough \
+    for that. If the balances below are right, scan the paper again with 400 dpi or more.";
 
 impl OpenItem<'_> {
     pub(super) fn message(&self) -> String {
@@ -20,6 +24,9 @@ impl OpenItem<'_> {
             None => &self.item.assessment,
         };
         lines.extend(explanations(assessment));
+        if self.is_a_scan() && causes_of(&assessment.result).contains(&BalanceChangeDiffers) {
+            lines.push(SCAN_THAT_DOES_NOT_ADD_UP.to_owned());
+        }
         if self.shows_transactions {
             lines.extend(transactions(&self.item.pdf, assessment));
         }

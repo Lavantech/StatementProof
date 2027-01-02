@@ -12,6 +12,7 @@ Every change that you notice when you use StatementProof is listed here. The for
 - Keep the bank's own transaction ID when the PDF prints one, so that a budget program recognizes a transaction it already has. Nothing is made up when there is none.
 - Record the type of every transaction, such as a purchase, a cash advance or a payment, and the category when your bank prints one. OFX has no word for a purchase, so it is `POS` there and the note says `Purchase`.
 - Recognize a purchase in another currency. The foreign amount, its currency and the exchange rate are exported exactly as your bank prints them.
+- Read scanned statements, with the free program Tesseract on your computer. A form shows what was recognized, and you compare it with the paper before anything is exported.
 - Name the currency once for a card whose statements leave it out. Every later statement of this card then has it.
 - Warn when a statement seems to be missing between two others.
 - Ask you in a form inside the conversation when something is missing. The model never sees your answers.

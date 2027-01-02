@@ -117,6 +117,11 @@ fn read_month(word: &str) -> Option<i8> {
         .map(|(number, _)| number)
 }
 
+pub(crate) fn split_month_from_day(word: &str) -> Option<(&str, &str)> {
+    let (month, day) = word.split_at_checked(word.find(|c: char| c.is_ascii_digit())?)?;
+    (read_month(month).is_some() && read_day(day).is_some()).then_some((month, day))
+}
+
 fn read_day(word: &str) -> Option<i8> {
     read_small_number(word.trim_end_matches(',')).filter(|day| *day <= 31)
 }

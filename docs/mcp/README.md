@@ -102,7 +102,7 @@ The assistant reads the statements with this tool. The first call has no input a
 | `unknown_pages` | Pages in the call that nobody asked for, for example because the file changed |
 | `mistakes` | What is wrong with a reading: the `page`, the number of the `transaction` in it or the `line` on the page, and the `mistake`. All but the last are null when it concerns the whole statement. |
 | `pages` | The pages to read next: the name of the `page` and its `lines`, each with its number. A page that comes back has to be read again. |
-| `pages_left` | How many more pages follow after these |
+| `pages_left` | How many more pages follow after these. A [scan](../questions/README.md#a-scanned-statement) that is not turned into text yet counts as one page. |
 
 | Mistake | Meaning |
 | --- | --- |

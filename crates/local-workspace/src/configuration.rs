@@ -26,6 +26,8 @@ pub struct Configuration {
     pub missing_posting_dates: MissingPostingDates,
     #[serde(default = "only_ofx", deserialize_with = "at_least_one")]
     pub export_formats: BTreeSet<ExportFormat>,
+    #[serde(default, deserialize_with = "some_full_path")]
+    pub tesseract: Option<PathBuf>,
     pub server: Option<ServerSettings>,
     #[serde(default)]
     pub assistant: AssistantSettings,
@@ -62,6 +64,7 @@ impl Configuration {
             retention: Retention::default(),
             missing_posting_dates: MissingPostingDates::default(),
             export_formats: only_ofx(),
+            tesseract: None,
             server: None,
             assistant: AssistantSettings::default(),
         }

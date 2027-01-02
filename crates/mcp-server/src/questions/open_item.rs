@@ -23,6 +23,13 @@ pub(super) struct OpenItem<'a> {
     pub(super) shows_transactions: bool,
 }
 
+impl OpenItem<'_> {
+    pub(super) fn is_a_scan(&self) -> bool {
+        let evidence = self.item.pdf.evidence.as_ref();
+        evidence.is_ok_and(|evidence| evidence.is_scanned)
+    }
+}
+
 pub(crate) fn form_id(item: &ReviewItem) -> String {
     let decision = &item.next_decision;
     form_id_from(&[decision.pdf.sha256(), &decision.revision.to_be_bytes()])

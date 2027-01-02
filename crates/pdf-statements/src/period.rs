@@ -126,7 +126,7 @@ fn range_words(text: &str) -> Vec<String> {
     text.replace(['–', '—'], " - ")
         .split_whitespace()
         .flat_map(|word| match word.split_once('-') {
-            Some((first, last)) if word.contains('/') => {
+            Some((first, last)) if word.contains('/') || first.is_empty() || last.is_empty() => {
                 vec![first.to_owned(), "-".to_owned(), last.to_owned()]
             }
             _ => vec![word.to_owned()],

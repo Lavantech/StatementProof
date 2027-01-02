@@ -214,6 +214,8 @@ fn the_period_is_read_in_many_date_formats() {
         "Statement period: 15 Nov 2026 to 14 Dec 2026",
         "Statement period from Nov. 15, 2026 through Dec. 14, 2026",
         "Statement period 2026-11-15 to 2026-12-14",
+        "Statement period: Nov 15, 2026- Dec 14, 2026",
+        "Statement period: Nov 15, 2026 -Dec 14, 2026",
         "Billing cycle: 11/15/2026 - 12/14/2026",
         "Billing period|15/11/2026-14/12/2026",
         "Opening/Closing Date 11/15/26 – 12/14/26",

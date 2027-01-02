@@ -57,7 +57,8 @@ Look at the first statements that a new model reads before you rely on them.
 | --- | --- |
 | The assistant could not read every page | Choose another model in your assistant and export again. The form offers to let it [read the PDF again](../questions/README.md#a-pdf-that-ai-read-wrong). |
 | The transactions do not add up, or one was left out | The same |
-| The PDF has no text, or is not a credit card statement | Nothing. StatementProof cannot read a scan or another kind of statement. |
+| The PDF is a scan | Install Tesseract and [compare the result with the paper](../questions/README.md#a-scanned-statement). The assistant gets the recognized text with hidden words, never the picture. |
+| The PDF is not a credit card statement | Nothing. StatementProof cannot read another kind of statement. |
 
 ## Measure a model
 

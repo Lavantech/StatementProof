@@ -43,6 +43,7 @@ Every crate is in `crates/` and is named `statementproof-` and its folder.
 | [domain](../../crates/domain/src/lib.rs) | Money, currencies, dates, transactions, statement periods, masked accounts and fingerprints. Amounts and dates as statements write them | |
 | [application](../../crates/application/src/lib.rs) | The interfaces for everything outside. File intake, AI proposals, reconciliation, verified statements, their history, owner decisions and exports | domain |
 | [pdf-statements](../../crates/pdf-statements/src/lib.rs) | Reading evidence from the PDF statement of any bank, and the dates and amounts that a model points to | application |
+| [tesseract](../../crates/tesseract/src/lib.rs) | Turning the picture of a scanned page into text with the program Tesseract | pdf-statements |
 | [hidden-pages](../../crates/hidden-pages/src/lib.rs) | Replacing words and amounts of a page with codes, and putting them back | application |
 | [statement-files](../../crates/statement-files/src/lib.rs) | Listing and reading files in the permitted folders, publishing files in the outbox, and seeing whether they still exist | application |
 | [export-files](../../crates/export-files/src/lib.rs) | Writing a verified statement as OFX, CSV or XLSX, and reading it back with other code | application |
@@ -119,6 +120,7 @@ Stages are listed in the order they were built. All of them are done except the 
 | Homelab | Docker, authenticated remote access, deployment documentation, recovery and performance measurements |
 | PDF only | Input is limited to PDF statements, a decision with its [reasons](../decisions/README.md). An earlier version also read CSV files. |
 | Assistant reads | The owner's assistant reads the pages through a tool, so StatementProof needs no model and no API key, a decision with its [reasons](../decisions/README.md) |
+| Scanned statements | Text of a scan recognized on the owner's computer, and confirmed by the owner before it counts |
 | Release | License, contribution terms, security review and acceptance gates approved |
 
 Some limits remain.

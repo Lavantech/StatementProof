@@ -214,8 +214,8 @@ impl ExportRun {
                 (None, _) => Asked::None,
                 (Some(_), _) if !unread.is_empty() => Asked::Later,
                 (Some(_), Asking::InForms) => Asked::NotAnswered,
-                (Some(_), Asking::InWords) => Asked::Open,
-                (Some(_), Asking::Impossible) => Asked::NotPossible,
+                (Some(form), Asking::InWords) if !form.asks_to_compare_a_scan() => Asked::Open,
+                (Some(_), Asking::InWords | Asking::Impossible) => Asked::NotPossible,
             };
             waiting.push(Waiting::new(item, &causes, asked));
             questions.extend(form.filter(|_| asked == Asked::Open));

@@ -12,7 +12,10 @@ mod printed_amount;
 mod printed_date;
 mod printed_kind;
 mod proposals;
+mod scanned_page;
 mod text_budget;
+mod text_recognition;
 mod transaction_ids;
 
-pub use pdf_statement_reader::PdfStatementReader;
+pub use pdf_statement_reader::{PdfStatementReader, StatementReaderWithScans};
+pub use text_recognition::{PagePicture, RecognizedLine, RecognizedWord, TextRecognition};

@@ -1,0 +1,21 @@
+[package]
+name = "statementproof-tesseract"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+statementproof-application.workspace = true
+statementproof-pdf-statements.workspace = true
+csv.workspace = true
+serde.workspace = true
+which.workspace = true
+
+[dev-dependencies]
+statementproof-made-up-statements.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

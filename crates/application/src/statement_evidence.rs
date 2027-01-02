@@ -20,6 +20,9 @@ pub enum EvidenceProblem {
     PasswordProtected,
     Damaged,
     NoReadableText,
+    TextRecognitionMissing,
+    ScanWaiting,
+    ScanUnclear,
     NotACreditCardStatement,
 }
 
@@ -47,6 +50,7 @@ pub struct StatementEvidence {
     pub currency: Evidence<Currency>,
     pub entries: Vec<StatementEntry>,
     pub text: PrintedText,
+    pub is_scanned: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]

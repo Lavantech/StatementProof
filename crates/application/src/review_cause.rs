@@ -23,6 +23,7 @@ pub enum Finding {
     BalanceChangeDiffers,
     PostingDateMissing { row: usize },
     DirectionUnproven { row: usize },
+    ScanNotConfirmed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, EnumIter, IntoStaticStr)]
@@ -31,6 +32,9 @@ pub enum ReviewCause {
     PdfUnreadable,
     PdfNeedsPassword,
     PdfWithoutText,
+    ScanNeedsTesseract,
+    ScanWaiting,
+    ScanUnclear,
     PdfTooLarge,
     PdfNotAStatement,
     PagesNotRead,
@@ -53,6 +57,7 @@ pub enum ReviewCause {
     BalanceChangeDiffers,
     DirectionUnproven,
     PostingDateMissing,
+    ScanNotConfirmed,
     BankIdsRepeat,
     OverlapsAnotherStatement,
     DiffersFromRecorded,
@@ -78,6 +83,7 @@ impl From<Finding> for ReviewCause {
             Finding::BalanceChangeDiffers => Self::BalanceChangeDiffers,
             Finding::PostingDateMissing { .. } => Self::PostingDateMissing,
             Finding::DirectionUnproven { .. } => Self::DirectionUnproven,
+            Finding::ScanNotConfirmed => Self::ScanNotConfirmed,
         }
     }
 }
@@ -88,6 +94,9 @@ impl From<EvidenceProblem> for ReviewCause {
             EvidenceProblem::Damaged | EvidenceProblem::TextLeftOut => Self::PdfUnreadable,
             EvidenceProblem::PasswordProtected => Self::PdfNeedsPassword,
             EvidenceProblem::NoReadableText => Self::PdfWithoutText,
+            EvidenceProblem::TextRecognitionMissing => Self::ScanNeedsTesseract,
+            EvidenceProblem::ScanWaiting => Self::ScanWaiting,
+            EvidenceProblem::ScanUnclear => Self::ScanUnclear,
             EvidenceProblem::NotACreditCardStatement => Self::PdfNotAStatement,
             EvidenceProblem::TooLarge
             | EvidenceProblem::TooManyPages

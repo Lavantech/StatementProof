@@ -20,6 +20,7 @@ pub(super) fn confirm(confirmation: Confirmation) -> &'static str {
     match confirmation {
         Confirmation::Direction => "Purchases and payments are the right way round",
         Confirmation::NoBankIds => "Export this statement without the bank's IDs",
+        Confirmation::Scan => "All of this is the same on the paper",
     }
 }
 
@@ -43,8 +44,17 @@ pub(super) fn explain(cause: ReviewCause) -> &'static str {
             "This PDF needs a password. Save a copy without one and put it in the folder."
         }
         ReviewCause::PdfWithoutText => {
-            "This PDF has only pictures and no text, like a scan. Download the original PDF \
-            from your bank."
+            "This PDF shows neither text nor a scanned page. Download it from your bank again."
+        }
+        ReviewCause::ScanNeedsTesseract => {
+            "This PDF is a scan. StatementProof needs the free program Tesseract to read it on \
+            your computer. Install it with \"brew install tesseract\" on a Mac, or with \
+            \"sudo apt install tesseract-ocr\" on Debian and Ubuntu."
+        }
+        ReviewCause::ScanWaiting => "StatementProof is still reading this scan.",
+        ReviewCause::ScanUnclear => {
+            "This PDF is a scan that StatementProof cannot read. Download the original PDF from \
+            your bank, or scan each whole page again, upright and with at least 300 dpi."
         }
         ReviewCause::PdfTooLarge => {
             "This PDF is too large or too complex to read safely. \
@@ -89,6 +99,10 @@ pub(super) fn explain(cause: ReviewCause) -> &'static str {
         ReviewCause::DirectionUnproven => {
             "The PDF does not mark payments, and some amounts cancel each other out. The balances \
             do not prove which of them are payments. Compare them with your statement."
+        }
+        ReviewCause::ScanNotConfirmed => {
+            "This PDF is a scan, and a program can misread a scan. Compare the answers below and \
+            every transaction with the paper, and correct what is different."
         }
         ReviewCause::BankIdsRepeat => {
             "The bank gave the same ID to different transactions. \

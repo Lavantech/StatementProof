@@ -10,6 +10,7 @@ const MOST_DIFFERENCES: usize = 5;
 const MOST_DIRECTIONS: usize = 40;
 const DIFFERENCES: &str = "Transactions to look at. A purchase is negative, and a line of the PDF \
     shows its amount as printed.";
+const ON_THE_SCAN: &str = "Transactions on the scan. A purchase is negative:";
 const DIRECTIONS: &str = "AI reads these amounts like this:";
 
 pub(super) fn to_look_at(pdf: &StatementPdf, assessment: &Assessment) -> Vec<String> {
@@ -21,6 +22,10 @@ pub(super) fn to_look_at(pdf: &StatementPdf, assessment: &Assessment) -> Vec<Str
     let directions = describe(&|finding| direction(finding, assessment));
     let mut lines = section(DIFFERENCES, differences, MOST_DIFFERENCES);
     lines.extend(section(DIRECTIONS, directions, MOST_DIRECTIONS));
+    if assessment.findings.contains(&Finding::ScanNotConfirmed) {
+        let all = assessment.proposed.iter().filter_map(read_from_the_scan);
+        lines.extend(section(ON_THE_SCAN, all.collect(), usize::MAX));
+    }
     lines
 }
 
@@ -46,6 +51,7 @@ fn difference(finding: Finding, pdf: &StatementPdf, assessment: &Assessment) -> 
             Some(describe_entry(entry))
         }
         Finding::DirectionUnproven { .. }
+        | Finding::ScanNotConfirmed
         | Finding::NotFound(_)
         | Finding::Conflicting(_)
         | Finding::BalanceDateOutsidePeriod
@@ -68,6 +74,12 @@ fn direction(finding: Finding, assessment: &Assessment) -> Option<String> {
         transaction,
         &format!("{}, {meaning}", amount(cents)),
     ))
+}
+
+fn read_from_the_scan(row: &ProposedRow) -> Option<String> {
+    let transaction = row.outcome.as_ref().ok()?;
+    let read = amount(transaction.amount.cents());
+    Some(describe_transaction(transaction, &read))
 }
 
 fn describe_row(number: usize, proposed: &[ProposedRow]) -> String {

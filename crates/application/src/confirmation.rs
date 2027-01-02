@@ -4,16 +4,18 @@ use crate::ReviewCause;
 pub enum Confirmation {
     Direction,
     NoBankIds,
+    Scan,
 }
 
 impl Confirmation {
-    pub const ALL: [Self; 2] = [Self::Direction, Self::NoBankIds];
+    pub const ALL: [Self; 3] = [Self::Direction, Self::NoBankIds, Self::Scan];
 
     #[must_use]
     pub fn code(self) -> &'static str {
         match self {
             Self::Direction => "direction",
             Self::NoBankIds => "no_bank_ids",
+            Self::Scan => "scan",
         }
     }
 
@@ -24,11 +26,19 @@ impl Confirmation {
             .find(|confirmation| confirmation.code() == code)
     }
 
+    pub(crate) fn is_about_the_reading(self) -> bool {
+        match self {
+            Self::Direction | Self::Scan => true,
+            Self::NoBankIds => false,
+        }
+    }
+
     #[must_use]
     pub fn resolves(self) -> ReviewCause {
         match self {
             Self::Direction => ReviewCause::DirectionUnproven,
             Self::NoBankIds => ReviewCause::BankIdsRepeat,
+            Self::Scan => ReviewCause::ScanNotConfirmed,
         }
     }
 }

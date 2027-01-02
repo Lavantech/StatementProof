@@ -3,9 +3,9 @@ use statementproof_domain::{Currency, Fingerprint};
 use crate::left_out::completed_proposal;
 use crate::misread_page::misreadings_of_a_page;
 use crate::{
-    AssessmentRules, Confirmation, ItemResult, Misreading, PrintedPage, ProposalStore,
-    ProposedPages, ProposedTransaction, ReviewCause, StatementIntake, StatementPdf,
-    StatementRecords, StoreProblem, assess_pdf,
+    AssessmentRules, ItemResult, Misreading, PrintedPage, ProposalStore, ProposedPages,
+    ProposedTransaction, ReviewCause, StatementIntake, StatementPdf, StatementRecords,
+    StoreProblem, assess_pdf,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,11 +90,12 @@ pub fn discard_wrong_reading<S: StatementRecords>(
         return Ok(false);
     }
     let mut decision = decisions.next(pdf);
-    let was_about_this_reading = decision
+    let confirmed = decision.statement.confirmations.len();
+    decision
         .statement
         .confirmations
-        .remove(&Confirmation::Direction);
-    if was_about_this_reading {
+        .retain(|confirmation| !confirmation.is_about_the_reading());
+    if decision.statement.confirmations.len() < confirmed {
         store.record_decision(&decision)?;
     }
     store.discard_proposals(pdf)?;

@@ -10,6 +10,7 @@ publish.workspace = true
 statementproof-domain.workspace = true
 statementproof-application.workspace = true
 statementproof-pdf-statements.workspace = true
+statementproof-tesseract.workspace = true
 statementproof-statement-files.workspace = true
 statementproof-export-files.workspace = true
 statementproof-workspace-store.workspace = true

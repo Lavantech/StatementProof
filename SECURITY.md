@@ -90,6 +90,8 @@ Several files are read at the same time, one on each processor core. The worst f
 
 A damaged file, a file that had to be repaired, a file with text left out and a file that needs a password are all refused, never partly used. Text drawn in the PDF's invisible mode and rotated text are ignored. Text hidden in another way, such as white on white or under an image, is still read. A scanned page among readable pages is not noticed, but its transactions are then missing, so the balances do not add up. A PDF cannot run scripts, open links or load other files here.
 
+**A scan** is a PDF without visible text whose pages are pictures. The pages go to the program Tesseract on the same computer, as plain pixels through a pipe. No file is written, and nobody else gets the picture. StatementProof decodes the picture itself, so Tesseract never opens a file from the PDF. A picture over 40 million pixels is refused. Tesseract has 60 seconds for a page and StatementProof 120 seconds for a PDF. StatementProof starts the program that the configuration names, or the first `tesseract` on the `PATH` and in the usual folders of the system. What it returns is treated like the text of any other PDF.
+
 ## Letting the assistant read
 
 The assistant finds the transactions on a page, so its model gets the text of each page that shows an amount. It never gets the PDF or its name. The [AI guide](docs/ai/README.md) lists what stays readable.

@@ -6,10 +6,10 @@ use crate::page_reading::proposals_of_every_page;
 use crate::reconciliation::rows_of_unproven_direction;
 use crate::statement_history::repeats_a_bank_id;
 use crate::{
-    Confirmation, Correction, DecisionStore, Evidence, Finding, HistoryComparison,
-    MissingPostingDates, NoEvidence, OwnerDecisions, ProposalReader, ProposalStore, ProposedRow,
-    RecordedBalances, ReviewCause, StatementEvidence, StatementHistory, StatementKey, StatementPdf,
-    StoreProblem, VerifiedStatement, compare_with_history,
+    Confirmation, ConfirmedStatement, Correction, DecisionStore, Evidence, Finding,
+    HistoryComparison, MissingPostingDates, NoEvidence, OwnerDecisions, ProposalReader,
+    ProposalStore, ProposedRow, RecordedBalances, ReviewCause, StatementEvidence, StatementHistory,
+    StatementKey, StatementPdf, StoreProblem, VerifiedStatement, compare_with_history,
 };
 
 pub trait StatementRecords: StatementHistory + DecisionStore + ProposalStore {}
@@ -80,6 +80,9 @@ pub fn assess_pdf(
         match VerifiedStatement::verify(&proposed, evidence, rules.missing_posting_dates) {
             Err(findings) => blocked_by(findings),
             Ok(_) if !unproven.is_empty() => blocked_by(unproven),
+            Ok(_) if is_an_unconfirmed_scan(evidence, &confirmed) => {
+                blocked_by(vec![Finding::ScanNotConfirmed])
+            }
             Ok(statement) if confirmed.confirmations.contains(&Confirmation::NoBankIds) => {
                 record(statement.without_bank_ids(), records)?
             }
@@ -89,6 +92,10 @@ pub fn assess_pdf(
         proposed,
         ..assessment
     })
+}
+
+fn is_an_unconfirmed_scan(evidence: &StatementEvidence, confirmed: &ConfirmedStatement) -> bool {
+    evidence.is_scanned && !confirmed.confirmations.contains(&Confirmation::Scan)
 }
 
 fn currency_of_the_card(

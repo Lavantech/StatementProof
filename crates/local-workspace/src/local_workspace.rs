@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use statementproof_application::{
     DecisionProblem, EarlierExports, EvidenceMemory, ExportFormat, ExportScope, OwnerDecision,
@@ -11,12 +12,15 @@ use statementproof_application::{
 };
 use statementproof_domain::Fingerprint;
 use statementproof_export_files::OfxCsvXlsx;
-use statementproof_pdf_statements::PdfStatementReader;
+use statementproof_pdf_statements::StatementReaderWithScans;
 use statementproof_statement_files::{SavedFiles, StatementFolders, Workspace};
+use statementproof_tesseract::Tesseract;
 use statementproof_workspace_store::WorkspaceStore;
 
 use crate::assistant_reading::AssistantReading;
 use crate::{Configuration, FolderProblem, PageReading, ReadingProgress, SetupProblem};
+
+const MOST_TIME_FOR_SCANS: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone)]
 pub struct LocalWorkspace {
@@ -26,6 +30,7 @@ pub struct LocalWorkspace {
     configuration: Arc<Configuration>,
     reading: AssistantReading,
     already_read: Arc<EvidenceMemory>,
+    most_time_for_scans: Duration,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +56,16 @@ impl LocalWorkspace {
             store,
             configuration: Arc::new(configuration),
             already_read: Arc::default(),
+            most_time_for_scans: MOST_TIME_FOR_SCANS,
         })
+    }
+
+    #[must_use]
+    pub fn that_reads_scans_for(self, most_time_for_scans: Duration) -> Self {
+        Self {
+            most_time_for_scans,
+            ..self
+        }
     }
 
     #[must_use]
@@ -96,7 +110,11 @@ impl LocalWorkspace {
         };
         let folders = StatementFolders::open(&folders, self.store.exported_files()?);
         let recorded = self.store.recorded_pdfs()?;
-        take_in_statements(&folders, &PdfStatementReader, &self.already_read, &recorded)
+        let reader = StatementReaderWithScans {
+            recognition: &Tesseract::new(self.configuration.tesseract.clone()),
+            until: Instant::now().checked_add(self.most_time_for_scans),
+        };
+        take_in_statements(&folders, &reader, &self.already_read, &recorded)
             .map_err(|TooManyFiles| ProcessingProblem::TooManyFiles)
     }
 

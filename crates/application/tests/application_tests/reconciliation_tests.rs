@@ -86,6 +86,7 @@ fn evidence() -> StatementEvidence {
         currency: found(Currency::Cad),
         entries: entries(),
         text: PrintedText::default(),
+        is_scanned: false,
     }
 }
 
@@ -288,6 +289,7 @@ fn every_missing_or_conflicting_fact_is_flagged() {
         currency: Evidence::NotFound,
         entries: entries(),
         text: PrintedText::default(),
+        is_scanned: false,
     };
     assert_eq!(
         findings(&rows(), &missing),
