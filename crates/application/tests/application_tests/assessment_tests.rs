@@ -148,7 +148,6 @@ fn every_gap_in_a_pdf_is_named_and_can_be_filled() {
         assert!(names_it(&nothing, fact), "{fact:?}");
         assert!(names_it(&assess(&pdf, &only_currency), fact), "{fact:?}");
     }
-    assert_eq!(nothing.proposed, []);
     assert!(names_it(&nothing, StatementFact::Currency));
     assert_eq!(accepted(&pdf, &everything()).key, key("1234"));
 }

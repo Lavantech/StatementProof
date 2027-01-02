@@ -1,10 +1,10 @@
 use statementproof_application::{
     EvidenceReader, ProposalReader, ProposedPages, ProposedTransaction,
 };
+use statementproof_domain::ForeignDetails;
 use statementproof_domain::TransactionKind::{
     self, CashAdvance, Fee, Interest, OtherCharge, OtherCredit, Payment, Purchase, Refund,
 };
-use statementproof_domain::{Currency, ForeignDetails};
 use statementproof_made_up_statements::draw_pages;
 use statementproof_pdf_statements::PdfStatementReader;
 
@@ -31,7 +31,7 @@ fn kind_on(printed: &str, lines: usize, read: TransactionKind) -> TransactionKin
         foreign: ForeignDetails::default(),
     };
     let proposals = ProposedPages::from([(1, vec![proposal])]);
-    let rows = PdfStatementReader.read_proposals(&evidence, Currency::Cad, &proposals);
+    let rows = PdfStatementReader.read_proposals(&evidence, &proposals);
     rows[0].outcome.as_ref().unwrap().kind
 }
 

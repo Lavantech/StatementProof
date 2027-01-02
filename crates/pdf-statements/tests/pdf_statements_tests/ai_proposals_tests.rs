@@ -5,7 +5,7 @@ use statementproof_application::{
 use statementproof_domain::TransactionKind::{
     self, CashAdvance, Fee, Interest, OtherCharge, OtherCredit, Payment, Purchase, Refund,
 };
-use statementproof_domain::{Currency, Date, DateOrder, ForeignDetails, Transaction};
+use statementproof_domain::{Date, DateOrder, ForeignDetails, Transaction};
 use statementproof_pdf_statements::PdfStatementReader;
 
 use statementproof_made_up_statements::draw_pages;
@@ -48,7 +48,7 @@ fn posted_on(date: &str) -> ProposedTransaction {
 
 fn read(evidence: &StatementEvidence, proposals: &[ProposedTransaction]) -> Vec<Row> {
     let pages = ProposedPages::from([(2, proposals.to_vec())]);
-    let rows = PdfStatementReader.read_proposals(evidence, Currency::Cad, &pages);
+    let rows = PdfStatementReader.read_proposals(evidence, &pages);
     let numbers: Vec<usize> = rows.iter().map(|row| row.number).collect();
     assert_eq!(numbers, (1..=proposals.len()).collect::<Vec<usize>>());
     rows.into_iter().map(|row| row.outcome).collect()
@@ -217,13 +217,32 @@ fn foreign_details_are_kept_as_printed_or_refused() {
     );
     assert_eq!(read([None; 3]), Ok([None, None, None]));
     for wrong in [
-        [Some("20.00"), Some("CAD"), Some("1.0")],
         [Some("USD"), Some("USD"), None],
         [Some("20.00"), Some("20.00"), None],
         [None, Some("USD"), Some("exchange")],
     ] {
         assert_eq!(read(wrong), Err(RowProblem::InvalidForeignDetails));
     }
+}
+
+#[test]
+fn the_currency_of_the_statement_is_never_a_foreign_one() {
+    let in_cad = || ProposedTransaction {
+        foreign: ForeignDetails {
+            amount: Some("20.00".to_owned()),
+            currency: Some("CAD".to_owned()),
+            exchange_rate: Some("1.0".to_owned()),
+        },
+        ..posted_on("Nov 16")
+    };
+    let known = evidence(&[&format!("{SUMMARY}\nDescription|Amount (CAD)")]);
+    let unknown = evidence(&[SUMMARY]);
+
+    assert_eq!(
+        read(&known, &[in_cad()]),
+        [Err(RowProblem::InvalidForeignDetails)]
+    );
+    assert!(read(&unknown, &[in_cad()]).remove(0).is_ok());
 }
 
 #[test]

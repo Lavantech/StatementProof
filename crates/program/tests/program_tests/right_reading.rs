@@ -16,7 +16,11 @@ pub(crate) fn read_right(lines: &[String]) -> Vec<ProposedTransaction> {
         .unwrap();
     entries(page, lines)
         .map(|(number, known, columns)| {
-            let foreign = known.is_foreign().then(|| foreign_details(&lines[number]));
+            let foreign = match known.lines_below() {
+                0 if known.is_foreign() => foreign_amount(columns[known.dates.len() + 1]),
+                0 => ForeignDetails::default(),
+                _ => foreign_details(&lines[number]),
+            };
             transaction(number, known, &columns, foreign)
         })
         .collect()
@@ -46,6 +50,15 @@ fn entries<'a>(
     })
 }
 
+fn foreign_amount(column: &str) -> ForeignDetails {
+    let words = column.split_once(' ');
+    ForeignDetails {
+        amount: words.map(|(amount, _)| amount.to_owned()),
+        currency: words.map(|(_, currency)| currency.to_owned()),
+        exchange_rate: None,
+    }
+}
+
 fn foreign_details(line: &str) -> ForeignDetails {
     let words: Vec<&str> = line.split_whitespace().skip(1).collect();
     let [currency, amount, "at", exchange_rate] = words[..] else {
@@ -62,21 +75,18 @@ fn transaction(
     line: usize,
     known: &KnownTransaction,
     columns: &[&str],
-    foreign: Option<ForeignDetails>,
+    foreign: ForeignDetails,
 ) -> ProposedTransaction {
-    let [.., description, amount] = columns else {
-        panic!("a transaction has a description and an amount");
-    };
     let date = |position: usize| known.dates.get(position).cloned();
     ProposedTransaction {
         category: None,
         first_line: line,
-        last_line: line + usize::from(foreign.is_some()),
+        last_line: line + known.lines_below(),
         transaction_date: date(0),
         posting_date: date(1),
-        description: (*description).to_owned(),
-        amount: (*amount).to_owned(),
+        description: columns[known.dates.len()].to_owned(),
+        amount: columns.last().unwrap().to_string(),
         kind: known.kind,
-        foreign: foreign.unwrap_or_default(),
+        foreign,
     }
 }

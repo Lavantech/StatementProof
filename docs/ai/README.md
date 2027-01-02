@@ -43,10 +43,10 @@ A page that was read right is kept in the state folder, so an interruption costs
 
 One amount that is missing, invented or wrong is found, because the statement no longer adds up. These mistakes can still pass.
 
-- **A wrong description.** The text from the line above or below a transaction can be taken for its description, or a part of it can be missing.
+- **A wrong description.** The text from the line above or below a transaction can be taken for its description, or a part of it can be missing. The assistant is told about words right beside the description that it left out. After two tries the page is accepted without them.
 - **Swapped directions that cancel exactly.** On a PDF that marks no payment with a sign, two purchases that together equal one payment add up either way.
 - **A wrong type or a category left out.** A type that the page prints counts more than what the assistant says. When the page prints none, the assistant can take a fee for a purchase. Whether you owe more or less is checked all the same.
-- **Foreign details left out.** The assistant is told when it leaves out a rate that the page calls an exchange rate. A foreign amount without a rate, or a rate that has no such name beside it, can be missing in the export. The charged amount is still right.
+- **Foreign details left out.** StatementProof records an amount beside the name of another currency, and the number on a line that names an exchange rate, by itself. When several numbers could be meant, or the currency has an unusual name, they can be missing in the export. The charged amount is still right.
 - **Two transactions left out that cancel exactly**, such as a purchase and its refund, when StatementProof cannot recognize their lines on the PDF itself.
 
 Look at the first statements that a new model reads before you rely on them.
@@ -82,7 +82,7 @@ The report has one line for each statement. These are example values.
 Reading 1 of 3             Found Missed Added Wrong dates  amounts  types  texts  foreign  Result
 Two printed dates              6      0     0           0        0      0      0        0  right
 Payments with a sign           5      1     0           0        0      0      0        0  waits: pdf_entry_not_read_by_ai, balance_change_differs
-Foreign amounts                4      0     0           0        0      0      0        1  WRONG, but passes every check
+Foreign amounts                5      0     0           0        0      0      0        1  WRONG, but passes every check
 ```
 
 | Column | Meaning |

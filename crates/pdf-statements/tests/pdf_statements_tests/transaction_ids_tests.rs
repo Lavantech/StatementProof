@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use statementproof_application::{
     EvidenceReader, ProposalReader, ProposedPages, ProposedTransaction, StatementEvidence,
 };
-use statementproof_domain::{Currency, ForeignDetails, TransactionKind};
+use statementproof_domain::{ForeignDetails, TransactionKind};
 use statementproof_made_up_statements::draw_pages;
 use statementproof_pdf_statements::PdfStatementReader;
 
@@ -57,7 +57,7 @@ fn grocer(first_line: usize, last_line: usize) -> ProposedTransaction {
 
 fn bank_ids(pages: &[&str], proposals: ProposedPages) -> Vec<Option<String>> {
     PdfStatementReader
-        .read_proposals(&evidence(pages), Currency::Cad, &proposals)
+        .read_proposals(&evidence(pages), &proposals)
         .into_iter()
         .map(|row| row.outcome.unwrap().bank_id)
         .collect()

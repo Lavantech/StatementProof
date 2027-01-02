@@ -1,6 +1,7 @@
-use statementproof_domain::Fingerprint;
+use statementproof_domain::{Currency, Fingerprint};
 
-use crate::misreading::misreadings_of_a_page;
+use crate::left_out::completed_proposal;
+use crate::misread_page::misreadings_of_a_page;
 use crate::{
     AssessmentRules, Confirmation, ItemResult, Misreading, PrintedPage, ProposalStore,
     ProposedPages, ProposedTransaction, ReviewCause, StatementIntake, StatementPdf,
@@ -11,6 +12,7 @@ use crate::{
 pub struct UnreadPage<'a> {
     pub pdf: Fingerprint,
     pub page: &'a PrintedPage,
+    pub(crate) currency: Option<Currency>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,13 +56,18 @@ pub fn unread_pages_of<'a>(
 pub fn record_reading(
     unread: &UnreadPage<'_>,
     proposals: &[ProposedTransaction],
+    is_last_try: bool,
     store: &mut impl ProposalStore,
 ) -> Result<(), ReadingProblem> {
-    let misreadings = misreadings_of_a_page(proposals, unread.page);
+    let misreadings = misreadings_of_a_page(proposals, unread, is_last_try);
     if !misreadings.is_empty() {
         return Err(ReadingProblem::Misread(misreadings));
     }
-    match store.record_proposals(&unread.pdf, unread.page.number, proposals) {
+    let completed: Vec<ProposedTransaction> = proposals
+        .iter()
+        .map(|proposal| completed_proposal(proposal, proposals, unread).proposal)
+        .collect();
+    match store.record_proposals(&unread.pdf, unread.page.number, &completed) {
         Ok(()) | Err(StoreProblem::ChangedMeanwhile) => Ok(()),
         Err(problem) => Err(ReadingProblem::Store(problem)),
     }
@@ -118,7 +125,11 @@ fn pages_without_a_reading<'a>(
     let pages = evidence.text.pages.iter();
     Ok(pages
         .filter(|page| !read.contains(&page.number))
-        .map(|page| UnreadPage { pdf, page })
+        .map(|page| UnreadPage {
+            pdf,
+            page,
+            currency: evidence.currency.found().copied(),
+        })
         .collect())
 }
 

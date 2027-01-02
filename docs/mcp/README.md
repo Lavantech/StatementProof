@@ -82,7 +82,7 @@ The closing balance of a statement should be the opening balance of the next one
 
 ### `read_pages`
 
-The assistant reads the statements with this tool. The first call has no input and returns pages. Each following call passes on what the assistant read on them and returns the next pages, until none is left. StatementProof checks every reading before it keeps it.
+The assistant reads the statements with this tool. The first call has no input and returns pages. Each following call passes on what the assistant read on them and returns the next pages, until `pages` is empty and `pages_left` is 0. StatementProof checks every reading before it keeps it.
 
 | Input | Meaning |
 | --- | --- |
@@ -94,7 +94,7 @@ The assistant reads the statements with this tool. The first call has no input a
 | `description`, `amount` | The words and codes as printed, such as `W5 W6` and `A7` |
 | `category` | The spending category as printed, or null when the page prints none |
 | `foreign_amount`, `foreign_currency`, `exchange_rate` | Of a purchase or refund in another currency, what the page prints about it, or null |
-| `cannot_read` | Pages the assistant cannot read. Their statements wait for you. |
+| `cannot_read` | Pages the assistant looked at and cannot read. Their statements wait for you, unless an earlier answer only lacked a detail such as a foreign amount. |
 
 | Field | Meaning |
 | --- | --- |
@@ -109,12 +109,15 @@ The assistant reads the statements with this tool. The first call has no input a
 | `lines_not_on_page` | The page has no such lines |
 | `lines_used_twice` | Two transactions name the same line |
 | `date_not_printed`, `description_not_printed`, `amount_not_printed` | The text is not printed on the named lines |
+| `description_cut_short` | Words right beside the description belong to no other field, such as the last word of a name. After two tries the page is accepted as it is. |
 | `category_not_printed` | No column on the named lines holds this category |
 | `foreign_details_not_printed` | The same for the foreign amount, its currency or the exchange rate, or the charge was named as the foreign amount |
-| `exchange_rate_left_out` | A line of the transaction names an exchange rate, and the reading leaves it out |
+| `foreign_details_left_out` | A line of the transaction, or a free one right below it, names an exchange rate or an amount in another currency, and it is not clear which number is meant. After two tries the page is accepted without it, unless the rate stands on a line of the transaction. |
 | `sign_left_out` | A sign such as `CR` stands beside the amount and is missing |
 | `transaction_left_out` | StatementProof sees a transaction on this line that the assistant did not name |
-| `value_unclear` | A date, an amount, the foreign currency or the exchange rate is not clear, or a sign contradicts the type |
+| `date_unclear`, `amount_unclear`, `foreign_details_unclear` | The text is printed, but StatementProof cannot read it as a date of this statement, as an amount, or as a foreign currency and its rate |
+| `sign_contradicts_type` | The sign lowers the debt, and the type raises it |
+| `posted_before_made` | The posting date is before the date the transaction was made |
 | `not_a_transaction` | StatementProof cannot find this transaction on the PDF, and others cancel it out |
 | `does_not_add_up` | The transactions do not add up to the change between the two balances |
 

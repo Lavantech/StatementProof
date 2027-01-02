@@ -37,10 +37,10 @@ pub(crate) fn read_carefully(page: &PrintedPage) -> Vec<ProposedTransaction> {
 impl ProposalReader for CentsReader {
     fn read_proposals(
         &self,
-        _: &StatementEvidence,
-        currency: Currency,
+        evidence: &StatementEvidence,
         proposals: &ProposedPages,
     ) -> Vec<ProposedRow> {
+        let currency = evidence.currency.found().copied().unwrap_or(Currency::Cad);
         let proposals = proposals.values().flatten();
         let rows = (1..).zip(proposals).map(|(number, proposal)| ProposedRow {
             number,

@@ -10,7 +10,6 @@ use statementproof_application::{
     ItemResult, ProposalReader, ProposedPages, ProposedRow, ReviewCause, StatementEvidence,
     StatementHistory,
 };
-use statementproof_domain::Currency;
 use statementproof_pdf_statements::PdfStatementReader;
 
 use crate::careful_reader::read_carefully;
@@ -65,13 +64,12 @@ impl ProposalReader for CrashesAtTheSecondStatement {
     fn read_proposals(
         &self,
         evidence: &StatementEvidence,
-        currency: Currency,
         proposals: &ProposedPages,
     ) -> Vec<ProposedRow> {
         if self.has_read_one.swap(true, Ordering::Relaxed) {
             process::abort();
         }
-        PdfStatementReader.read_proposals(evidence, currency, proposals)
+        PdfStatementReader.read_proposals(evidence, proposals)
     }
 }
 

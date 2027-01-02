@@ -205,7 +205,7 @@ fn printed_row(row: &Row, month: &str, style: &Style, random: &mut Rng) -> Vec<L
             dates,
             description,
             &amount,
-            [&foreign_amount, currency, &exchange_rate],
+            (&foreign_amount, currency, Some(&exchange_rate)),
         ),
         text(format!("||{currency} {foreign_amount} at {exchange_rate}")),
     ]

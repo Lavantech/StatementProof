@@ -28,7 +28,6 @@ struct Abroad {
 
 #[derive(Debug, Clone, Copy)]
 enum Slip {
-    RateLeftOut,
     RateChanged,
     AmountChanged,
     CurrencyChanged,
@@ -36,8 +35,7 @@ enum Slip {
     LineLeftOut,
 }
 
-const SLIPS: [Slip; 6] = [
-    Slip::RateLeftOut,
+const SLIPS: [Slip; 5] = [
     Slip::RateChanged,
     Slip::AmountChanged,
     Slip::CurrencyChanged,
@@ -129,7 +127,6 @@ fn purchase(line: usize, dates: [&str; 2], description: &str, cents: i64) -> Pro
 fn slip_up(answer: &mut ProposedTransaction, slip: Slip) {
     let foreign = &mut answer.foreign;
     match slip {
-        Slip::RateLeftOut => foreign.exchange_rate = None,
         Slip::RateChanged => foreign.exchange_rate = Some("1.2".to_owned()),
         Slip::AmountChanged => foreign.amount = Some("$4,000.01".to_owned()),
         Slip::CurrencyChanged => foreign.currency = Some("CHF".to_owned()),
@@ -186,6 +183,21 @@ proptest! {
             format!("<MEMO>Purchase | Foreign amount {amount} {currency}, exchange rate {rate}</MEMO>");
         prop_assert_eq!(ofx.matches("Foreign").count(), 1);
         prop_assert!(ofx.contains(&memo), "{ofx}");
+    }
+
+    #[test]
+    fn a_rate_that_the_assistant_left_out_is_exported_as_it_is_printed(made_up in abroad()) {
+        let root = tempfile::tempdir().unwrap();
+        let processor = Processor::in_folder(root.path());
+        processor.add("may", &[&made_up.pdf()]);
+        let mut answer = made_up.right_answer();
+        answer[0].foreign.exchange_rate = None;
+
+        processor.process_with(&|_| answer.clone());
+        processor.export_as(Csv, Everything);
+
+        let [file] = processor.outbox_files().try_into().unwrap();
+        prop_assert_eq!(in_csv(&file), [made_up.exported().to_vec(), vec![String::new(); 3]]);
     }
 
     #[test]

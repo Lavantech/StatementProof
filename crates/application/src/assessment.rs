@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use statementproof_domain::Currency;
 
 use crate::page_reading::proposals_of_every_page;
-use crate::reconciliation::{rows_of_unproven_direction, unusable_facts};
+use crate::reconciliation::rows_of_unproven_direction;
 use crate::statement_history::repeats_a_bank_id;
 use crate::{
     Confirmation, Correction, DecisionStore, Evidence, Finding, HistoryComparison,
@@ -70,12 +70,7 @@ pub fn assess_pdf(
     let Some(proposals) = proposals_of_every_page(&pdf.fingerprint, pages, records)? else {
         return Ok(blocked(ReviewCause::PagesNotRead));
     };
-    let Some(currency) = evidence.currency.found() else {
-        return Ok(blocked_by(unusable_facts(evidence)));
-    };
-    let proposed = rules
-        .proposals
-        .read_proposals(evidence, *currency, &proposals);
+    let proposed = rules.proposals.read_proposals(evidence, &proposals);
     let unproven = if confirmed.confirmations.contains(&Confirmation::Direction) {
         Vec::new()
     } else {
